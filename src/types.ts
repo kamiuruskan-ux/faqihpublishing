@@ -1,0 +1,284 @@
+export type ViewMode = 
+  | 'home' 
+  | 'about' 
+  | 'services' 
+  | 'packages' 
+  | 'workflow' 
+  | 'portfolio' 
+  | 'catalog' 
+  | 'book-detail' 
+  | 'blog' 
+  | 'blog-detail' 
+  | 'faq' 
+  | 'contact' 
+  | 'submit-manuscript' 
+  | 'admin-dashboard' 
+  | 'author-dashboard'
+  | 'prd-document'
+  | 'privacy'
+  | 'terms';
+
+export type UserRole = 'guest' | 'author' | 'admin';
+
+export interface UserSession {
+  role: UserRole;
+  email?: string;
+  authorName?: string;
+  projectNumber?: string;
+}
+
+export interface CMSFeatureItem {
+  id: string;
+  title: string;
+  description: string;
+  iconName?: string;
+  enabled: boolean;
+}
+
+export interface CMSNavItem {
+  id: string;
+  label: string;
+  view: ViewMode;
+  enabled: boolean;
+  badge?: string;
+}
+
+export interface SiteCMSConfig {
+  brandName: string;
+  companyLegalName: string;
+  tagline: string;
+  heroHeadline: string;
+  heroSubheadline: string;
+  ctaHeadline: string;
+  ctaSubheadline: string;
+  phone: string;
+  whatsappNumber: string;
+  email: string;
+  address: string;
+  enablePRDMenu: boolean;
+  navMenuVisibility: {
+    about: boolean;
+    packages: boolean;
+    workflow: boolean;
+    catalog: boolean;
+    blog: boolean;
+    faq: boolean;
+  };
+  navMenuItems: CMSNavItem[];
+  featuresList: CMSFeatureItem[];
+}
+
+export type BookProjectStatus = 
+  | 'Draft' 
+  | 'Menunggu Editing' 
+  | 'Desain Cover' 
+  | 'Layout' 
+  | 'Approval Penulis' 
+  | 'Proses ISBN' 
+  | 'Upload Marketplace' 
+  | 'Cetak Vendor' 
+  | 'Selesai';
+
+export interface Book {
+  id: string;
+  title: string;
+  subtitle?: string;
+  slug: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  coverImage: string;
+  galleryImages?: string[];
+  synopsis: string;
+  tableOfContents?: string[];
+  sampleChapterText?: string;
+  isbn: string;
+  publishingType?: 'ISBN' | 'QRCBN';
+  categories: string[];
+  pageCount: number;
+  bookSize: string; // e.g. "14 x 20 cm", "15.5 x 23 cm"
+  paperType?: string; // e.g. "Bookpaper 57gr", "HVS 70gr"
+  coverType?: string; // e.g. "Softcover Doff Spot UV"
+  publishYear: number;
+  price: number;
+  discountPrice?: number;
+  rating: number;
+  reviewCount: number;
+  isBestSeller?: boolean;
+  isNewRelease?: boolean;
+  shopeeUrl?: string;
+  tokopediaUrl?: string;
+  whatsappBuyUrl?: string;
+  googlePlayBooksUrl?: string;
+  officialWebsiteBuyUrl?: string;
+  salesChannels?: ('whatsapp' | 'shopee' | 'google_play' | 'website')[];
+  directBuyAvailable: boolean;
+  stockCount: number;
+  soldCount: number;
+}
+
+export interface RoyaltyRecord {
+  id: string;
+  projectId?: string;
+  authorName: string;
+  authorEmail: string;
+  bookTitle: string;
+  channel: 'whatsapp' | 'shopee' | 'google_play' | 'website';
+  copiesSold: number;
+  unitPrice: number;
+  totalGrossRevenue: number;
+  authorRoyaltyAmount: number;
+  publisherNetProfit: number;
+  payoutStatus: 'Menunggu Pencairan' | 'Lunas Ditransfer' | 'Proses Bank';
+  payoutDate?: string;
+  bankAccountDetails?: string;
+}
+
+export interface Author {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  bio: string;
+  avatar: string;
+  socialLinks?: {
+    instagram?: string;
+    twitter?: string;
+    linkedin?: string;
+    website?: string;
+  };
+  totalBooksPublished: number;
+  joinedDate: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  type: 'Penulis' | 'Pembeli Buku' | 'Mitra Percetakan' | 'Calon Penulis';
+  totalOrders: number;
+  createdAt: string;
+}
+
+export interface BookProject {
+  id: string;
+  projectNumber: string;
+  title: string;
+  genre: string;
+  authorName: string;
+  authorEmail: string;
+  authorPhone: string;
+  status: BookProjectStatus;
+  selectedPackage: string;
+  estimatedPageCount: number;
+  actualPageCount?: number;
+  isbnNumber?: string;
+  targetCopies: number;
+  editorAssigned?: string;
+  designerAssigned?: string;
+  progressPercent: number;
+  manuscriptFileUrl?: string;
+  coverDraftUrl?: string;
+  layoutDraftUrl?: string;
+  startDate: string;
+  updatedAt: string;
+  estimatedCompletionDate: string;
+  shopeeLink?: string;
+  tokopediaLink?: string;
+  vendorName?: string;
+  notes?: string;
+}
+
+export interface PublishingPackage {
+  id: string;
+  name: string;
+  tagline: string;
+  price: number;
+  originalPrice?: number;
+  popular?: boolean;
+  targetAuthor: string;
+  features: string[];
+  includedCopies: number;
+  royaltyPercentage: string; // e.g. "100% Royalti Penjualan Mandiri / 80% Marketplace"
+  turnaroundTime: string;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  slug: string;
+  category: 'Menulis' | 'Penerbitan' | 'ISBN' | 'Self Publishing' | 'Tips Penulis' | 'Marketing Buku';
+  author: string;
+  authorRole: string;
+  date: string;
+  readTime: string;
+  coverImage: string;
+  excerpt: string;
+  content: string;
+  tags: string[];
+}
+
+export interface Testimonial {
+  id: string;
+  name: string;
+  authorTitle: string; // e.g., "Penulis Buku 'Langkah Kecil Memeluk Hari'"
+  avatar: string;
+  bookCover: string;
+  quote: string;
+  rating: number;
+  packageName: string;
+}
+
+export interface PRDDocumentData {
+  executiveSummary: string;
+  userPersonas: Array<{
+    name: string;
+    role: string;
+    goals: string[];
+    painPoints: string[];
+  }>;
+  businessGoals: Array<{
+    id: number;
+    title: string;
+    description: string;
+    kpi: string;
+  }>;
+  functionalRequirements: Array<{
+    module: string;
+    features: string[];
+  }>;
+  nonFunctionalRequirements: Array<{
+    category: string;
+    specifications: string[];
+  }>;
+  workflowSteps: Array<{
+    step: number;
+    title: string;
+    description: string;
+    responsibleParty: string;
+    duration: string;
+  }>;
+  databaseSchema: Array<{
+    table: string;
+    description: string;
+    columns: Array<{ name: string; type: string; key?: string; description: string }>;
+  }>;
+  apiDesign: Array<{
+    endpoint: string;
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    description: string;
+    payload?: string;
+  }>;
+  seoStrategy: {
+    urlStructure: string[];
+    metaDefaults: { title: string; description: string };
+    schemaOrgTypes: string[];
+  };
+  roadmapMVP: Array<{
+    phase: string;
+    timeline: string;
+    scope: string[];
+  }>;
+}

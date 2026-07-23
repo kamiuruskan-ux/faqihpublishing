@@ -1,0 +1,6 @@
+{
+  "name": "Faqih Publishing - Platform Penerbit Buku Indie",
+  "description": "Website resmi Faqih Publishing: company profile, katalog buku, layanan penerbitan indie, pendaftaran ISBN, dan Publishing Management System.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

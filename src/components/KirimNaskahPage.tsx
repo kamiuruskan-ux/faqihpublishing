@@ -1,0 +1,585 @@
+import React, { useState } from 'react';
+import { ViewMode } from '../types';
+import { 
+  Send, 
+  Sparkles, 
+  FileText, 
+  User, 
+  Package, 
+  CheckCircle2, 
+  Upload, 
+  BrainCircuit, 
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  ShieldCheck,
+  Award
+} from 'lucide-react';
+
+interface KirimNaskahPageProps {
+  onNavigate: (view: ViewMode) => void;
+  onProjectCreated?: (newProject: any) => void;
+}
+
+export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
+  onNavigate,
+  onProjectCreated
+}) => {
+  const [step, setStep] = useState<number>(1);
+
+  // Form state
+  const [authorName, setAuthorName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('');
+
+  const [bookTitle, setBookTitle] = useState('');
+  const [genre, setGenre] = useState('Pengembangan Diri');
+  const [pageCount, setPageCount] = useState<number>(180);
+  const [synopsis, setSynopsis] = useState('');
+
+  const [selectedPackage, setSelectedPackage] = useState('Paket Reguler');
+  const [fileName, setFileName] = useState('');
+
+  // AI Analysis state
+  const [analyzingAI, setAnalyzingAI] = useState(false);
+  const [aiAnalysisResult, setAiAnalysisResult] = useState<any>(null);
+
+  // Success tracking state
+  const [generatedProjectNo, setGeneratedProjectNo] = useState('');
+
+  // Run AI Analysis
+  const handleRunAIAnalysis = async () => {
+    if (!synopsis) return;
+    setAnalyzingAI(true);
+    try {
+      const res = await fetch('/api/analyze-manuscript', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: bookTitle,
+          synopsis: synopsis,
+          genre: genre,
+          pageCount: Number(pageCount)
+        })
+      });
+      const data = await res.json();
+      if (data.analysis) {
+        setAiAnalysisResult(data.analysis);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAnalyzingAI(false);
+    }
+  };
+
+  const handleSubmitManuscript = (e: React.FormEvent) => {
+    e.preventDefault();
+    const projNo = `AKS-2026-${Math.floor(100 + Math.random() * 900)}`;
+    setGeneratedProjectNo(projNo);
+
+    const newProject = {
+      id: `prj-${Date.now()}`,
+      projectNumber: projNo,
+      title: bookTitle || 'Naskah Tanpa Judul',
+      genre,
+      authorName: authorName || 'Penulis Baru',
+      authorEmail: email,
+      authorPhone: phone,
+      status: 'Menunggu Editing',
+      selectedPackage,
+      estimatedPageCount: Number(pageCount),
+      targetCopies: selectedPackage === 'Paket Hemat' ? 5 : selectedPackage === 'Paket Reguler' ? 15 : 30,
+      progressPercent: 15,
+      startDate: new Date().toISOString().split('T')[0],
+      updatedAt: new Date().toISOString().split('T')[0],
+      estimatedCompletionDate: '2026-08-30',
+      notes: 'Naskah baru berhasil dikirim melalui portal web Faqih Publishing.'
+    };
+
+    if (onProjectCreated) {
+      onProjectCreated(newProject);
+    }
+
+    setStep(4); // Success step
+  };
+
+  return (
+    <div className="py-12 bg-slate-950 text-white min-h-screen">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Header */}
+        <div className="text-center space-y-3 mb-10">
+          <span className="text-xs font-bold uppercase tracking-widest text-amber-400 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
+            Lead Generation Form
+          </span>
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white">
+            Formulir Pengiriman Naskah Buku
+          </h1>
+          <p className="text-slate-400 text-sm max-w-xl mx-auto">
+            Kirimkan draf naskah Anda untuk mendapatkan analisis kelayakan terbit gratis dan penawaran paket terbit ber-ISBN dari Faqih Publishing.
+          </p>
+        </div>
+
+        {/* Wizard Progress Stepper */}
+        {step < 4 && (
+          <div className="flex items-center justify-between mb-10 border-b border-slate-800 pb-6 text-xs font-semibold">
+            <div className={`flex items-center gap-2 ${step >= 1 ? 'text-amber-400' : 'text-slate-600'}`}>
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold ${step >= 1 ? 'bg-amber-500 text-slate-950' : 'bg-slate-800'}`}>1</div>
+              <span>Data Penulis</span>
+            </div>
+            <div className="h-0.5 w-8 bg-slate-800" />
+            <div className={`flex items-center gap-2 ${step >= 2 ? 'text-amber-400' : 'text-slate-600'}`}>
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold ${step >= 2 ? 'bg-amber-500 text-slate-950' : 'bg-slate-800'}`}>2</div>
+              <span>Detail Naskah & AI Analysis</span>
+            </div>
+            <div className="h-0.5 w-8 bg-slate-800" />
+            <div className={`flex items-center gap-2 ${step >= 3 ? 'text-amber-400' : 'text-slate-600'}`}>
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold ${step >= 3 ? 'bg-amber-500 text-slate-950' : 'bg-slate-800'}`}>3</div>
+              <span>Pilih Paket & Upload</span>
+            </div>
+          </div>
+        )}
+
+        {/* Card Container */}
+        <div className="bg-slate-900 p-8 sm:p-10 rounded-3xl border border-slate-800 shadow-2xl">
+          
+          {/* STEP 1: Author Info */}
+          {step === 1 && (
+            <div className="space-y-6">
+              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                <User className="w-5 h-5 text-amber-400" />
+                <span>Langkah 1: Identitas Penulis</span>
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Nama Lengkap / Nama Pena *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Aradhana Putra, M.Psi."
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Nomor WhatsApp Aktif *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Contoh: 081234567890"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Alamat Email *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="email.penulis@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Kota Dominan Domisili *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Yogyakarta / Jakarta"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 flex justify-end">
+                <button
+                  disabled={!authorName || !phone || !email}
+                  onClick={() => setStep(2)}
+                  className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs disabled:opacity-40 transition-all flex items-center gap-2"
+                >
+                  <span>Lanjut: Detail Naskah</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: Manuscript Info & AI Analysis */}
+          {step === 2 && (
+            <div className="space-y-6">
+              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                <FileText className="w-5 h-5 text-amber-400" />
+                <span>Langkah 2: Detail Naskah & Sinopsis</span>
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Judul Naskah Buku *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Langkah Kecil Memeluk Hari"
+                    value={bookTitle}
+                    onChange={(e) => setBookTitle(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Kategori / Genre *</label>
+                  <select
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  >
+                    <option value="Pengembangan Diri">Pengembangan Diri / Psikologi</option>
+                    <option value="Novel / Fiksi">Novel / Fiksi Sastra</option>
+                    <option value="Akademik">Akademik / Buku Teks Dosen</option>
+                    <option value="Bisnis">Bisnis & Manajemen</option>
+                    <option value="Puisi">Puisi & Antologi Cerpen</option>
+                    <option value="Agama & Spiritualitas">Agama & Spiritualitas</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                  Estimasi Jumlah Halaman Draf ({pageCount} Halaman)
+                </label>
+                <input
+                  type="number"
+                  value={pageCount}
+                  onChange={(e) => setPageCount(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-semibold text-slate-300">
+                    Sinopsis Ringkas / Draf Sampel Bab Pertama *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRunAIAnalysis}
+                    disabled={!synopsis || analyzingAI}
+                    className="text-xs font-semibold text-amber-400 hover:underline flex items-center gap-1 disabled:opacity-40"
+                  >
+                    {analyzingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BrainCircuit className="w-3.5 h-3.5" />}
+                    <span>Analisis Potensi AI Gemini</span>
+                  </button>
+                </div>
+
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Tuliskan sinopsis singkat mengenai isi buku Anda, keunikan topik, dan sasaran pembacanya..."
+                  value={synopsis}
+                  onChange={(e) => setSynopsis(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                />
+              </div>
+
+              {/* AI Analysis Result Card */}
+              {aiAnalysisResult && (
+                <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-400" /> Hasil Analisis Redaksi AI Faqih:
+                    </span>
+                    <span className="font-mono font-extrabold px-2 py-0.5 rounded bg-amber-500 text-slate-950">
+                      Skor Potensi Pasar: {aiAnalysisResult.score}/100
+                    </span>
+                  </div>
+
+                  <p className="text-slate-300 leading-relaxed italic">
+                    "{aiAnalysisResult.aiNotes}"
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-slate-300">
+                    <div>
+                      <strong className="text-amber-400 block mb-1">Keunggulan Utama Naskah:</strong>
+                      <ul className="list-disc list-inside space-y-1 text-[11px]">
+                        {aiAnalysisResult.strengthPoints?.map((pt: string, idx: number) => (
+                          <li key={idx}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div>
+                      <strong className="text-amber-400 block mb-1">Rekomendasi Editor:</strong>
+                      <ul className="list-disc list-inside space-y-1 text-[11px]">
+                        {aiAnalysisResult.suggestions?.map((sug: string, idx: number) => (
+                          <li key={idx}>{sug}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 flex justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Kembali
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!bookTitle || !synopsis}
+                  onClick={() => setStep(3)}
+                  className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs disabled:opacity-40 transition-all flex items-center gap-2"
+                >
+                  <span>Lanjut: Pilih Paket Terbit</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+            </div>
+          )}
+
+          {/* STEP 3: Package Selection & Publishing Standard & File Attachment */}
+          {step === 3 && (
+            <form onSubmit={handleSubmitManuscript} className="space-y-6">
+              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                <Package className="w-5 h-5 text-amber-400" />
+                <span>Langkah 3: Legalitas Terbit, Pilih Paket & Lampirkan Berkas</span>
+              </h3>
+
+              {/* Legalitas Choice: ISBN vs QRCBN */}
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-slate-300">Pilih Jenis Legalitas Penerbitan Buku *</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  
+                  {/* Option 1: ISBN */}
+                  <div
+                    onClick={() => {
+                      const newType = 'ISBN';
+                      setSelectedPackage(prev => prev);
+                      // set state
+                      (window as any)._selectedPubType = newType;
+                    }}
+                    className="p-4 rounded-2xl border bg-slate-950 border-amber-500/40 hover:border-amber-500 transition-all cursor-pointer space-y-2 relative"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
+                        <Award className="w-4 h-4 text-amber-400" />
+                        <span>ISBN Resmi Perpusnas RI</span>
+                      </span>
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold">Standard Akademik</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-snug">
+                      Terdaftar resmi di Perpustakaan Nasional RI. Cocok untuk PAK KUM Dosen, Guru, & Penulis Umum.
+                    </p>
+                    <p className="text-[10px] text-amber-300 font-medium">
+                      *Wajib melampirkan Surat Statement Keaslian Karya (Bermaterai 10.000).
+                    </p>
+                  </div>
+
+                  {/* Option 2: QRCBN */}
+                  <div
+                    onClick={() => {
+                      (window as any)._selectedPubType = 'QRCBN';
+                    }}
+                    className="p-4 rounded-2xl border bg-slate-950 border-sky-500/40 hover:border-sky-500 transition-all cursor-pointer space-y-2 relative"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
+                        <BrainCircuit className="w-4 h-4 text-sky-400" />
+                        <span>QRCBN Digital Instant</span>
+                      </span>
+                      <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded font-bold">Terbit 1x24 Jam</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-snug">
+                      Pengodean QR Code verifikasi nasional. Tanpa antrean Perpusnas & tanpa wajib deposit fisik.
+                    </p>
+                    <p className="text-[10px] text-sky-300 font-medium">
+                      *Cocok untuk e-book, komik, modul ajar, & novel terbit cepat.
+                    </p>
+                  </div>
+
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-3">Pilih Paket Terbit yang Diinginkan *</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    { name: 'Paket Hemat', price: 'Rp 950.000', copies: '5 Kopi' },
+                    { name: 'Paket Reguler', price: 'Rp 1.850.000', copies: '15 Kopi (Best Value)' },
+                    { name: 'Paket Premium', price: 'Rp 3.450.000', copies: '30 Kopi VIP' }
+                  ].map((p) => (
+                    <div
+                      key={p.name}
+                      onClick={() => setSelectedPackage(p.name)}
+                      className={`p-4 rounded-2xl border cursor-pointer transition-all ${
+                        selectedPackage === p.name
+                          ? 'bg-amber-500/20 border-amber-500 text-white shadow-lg'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <h4 className="font-bold text-sm text-white">{p.name}</h4>
+                      <p className="text-amber-400 font-serif font-bold text-sm mt-1">{p.price}</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">{p.copies}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Upload Manuscript File Box */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-2">Unggah File Naskah (.docx / .pdf) *</label>
+                <div className="border-2 border-dashed border-slate-700 hover:border-amber-500/50 rounded-2xl p-6 text-center cursor-pointer bg-slate-950/60 transition-all">
+                  <Upload className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-white mb-1">
+                    {fileName ? `File Naskah Terlampir: ${fileName}` : 'Klik atau seret file naskah Anda ke sini'}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Format yang didukung: DOCX, PDF (Maksimal 25MB)</p>
+                  <input
+                    type="file"
+                    accept=".docx,.pdf"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        setFileName(e.target.files[0].name);
+                      }
+                    }}
+                    className="hidden"
+                    id="manuscript-file-input"
+                  />
+                  <label htmlFor="manuscript-file-input" className="mt-3 inline-block px-4 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer hover:bg-slate-700">
+                    Pilih File Naskah dari Komputer
+                  </label>
+                </div>
+              </div>
+
+              {/* Upload Surat Pernyataan Keaslian Karya (For ISBN) */}
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
+                    <div>
+                      <h4 className="text-xs font-bold text-white">Surat Statement Keaslian Karya (Khusus ISBN)</h4>
+                      <p className="text-[11px] text-slate-300">Wajib dilampirkan untuk verifikasi pengurusan ISBN di Perpusnas RI.</p>
+                    </div>
+                  </div>
+
+                  <a
+                    href="#template"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      alert(`SURAT PERNYATAAN KEASLIAN KARYA CV FAQIH:\n\nSaya menyatakan dengan sesungguhnya bahwa naskah "${bookTitle || 'Judul Naskah'}" adalah asli karya saya sendiri, bebas dari plagiarisme & sengketa hak cipta.\n\nDemikian surat ini dibuat untuk pengurusan ISBN Perpusnas RI.\n\n[Tanda tangan Penulis + Materai 10.000]`);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 text-center"
+                  >
+                    Salin Template Surat Keaslian
+                  </a>
+                </div>
+
+                <div className="border border-slate-800 rounded-xl p-3 bg-slate-950 flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Upload scan / foto Surat Pernyataan (.pdf / .jpg):</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 space-y-1">
+                <div className="font-bold text-white flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" /> Kerahasiaan Naskah Dijamin 100%
+                </div>
+                <p>Naskah Anda tidak akan disebarluaskan atau diterbitkan tanpa persetujuan tertulis resmi.</p>
+              </div>
+
+              <div className="pt-4 flex justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Kembali
+                </button>
+
+                <button
+                  type="submit"
+                  className="px-8 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all shadow-lg shadow-amber-500/20 flex items-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Kirim Naskah & Dapatkan ISBN</span>
+                </button>
+              </div>
+
+            </form>
+          )}
+
+          {/* STEP 4: Success Confirmation */}
+          {step === 4 && (
+            <div className="text-center py-8 space-y-6">
+              <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto border-2 border-emerald-500/40">
+                <CheckCircle2 className="w-10 h-10" />
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="font-serif text-2xl font-bold text-white">
+                  Naskah Berhasil Dikirim!
+                </h3>
+                <p className="text-slate-300 text-xs max-w-md mx-auto leading-relaxed">
+                  Terima kasih, <strong>{authorName}</strong>. Naskah berjudul <strong>"{bookTitle}"</strong> telah terdaftar di database penerbitan Faqih Publishing.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 max-w-md mx-auto text-left space-y-2 text-xs">
+                <div className="flex justify-between border-b border-slate-800 pb-2">
+                  <span className="text-slate-400">Nomor Registrasi Proyek:</span>
+                  <span className="font-mono font-bold text-amber-400">{generatedProjectNo}</span>
+                </div>
+                <div className="flex justify-between border-b border-slate-800 pb-2">
+                  <span className="text-slate-400">Paket Terbit:</span>
+                  <span className="font-bold text-white">{selectedPackage}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Status Operasional:</span>
+                  <span className="text-emerald-400 font-bold">Menunggu Editing</span>
+                </div>
+              </div>
+
+              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+                <button
+                  onClick={() => onNavigate('admin-dashboard')}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all"
+                >
+                  Pantau Progress di Portal Penulis
+                </button>
+
+                <button
+                  onClick={() => onNavigate('catalog')}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 transition-all"
+                >
+                  Lihat Katalog Buku
+                </button>
+              </div>
+            </div>
+          )}
+
+        </div>
+
+      </div>
+    </div>
+  );
+};
