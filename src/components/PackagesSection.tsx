@@ -5,9 +5,11 @@ import { Check, Sparkles, Send, Calculator, HelpCircle, DollarSign, BookOpen } f
 
 interface PackagesSectionProps {
   onNavigate: (view: ViewMode) => void;
+  packages?: PublishingPackage[];
 }
 
-export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate }) => {
+export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, packages }) => {
+  const packagesToRender = packages && packages.length > 0 ? packages : INITIAL_PACKAGES;
   // Calculator States
   const [pages, setPages] = useState<number>(180);
   const [copies, setCopies] = useState<number>(50);
@@ -49,7 +51,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate }) 
 
         {/* Pricing Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-20">
-          {INITIAL_PACKAGES.map((pkg) => (
+          {packagesToRender.map((pkg) => (
             <div
               key={pkg.id}
               className={`rounded-2xl p-8 flex flex-col justify-between transition-all relative ${

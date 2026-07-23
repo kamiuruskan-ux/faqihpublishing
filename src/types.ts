@@ -55,6 +55,11 @@ export interface SiteCMSConfig {
   whatsappNumber: string;
   email: string;
   address: string;
+  footerDescription?: string;
+  footerAddress?: string;
+  footerPhone?: string;
+  footerEmail?: string;
+  footerCopyright?: string;
   enablePRDMenu: boolean;
   navMenuVisibility: {
     about: boolean;

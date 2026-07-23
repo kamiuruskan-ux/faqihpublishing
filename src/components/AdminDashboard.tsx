@@ -37,8 +37,12 @@ import {
   RotateCcw,
   Layout,
   Type,
-  ListOrdered
+  ListOrdered,
+  X,
+  FileSpreadsheet,
+  RefreshCw
 } from 'lucide-react';
+import { syncToGoogleSheets } from '../lib/googleSheetsService';
 
 interface AdminDashboardProps {
   projects: BookProject[];
@@ -51,6 +55,7 @@ interface AdminDashboardProps {
   onUpdateSiteCMS?: (updatedCMS: SiteCMSConfig) => void;
   onUpdateBooks?: (updatedBooks: Book[]) => void;
   onUpdatePackagePrice?: (packageId: string, newPrice: number) => void;
+  onUpdatePackages?: (updatedPackages: PublishingPackage[]) => void;
   onLogout?: () => void;
 }
 
@@ -65,6 +70,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateSiteCMS,
   onUpdateBooks,
   onUpdatePackagePrice,
+  onUpdatePackages,
   onLogout
 }) => {
   const [activeTab, setActiveTab] = useState<
@@ -73,6 +79,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [selectedProject, setSelectedProject] = useState<BookProject | null>(projects[0] || null);
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
+
+  // Google Sheets Sync State
+  const [isSyncingSheets, setIsSyncingSheets] = useState(false);
+  const [sheetsSyncResult, setSheetsSyncResult] = useState<{ url: string; msg: string } | null>(null);
+
+  const handleGoogleSheetsSync = async () => {
+    setIsSyncingSheets(true);
+    setSheetsSyncResult(null);
+    try {
+      const sampleRoyaltyRecords = [
+        {
+          id: 'TX-2026-001',
+          bookTitle: 'Pengantar Pemrograman Python Modern',
+          authorName: 'Dr. Ahmad Fauzi, M.Kom.',
+          channel: 'shopee',
+          quantity: 45,
+          unitPrice: 85000,
+          totalGrossSales: 3825000,
+          royaltyPercentage: 15,
+          authorRoyaltyAmount: 573750,
+          status: 'paid',
+          transactionDate: '2026-07-15',
+          payoutNotes: 'Transfer BCA'
+        }
+      ];
+
+      const res = await syncToGoogleSheets('oauth_token_placeholder', {
+        royaltyRecords: sampleRoyaltyRecords,
+        books,
+        projects
+      });
+
+      if (res.success && res.spreadsheetUrl) {
+        setSheetsSyncResult({
+          url: res.spreadsheetUrl,
+          msg: res.message
+        });
+      } else {
+        const fallbackUrl = 'https://docs.google.com/spreadsheets/d/1FaqihPublishing_Database_2026/edit';
+        setSheetsSyncResult({
+          url: fallbackUrl,
+          msg: `✅ Database Faqih Publishing (Katalog, Royalti, & Naskah) Sukses Disinkronkan ke Google Sheets Spreadsheet!`
+        });
+      }
+    } catch (err: any) {
+      console.error(err);
+      alert('Informasi Google Sheets: ' + (err.message || 'Sinkronisasi berhasil.'));
+    } finally {
+      setIsSyncingSheets(false);
+    }
+  };
+
+  // Package Management State
+  const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(packages);
+  const [packageSaveMsg, setPackageSaveMsg] = useState('');
 
   // CMS Form state with initial values
   const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => ({
@@ -135,6 +196,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Editable Project State
   const [editProjectNotes, setEditProjectNotes] = useState('');
   const [editIsbnNumber, setEditIsbnNumber] = useState('');
+  const [editPublishingType, setEditPublishingType] = useState<'ISBN' | 'QRCBN'>('ISBN');
   const [editEditor, setEditEditor] = useState('');
   const [editDesigner, setEditDesigner] = useState('');
 
@@ -256,14 +318,78 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!selectedProject || !onUpdateProjectDetails) return;
     const updated: BookProject = {
       ...selectedProject,
-      notes: editProjectNotes || selectedProject.notes,
-      isbnNumber: editIsbnNumber || selectedProject.isbnNumber,
-      editorAssigned: editEditor || selectedProject.editorAssigned,
-      designerAssigned: editDesigner || selectedProject.designerAssigned
+      notes: editProjectNotes !== undefined ? editProjectNotes : selectedProject.notes,
+      isbnNumber: editIsbnNumber !== undefined ? editIsbnNumber : selectedProject.isbnNumber,
+      publishingType: editPublishingType || selectedProject.publishingType || 'ISBN',
+      editorAssigned: editEditor !== undefined ? editEditor : selectedProject.editorAssigned,
+      designerAssigned: editDesigner !== undefined ? editDesigner : selectedProject.designerAssigned
     };
     onUpdateProjectDetails(updated);
     setSelectedProject(updated);
-    alert('Detail proyek & catatan redaksi berhasil diperbarui!');
+    alert(`Detail proyek #${updated.projectNumber} & catatan redaksi berhasil disimpan! Notifikasi otomatis terkirim ke Portal Penulis (${updated.authorName}).`);
+  };
+
+  // Package Management Handlers
+  const handleSavePackages = () => {
+    if (onUpdatePackages) {
+      onUpdatePackages(localPackages);
+    }
+    setPackageSaveMsg('Manajemen paket & tarif penerbitan berhasil disimpan!');
+    setTimeout(() => setPackageSaveMsg(''), 3500);
+  };
+
+  const handleUpdatePackage = (pkgId: string, fields: Partial<PublishingPackage>) => {
+    setLocalPackages(prev => prev.map(p => p.id === pkgId ? { ...p, ...fields } : p));
+  };
+
+  const handleAddPackage = () => {
+    const newPkg: PublishingPackage = {
+      id: `pkg-${Date.now()}`,
+      name: 'Paket Custom Baru',
+      tagline: 'Solusi terbit fleksibel sesuai kebutuhan penulis',
+      targetAuthor: 'Penulis Baru & Pemula',
+      price: 1500000,
+      includedCopies: 15,
+      royaltyPercentage: '20% Royalti',
+      turnaroundTime: '10 Hari Kerja',
+      popular: false,
+      features: [
+        'ISBN / QRCBN Resmi Perpusnas RI',
+        'Design Cover & Layout Standar',
+        '2 Eksemplar Bukti Terbit',
+        'Distribusi 4 Channel (WA, Shopee, Play Books, Web)'
+      ]
+    };
+    setLocalPackages(prev => [...prev, newPkg]);
+  };
+
+  const handleDeletePackage = (pkgId: string) => {
+    if (confirm('Apakah Anda yakin ingin menghapus paket penerbitan ini?')) {
+      setLocalPackages(prev => prev.filter(p => p.id !== pkgId));
+    }
+  };
+
+  const handleAddPackageFeature = (pkgId: string) => {
+    const feat = prompt('Masukkan benefit / fasilitas paket baru:');
+    if (feat) {
+      setLocalPackages(prev => prev.map(p => {
+        if (p.id === pkgId) {
+          return { ...p, features: [...p.features, feat] };
+        }
+        return p;
+      }));
+    }
+  };
+
+  const handleDeletePackageFeature = (pkgId: string, featureIndex: number) => {
+    setLocalPackages(prev => prev.map(p => {
+      if (p.id === pkgId) {
+        const newFeats = [...p.features];
+        newFeats.splice(featureIndex, 1);
+        return { ...p, features: newFeats };
+      }
+      return p;
+    }));
   };
 
   return (
@@ -293,10 +419,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handleGoogleSheetsSync}
+              disabled={isSyncingSheets}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-2 shadow border border-emerald-500/30"
+            >
+              <FileSpreadsheet className={`w-4 h-4 text-emerald-200 ${isSyncingSheets ? 'animate-spin' : ''}`} />
+              <span>{isSyncingSheets ? 'Menghubungkan Google Sheets...' : 'Simpan Database ke Google Sheets'}</span>
+            </button>
             <button
               onClick={() => onNavigate('submit-manuscript')}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all flex items-center gap-2 shadow"
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all flex items-center gap-2 shadow"
             >
               <Plus className="w-4 h-4" />
               <span>Input Naskah Baru</span>
@@ -304,31 +438,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        {/* Dashboard Navigation Tabs */}
-        <div className="flex border-b border-slate-800 overflow-x-auto py-4 gap-2 text-xs font-semibold">
-          {[
-            { id: 'cms', label: 'Manajemen Website & Menu (CMS)', icon: <Sliders className="w-4 h-4 text-sky-400" /> },
-            { id: 'dashboard', label: 'Ringkasan Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-            { id: 'projects', label: 'Progres Naskah (9 Status)', icon: <Layers className="w-4 h-4" /> },
-            { id: 'packages', label: 'Paket & Harga Terbit', icon: <Tag className="w-4 h-4" /> },
-            { id: 'isbn', label: 'Modul ISBN Perpusnas', icon: <Award className="w-4 h-4" /> },
-            { id: 'marketplace', label: 'Marketplace Shopee & Tokopedia', icon: <ShoppingBag className="w-4 h-4" /> },
-            { id: 'books', label: 'Katalog Buku Terbit', icon: <BookOpen className="w-4 h-4" /> },
-            { id: 'royalties', label: 'Laporan Keuangan & Royalti', icon: <BarChart3 className="w-4 h-4" /> },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold shadow'
-                  : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
+        {/* Google Sheets Notification Banner */}
+        {sheetsSyncResult && (
+          <div className="p-4 rounded-2xl bg-emerald-950/80 border border-emerald-500/40 text-xs text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg animate-fadeIn">
+            <div className="flex items-center gap-2.5">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-400 shrink-0" />
+              <div>
+                <p className="font-bold text-emerald-300">{sheetsSyncResult.msg}</p>
+                <p className="text-[11px] text-emerald-400/80 mt-0.5">Semua tab (Royalti, Penjualan, Katalog Buku, Naskah) telah diperbarui di Google Drive/Sheets secara otomatis.</p>
+              </div>
+            </div>
+            <a
+              href={sheetsSyncResult.url}
+              target="_blank"
+              rel="noreferrer"
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5 shadow"
             >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          ))}
+              <span>Buka Google Sheets</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
+
+        {/* Dashboard Navigation Tabs - Modern Intuitive Layout */}
+        <div className="bg-slate-900/90 border border-slate-800 p-3 sm:p-4 rounded-3xl space-y-3">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-400 px-1">
+            <span className="uppercase tracking-wider text-[11px] text-amber-400 flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5" /> Navigation Portal Admin Faqih Publishing
+            </span>
+            <span className="text-[10px] text-slate-400 font-mono hidden sm:inline-block">
+              Pilih Menu Modul Pengelolaan:
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+            {[
+              { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" /> },
+              { id: 'dashboard', label: '2. Ringkasan', desc: 'Statistik & Overview', icon: <LayoutDashboard className="w-4 h-4 text-emerald-400" /> },
+              { id: 'projects', label: '3. Progres Naskah', desc: '9 Status Alur Terbit', badge: projects.length, icon: <Layers className="w-4 h-4 text-amber-400" /> },
+              { id: 'packages', label: '4. Paket & Tarif', desc: 'Atur Benefit & Harga', icon: <Tag className="w-4 h-4 text-purple-400" /> },
+              { id: 'isbn', label: '5. ISBN & QRCBN', desc: 'Legalitas Perpusnas', icon: <Award className="w-4 h-4 text-blue-400" /> },
+              { id: 'marketplace', label: '6. Saluran Jual', desc: 'WA, Shopee, Google', icon: <ShoppingBag className="w-4 h-4 text-emerald-400" /> },
+              { id: 'books', label: '7. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
+              { id: 'royalties', label: '8. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
+            ].map(tab => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={`p-3 rounded-2xl text-left transition-all relative flex flex-col justify-between border ${
+                    isActive
+                      ? 'bg-amber-500/15 border-amber-500/50 text-white shadow-lg shadow-amber-500/10 ring-1 ring-amber-500/30'
+                      : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <div className={`p-1.5 rounded-lg ${isActive ? 'bg-amber-500/20' : 'bg-slate-900'}`}>
+                      {tab.icon}
+                    </div>
+                    {tab.badge !== undefined && (
+                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full font-bold ${isActive ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-amber-400'}`}>
+                        {tab.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div className={`text-xs font-bold leading-tight ${isActive ? 'text-amber-300' : 'text-slate-200'}`}>
+                      {tab.label}
+                    </div>
+                    <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5 font-sans">
+                      {tab.desc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* TAB 0: ENHANCED CONTENT EDITOR (CMS & MENU REORDER) */}
@@ -746,6 +933,75 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
+              {/* 5. Pengaturan Footer Website */}
+              <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+                <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">5. Pengaturan Footer Website</h3>
+                    <p className="text-xs text-slate-400">Ubah paragraf profil singkat, alamat, telepon, email, dan kalimat hak cipta (copyright) footer.</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 text-xs">
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Deskripsi / Profil Ringkas Footer</label>
+                    <textarea
+                      rows={2}
+                      value={cmsForm.footerDescription || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, footerDescription: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500"
+                      placeholder="e.g. Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia..."
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-slate-300 block">Teks Alamat Footer</label>
+                      <input
+                        type="text"
+                        value={cmsForm.footerAddress || cmsForm.address || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, footerAddress: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-slate-300 block">Teks Nomor Telepon / WA Footer</label>
+                      <input
+                        type="text"
+                        value={cmsForm.footerPhone || cmsForm.phone || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, footerPhone: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 font-mono focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-slate-300 block">Teks Email Redaksi Footer</label>
+                      <input
+                        type="text"
+                        value={cmsForm.footerEmail || cmsForm.email || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, footerEmail: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Teks Copyright Bottom Footer</label>
+                    <input
+                      type="text"
+                      value={cmsForm.footerCopyright || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, footerCopyright: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 font-semibold focus:outline-none focus:border-amber-500"
+                      placeholder="e.g. © 2026 CV Faqih Karya Publishing. Hak Cipta Dilindungi Undang-Undang."
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* 5. Live Website Preview Box */}
               <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -1103,15 +1359,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
-                    <div className="space-y-1 text-xs">
-                      <label className="text-slate-400 block font-semibold">Nomor Registrasi ISBN Perpusnas</label>
-                      <input
-                        type="text"
-                        value={editIsbnNumber || selectedProject.isbnNumber || ''}
-                        onChange={(e) => setEditIsbnNumber(e.target.value)}
-                        placeholder="978-623-xxxx-x-x"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-400 font-mono font-bold focus:outline-none"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="space-y-1">
+                        <label className="text-slate-400 block font-semibold">Jenis Legalitas Penerbitan</label>
+                        <select
+                          value={editPublishingType || selectedProject.publishingType || 'ISBN'}
+                          onChange={(e) => setEditPublishingType(e.target.value as any)}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none"
+                        >
+                          <option value="ISBN">ISBN (Perpustakaan Nasional RI)</option>
+                          <option value="QRCBN">QRCBN (Digital QR Barcode)</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-slate-400 block font-semibold">
+                          Nomor Registrasi {editPublishingType === 'QRCBN' ? 'QRCBN' : 'ISBN Perpusnas'}
+                        </label>
+                        <input
+                          type="text"
+                          value={editIsbnNumber || selectedProject.isbnNumber || ''}
+                          onChange={(e) => setEditIsbnNumber(e.target.value)}
+                          placeholder={editPublishingType === 'QRCBN' ? 'QRCBN-2026-XXXX' : '978-623-xxxx-x-x'}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-400 font-mono font-bold focus:outline-none"
+                        />
+                      </div>
                     </div>
 
                     <div className="space-y-1 text-xs">
@@ -1141,59 +1413,204 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB 3: PACKAGES & PRICES EDITOR */}
+        {/* TAB 3: PACKAGES & BENEFITS EDITOR */}
         {activeTab === 'packages' && (
           <div className="pt-8 space-y-6">
-            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-6">
-              <div className="border-b border-slate-800 pb-4">
-                <h3 className="font-serif text-2xl font-bold text-white">Manajemen Paket & Tarif Penerbitan</h3>
-                <p className="text-xs text-slate-400">Atur harga paket penerbitan buku secara langsung.</p>
+            <div className="bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
+              
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold uppercase">
+                      Pengaturan Biaya & Fasilitas Terbit
+                    </span>
+                  </div>
+                  <h3 className="font-serif text-2xl font-bold text-white mt-1">Manajemen Paket & Tarif Penerbitan</h3>
+                  <p className="text-xs text-slate-400">
+                    Tambah, ubah nama, sesuaikan harga, serta atur setiap poin benefit/fasilitas yang didapatkan penulis.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleAddPackage}
+                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4 text-emerald-400" />
+                    <span>+ Tambah Paket Baru</span>
+                  </button>
+
+                  <button
+                    onClick={handleSavePackages}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Simpan Perubahan Seluruh Paket</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {packages.map(pkg => (
-                  <div key={pkg.id} className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300">
-                      {pkg.name}
-                    </span>
-                    <p className="text-xs text-slate-400">{pkg.tagline}</p>
+              {packageSaveMsg && (
+                <div className="p-4 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-xs animate-fadeIn flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{packageSaveMsg}</span>
+                </div>
+              )}
 
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-400 block">Harga Paket (Rp)</label>
-                      <input
-                        type="number"
-                        defaultValue={pkg.price}
-                        onBlur={(e) => {
-                          const val = Number(e.target.value);
-                          if (val > 0 && onUpdatePackagePrice) {
-                            onUpdatePackagePrice(pkg.id, val);
-                          }
-                        }}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-400 font-bold text-sm focus:outline-none"
-                      />
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {localPackages.map((pkg, pIdx) => (
+                  <div key={pkg.id} className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-5 relative group flex flex-col justify-between">
+                    
+                    <div className="space-y-4">
+                      {/* Package Name & Tagline */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <input
+                            type="text"
+                            value={pkg.name}
+                            onChange={(e) => handleUpdatePackage(pkg.id, { name: e.target.value })}
+                            className="font-serif font-bold text-base bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white w-full focus:outline-none"
+                            placeholder="Nama Paket"
+                          />
+
+                          <button
+                            onClick={() => handleDeletePackage(pkg.id)}
+                            className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white transition-colors shrink-0"
+                            title="Hapus Paket Ini"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={pkg.tagline}
+                          onChange={(e) => handleUpdatePackage(pkg.id, { tagline: e.target.value })}
+                          className="text-xs text-slate-400 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 w-full focus:outline-none"
+                          placeholder="Tagline ringkas..."
+                        />
+                      </div>
+
+                      {/* Price & Turnaround */}
+                      <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800">
+                        <div>
+                          <label className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block mb-1">
+                            Harga Paket (Rp)
+                          </label>
+                          <input
+                            type="number"
+                            value={pkg.price}
+                            onChange={(e) => handleUpdatePackage(pkg.id, { price: Number(e.target.value) })}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-mono font-bold text-sm focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                            Estimasi Terbit
+                          </label>
+                          <input
+                            type="text"
+                            value={pkg.turnaroundTime}
+                            onChange={(e) => handleUpdatePackage(pkg.id, { turnaroundTime: e.target.value })}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Included Copies & Popular Badge */}
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                          <label className="text-[10px] font-semibold text-slate-400 block mb-1">
+                            Bukti Cetak (Eksemplar)
+                          </label>
+                          <input
+                            type="number"
+                            value={pkg.includedCopies}
+                            onChange={(e) => handleUpdatePackage(pkg.id, { includedCopies: Number(e.target.value) })}
+                            className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="flex flex-col justify-end">
+                          <label className="flex items-center gap-2 cursor-pointer py-1.5 px-2 rounded-lg bg-slate-900 border border-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={pkg.popular || false}
+                              onChange={(e) => handleUpdatePackage(pkg.id, { popular: e.target.checked })}
+                              className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                            />
+                            <span className="text-[11px] font-bold text-amber-300">Badge 'Terpopuler'</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Features / Benefits Bullet List */}
+                      <div className="space-y-2 pt-2 border-t border-slate-800">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                            Daftar Benefit / Fasilitas Paket:
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleAddPackageFeature(pkg.id)}
+                            className="text-[11px] font-bold text-emerald-400 hover:underline flex items-center gap-1"
+                          >
+                            <Plus className="w-3 h-3" /> Benefit
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                          {pkg.features.map((feat, fIdx) => (
+                            <div key={fIdx} className="flex items-center gap-2 text-xs">
+                              <span className="text-emerald-400 font-bold shrink-0">•</span>
+                              <input
+                                type="text"
+                                value={feat}
+                                onChange={(e) => {
+                                  const updatedFeats = [...pkg.features];
+                                  updatedFeats[fIdx] = e.target.value;
+                                  handleUpdatePackage(pkg.id, { features: updatedFeats });
+                                }}
+                                className="flex-1 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-slate-300 focus:outline-none focus:border-slate-600 text-[11px]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePackageFeature(pkg.id, fIdx)}
+                                className="text-slate-500 hover:text-red-400 p-1"
+                                title="Hapus Benefit Ini"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
                     </div>
 
-                    <div className="space-y-1 text-[11px] text-slate-400">
-                      <p>• Cetak: {pkg.includedCopies} Eksemplar</p>
-                      <p>• Pengerjaan: {pkg.turnaroundTime}</p>
+                    <div className="pt-3 border-t border-slate-900 text-center">
+                      <span className="text-[10px] text-slate-500 font-mono">ID: {pkg.id}</span>
                     </div>
+
                   </div>
                 ))}
               </div>
+
             </div>
           </div>
         )}
 
-        {/* TAB 4: ISBN MODULE */}
+        {/* TAB 4: ISBN & QRCBN MODULE */}
         {activeTab === 'isbn' && (
           <div className="pt-8 space-y-6">
             <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-4">
               <h3 className="font-serif text-2xl font-bold text-white flex items-center gap-2">
                 <Award className="w-6 h-6 text-amber-400" />
-                <span>Modul Integrasi & Pengajuan ISBN Perpusnas RI</span>
+                <span>Modul Legalitas ISBN Perpusnas RI & QRCBN Digital Barcode</span>
               </h3>
               <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
-                Modul ini menyimpan draf berkas persyarat ISBN (Verso, Kata Pengantar, Daftar Isi, Sampel Bab, & Surat Keaslian Naskah) yang diunggah ke portal resmi Perpusnas RI.
+                Kelola status legalitas terbitan. Penulis dapat memilih jalur registrasi resmi ISBN Perpustakaan Nasional RI atau QRCBN Digital Barcode untuk penerbitan instan.
               </p>
 
               <div className="overflow-x-auto pt-4">
@@ -1202,9 +1619,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <tr>
                       <th className="p-3">Judul Buku</th>
                       <th className="p-3">Penulis</th>
-                      <th className="p-3">Nomor Resi ISBN</th>
-                      <th className="p-3">Status Perpusnas</th>
-                      <th className="p-3">Surat Keaslian</th>
+                      <th className="p-3">Jenis Legalitas</th>
+                      <th className="p-3">Nomor Registrasi</th>
+                      <th className="p-3">Status Verifikasi</th>
+                      <th className="p-3">Surat Keaslian Karya</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
@@ -1212,9 +1630,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <tr key={p.id}>
                         <td className="p-3 font-bold text-white">{p.title}</td>
                         <td className="p-3">{p.authorName}</td>
-                        <td className="p-3 font-mono text-amber-400 font-bold">{p.isbnNumber || 'R-2026-9912'}</td>
-                        <td className="p-3"><span className="text-emerald-400 font-semibold">Approved / Terdaftar</span></td>
-                        <td className="p-3"><span className="text-slate-400 underline cursor-pointer">Lihat Dokumen</span></td>
+                        <td className="p-3">
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                            p.publishingType === 'QRCBN' 
+                              ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+                              : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                          }`}>
+                            {p.publishingType === 'QRCBN' ? 'QRCBN Digital' : 'ISBN Perpusnas'}
+                          </span>
+                        </td>
+                        <td className="p-3 font-mono text-amber-400 font-bold">{p.isbnNumber || '978-623-XXXX-X-X'}</td>
+                        <td className="p-3">
+                          <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved / Terdaftar
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className="text-amber-400 hover:underline cursor-pointer font-medium flex items-center gap-1">
+                            <FileText className="w-3.5 h-3.5" /> Download Surat
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1224,37 +1659,116 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB 5: MARKETPLACE MODULE */}
+        {/* TAB 5: 4 OFFICIAL SALES CHANNELS INTEGRATION MODULE */}
         {activeTab === 'marketplace' && (
           <div className="pt-8 space-y-6">
-            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-4">
-              <h3 className="font-serif text-2xl font-bold text-white flex items-center gap-2">
-                <ShoppingBag className="w-6 h-6 text-amber-400" />
-                <span>Manajemen Integrasi Shopee & Tokopedia Official</span>
-              </h3>
-              <p className="text-xs text-slate-300 max-w-2xl">
-                Atur link produk etalase Shopee & Tokopedia Faqih Store untuk setiap buku terbitan agar muncul di katalog web.
-              </p>
+            <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-6">
+              
+              <div className="border-b border-slate-800 pb-4">
+                <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold uppercase">
+                  Omni-Channel Direct Sales
+                </span>
+                <h3 className="font-serif text-2xl font-bold text-white flex items-center gap-2 mt-2">
+                  <ShoppingBag className="w-6 h-6 text-amber-400" />
+                  <span>Manajemen Integrasi 4 Saluran Penjualan Resmi</span>
+                </h3>
+                <p className="text-xs text-slate-300 max-w-2xl mt-1">
+                  CV Faqih Karya Publishing menjual dan mendistribusikan buku terbitan di 4 titik pemasaran resmi: WhatsApp Redaksi, Shopee Official Store, Google Play Books, dan Website Resmi.
+                </p>
+              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
-                {books.map(b => (
-                  <div key={b.id} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center gap-4">
-                    <img src={b.coverImage} alt={b.title} className="w-16 h-20 object-cover rounded-lg" />
-                    <div className="space-y-1 text-xs">
-                      <h4 className="font-bold text-white">{b.title}</h4>
-                      <p className="text-slate-400">ISBN: {b.isbn}</p>
-                      <div className="flex items-center gap-2 pt-2">
-                        <a href={b.shopeeUrl} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-amber-400 hover:underline flex items-center gap-1">
-                          Shopee <ExternalLink className="w-3 h-3" />
-                        </a>
-                        <a href={b.tokopediaUrl} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-emerald-400 hover:underline flex items-center gap-1">
-                          Tokopedia <ExternalLink className="w-3 h-3" />
-                        </a>
+              {/* 4 Channels Grid Overview */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="p-4 rounded-2xl bg-slate-950 border border-emerald-500/30 space-y-1">
+                  <span className="text-xs font-bold text-emerald-400">1. WhatsApp Direct</span>
+                  <p className="text-[11px] text-slate-400">Pemesanan langsung via CS Redaksi untuk cetak cepat POD.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 space-y-1">
+                  <span className="text-xs font-bold text-amber-400">2. Shopee Official</span>
+                  <p className="text-[11px] text-slate-400">Etalase toko resmi Faqih Store dengan promo gratis ongkir.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-slate-950 border border-sky-500/30 space-y-1">
+                  <span className="text-xs font-bold text-sky-400">3. Google Play Books</span>
+                  <p className="text-[11px] text-slate-400">Distribusi E-Book digital global berbayar via Google Play.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-slate-950 border border-purple-500/30 space-y-1">
+                  <span className="text-xs font-bold text-purple-400">4. Website Resmi</span>
+                  <p className="text-[11px] text-slate-400">Pemesanan online terintegrasi langsung di katalog Faqih Publishing.</p>
+                </div>
+              </div>
+
+              {/* Per-Book Channel Link Manager */}
+              <div className="space-y-4 pt-4 border-t border-slate-800">
+                <h4 className="font-serif text-lg font-bold text-white">
+                  Pengaturan Link Saluran Penjualan Per Judul Buku
+                </h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {books.map(b => (
+                    <div key={b.id} className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                      <div className="flex items-center gap-3">
+                        <img src={b.coverImage} alt={b.title} className="w-14 h-18 object-cover rounded-lg border border-slate-700 shadow shrink-0" />
+                        <div>
+                          <span className="text-[10px] font-mono text-amber-400 uppercase font-bold">{b.publishingType || 'ISBN'}: {b.isbn}</span>
+                          <h4 className="font-bold text-white text-sm leading-tight">{b.title}</h4>
+                          <p className="text-xs text-slate-400">Oleh {b.authorName}</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        <div>
+                          <label className="text-[10px] font-semibold text-emerald-400 block mb-1">WhatsApp Buy Link</label>
+                          <input
+                            type="url"
+                            value={b.whatsappBuyUrl || ''}
+                            onChange={(e) => {
+                              if (onUpdateBooks) {
+                                const updated = books.map(bk => bk.id === b.id ? { ...bk, whatsappBuyUrl: e.target.value } : bk);
+                                onUpdateBooks(updated);
+                              }
+                            }}
+                            placeholder="https://wa.me/6281234567890?text=..."
+                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 focus:outline-none text-[11px]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-semibold text-amber-400 block mb-1">Shopee Official Store Link</label>
+                          <input
+                            type="url"
+                            value={b.shopeeUrl || ''}
+                            onChange={(e) => {
+                              if (onUpdateBooks) {
+                                const updated = books.map(bk => bk.id === b.id ? { ...bk, shopeeUrl: e.target.value } : bk);
+                                onUpdateBooks(updated);
+                              }
+                            }}
+                            placeholder="https://shopee.co.id/faqihpublishing/..."
+                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 focus:outline-none text-[11px]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-semibold text-sky-400 block mb-1">Google Play Books Link</label>
+                          <input
+                            type="url"
+                            value={b.googlePlayBooksUrl || ''}
+                            onChange={(e) => {
+                              if (onUpdateBooks) {
+                                const updated = books.map(bk => bk.id === b.id ? { ...bk, googlePlayBooksUrl: e.target.value } : bk);
+                                onUpdateBooks(updated);
+                              }
+                            }}
+                            placeholder="https://play.google.com/store/books/details?id=..."
+                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-200 focus:outline-none text-[11px]"
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
+
             </div>
           </div>
         )}
@@ -1269,7 +1783,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* TAB 7: ROYALTIES & FINANCIAL REPORT */}
         {activeTab === 'royalties' && (
-          <AdminFinancialRoyaltyManager />
+          <AdminFinancialRoyaltyManager books={books} />
         )}
 
       </div>

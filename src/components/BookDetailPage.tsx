@@ -213,6 +213,48 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
               </div>
             </div>
 
+            {/* Unique Share Link Box */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                  <Share2 className="w-4 h-4 text-amber-400" /> Tautan Khusus Buku (Siap Bagikan)
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">Buka langsung buku ini</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Bagikan link langsung buku <strong className="text-white">"{book.title}"</strong> ke pembaca, penulis, atau media sosial.
+              </p>
+              
+              <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  readOnly
+                  value={`${window.location.origin}${window.location.pathname}?book=${book.id}`}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-300 focus:outline-none select-all"
+                />
+                <button
+                  onClick={() => {
+                    const shareUrl = `${window.location.origin}${window.location.pathname}?book=${book.id}`;
+                    navigator.clipboard.writeText(shareUrl);
+                    alert(`✅ Link Tautan Buku Berhasil Disalin!\n\n${shareUrl}\n\nSiap dibagikan ke WhatsApp, Media Sosial, atau Orang Lain.`);
+                  }}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Salin Link Buku</span>
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Yuk baca dan dapatkan buku "${book.title}" karya ${book.authorName} di Faqih Publishing:\n${window.location.origin}${window.location.pathname}?book=${book.id}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 fill-slate-950" />
+                  <span>Share WA</span>
+                </a>
+              </div>
+            </div>
+
             {/* Specifications Specs Grid */}
             <div className="bg-slate-900/80 p-5 rounded-2xl border border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
               <div>

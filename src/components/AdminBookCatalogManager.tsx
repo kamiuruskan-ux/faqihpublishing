@@ -391,15 +391,50 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-300 mb-1">URL Gambar Sampel Cover Buku *</label>
-                    <input
-                      type="url"
-                      required
-                      value={coverImage}
-                      onChange={(e) => setCoverImage(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-mono focus:outline-none"
-                    />
+                  <div className="sm:col-span-2 space-y-2">
+                    <label className="block font-semibold text-slate-300">Foto Cover Buku *</label>
+                    <div className="flex flex-col sm:flex-row items-stretch gap-3">
+                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0">
+                        <Upload className="w-4 h-4" />
+                        <span>Upload Foto Langsung</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onloadend = () => {
+                                if (typeof reader.result === 'string') {
+                                  setCoverImage(reader.result);
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      
+                      <input
+                        type="url"
+                        required
+                        placeholder="Atau tempel URL foto/gambar cover..."
+                        value={coverImage}
+                        onChange={(e) => setCoverImage(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-mono focus:outline-none text-xs"
+                      />
+                    </div>
+
+                    {coverImage && (
+                      <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                        <img src={coverImage} alt="Cover Preview" className="w-10 h-14 object-cover rounded-lg border border-slate-700 shadow" />
+                        <div className="text-[11px]">
+                          <p className="font-bold text-emerald-400">Gambar Cover Terpilih</p>
+                          <p className="text-slate-400 truncate max-w-xs">{coverImage.startsWith('data:') ? 'Foto Lokal Diunggah (Base64)' : coverImage}</p>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -409,17 +444,20 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                       onChange={(e) => setPublishingType(e.target.value as any)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     >
-                      <option value="ISBN">ISBN Perpusnas RI</option>
-                      <option value="QRCBN">QRCBN Digital Instant</option>
+                      <option value="ISBN">ISBN (Perpusnas RI)</option>
+                      <option value="QRCBN">QRCBN (Digital Barcode)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Nomor ISBN / QRCBN</label>
+                    <label className="block font-semibold text-slate-300 mb-1">
+                      Nomor Registrasi {publishingType === 'QRCBN' ? 'QRCBN' : 'ISBN Perpusnas'}
+                    </label>
                     <input
                       type="text"
                       value={isbn}
                       onChange={(e) => setIsbn(e.target.value)}
+                      placeholder={publishingType === 'QRCBN' ? 'QRCBN-2026-XXXX' : '978-623-xxxx-x-x'}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 font-mono text-amber-400 font-bold focus:outline-none"
                     />
                   </div>

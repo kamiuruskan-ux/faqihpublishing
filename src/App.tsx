@@ -32,7 +32,14 @@ export default function App() {
     }
   });
 
-  const [projects, setProjects] = useState<BookProject[]>(INITIAL_PROJECTS);
+  const [projects, setProjects] = useState<BookProject[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_projects_v1');
+      return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
+    } catch {
+      return INITIAL_PROJECTS;
+    }
+  });
 
   const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(() => {
     try {
@@ -43,7 +50,14 @@ export default function App() {
     }
   });
 
-  const [packages, setPackages] = useState<PublishingPackage[]>(INITIAL_PACKAGES);
+  const [packages, setPackages] = useState<PublishingPackage[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_packages_v1');
+      return saved ? JSON.parse(saved) : INITIAL_PACKAGES;
+    } catch {
+      return INITIAL_PACKAGES;
+    }
+  });
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'author' | 'admin'>('author');
@@ -68,10 +82,50 @@ export default function App() {
     }
   }, [books]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('faqih_projects_v1', JSON.stringify(projects));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [projects]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('faqih_packages_v1', JSON.stringify(packages));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [packages]);
+
   // Scroll to top on view transition
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentView]);
+
+  // Deep linking for specific books via URL parameter ?book=id or ?book=slug
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const bookParam = params.get('book');
+      const viewParam = params.get('view');
+
+      if (bookParam) {
+        const found = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+        if (found) {
+          setSelectedBook(found);
+          setCurrentView('book-detail');
+          return;
+        }
+      }
+
+      if (viewParam) {
+        setCurrentView(viewParam as ViewMode);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
 
   const handleNavigate = (view: ViewMode) => {
     // If navigating to admin or author dashboard without login, prompt auth
@@ -86,6 +140,14 @@ export default function App() {
       return;
     }
     setCurrentView(view);
+    try {
+      if (view !== 'book-detail') {
+        const newUrl = view === 'home' ? window.location.pathname : `${window.location.pathname}?view=${view}`;
+        window.history.pushState({ view }, '', newUrl);
+      }
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const handleOpenAuthModal = (tab: 'author' | 'admin' = 'author') => {
@@ -111,6 +173,12 @@ export default function App() {
   const handleSelectBook = (book: Book) => {
     setSelectedBook(book);
     setCurrentView('book-detail');
+    try {
+      const newUrl = `${window.location.pathname}?book=${encodeURIComponent(book.id)}`;
+      window.history.pushState({ bookId: book.id }, '', newUrl);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const handleProjectCreated = (newProject: BookProject) => {
@@ -148,7 +216,7 @@ export default function App() {
             <Hero onNavigate={handleNavigate} />
             <WhyChooseUs />
             <WorkflowSection />
-            <PackagesSection onNavigate={handleNavigate} />
+            <PackagesSection onNavigate={handleNavigate} packages={packages} />
             
             {/* Catalog Preview Section */}
             <div className="py-20 bg-slate-950 border-b border-slate-800">
@@ -198,7 +266,7 @@ export default function App() {
 
         {/* PACKAGES VIEW */}
         {currentView === 'packages' && (
-          <PackagesSection onNavigate={handleNavigate} />
+          <PackagesSection onNavigate={handleNavigate} packages={packages} />
         )}
 
         {/* WORKFLOW VIEW */}
@@ -292,7 +360,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <Footer onNavigate={handleNavigate} />
+      <Footer onNavigate={handleNavigate} siteCMS={siteCMS} />
 
       {/* Auth Modal for Author & Admin Login */}
       <AuthModal

@@ -40,6 +40,8 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
   const [selectedPackage, setSelectedPackage] = useState('Paket Reguler');
   const [fileName, setFileName] = useState('');
+  const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
+  const [suratKeaslianLink, setSuratKeaslianLink] = useState('');
 
   // AI Analysis state
   const [analyzingAI, setAnalyzingAI] = useState(false);
@@ -95,7 +97,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       startDate: new Date().toISOString().split('T')[0],
       updatedAt: new Date().toISOString().split('T')[0],
       estimatedCompletionDate: '2026-08-30',
-      notes: 'Naskah baru berhasil dikirim melalui portal web Faqih Publishing.'
+      notes: `Naskah baru dikirim via web.${suratKeaslianLink ? ` Surat Statement Keaslian: ${suratKeaslianLink}` : ''}`
     };
 
     if (onProjectCreated) {
@@ -468,7 +470,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
               </div>
 
               {/* Upload Surat Pernyataan Keaslian Karya (For ISBN) */}
-              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
@@ -490,13 +492,60 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   </a>
                 </div>
 
-                <div className="border border-slate-800 rounded-xl p-3 bg-slate-950 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Upload scan / foto Surat Pernyataan (.pdf / .jpg):</span>
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
-                  />
+                {/* Switcher Mode: Link vs Upload File */}
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-center gap-4 text-xs font-semibold">
+                    <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+                      <input
+                        type="radio"
+                        name="suratMode"
+                        checked={suratKeaslianMode === 'link'}
+                        onChange={() => setSuratKeaslianMode('link')}
+                        className="text-amber-500 focus:ring-amber-500"
+                      />
+                      <span>Lampirkan Tautan / Link Berkas (Google Drive / PDF Link)</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+                      <input
+                        type="radio"
+                        name="suratMode"
+                        checked={suratKeaslianMode === 'file'}
+                        onChange={() => setSuratKeaslianMode('file')}
+                        className="text-amber-500 focus:ring-amber-500"
+                      />
+                      <span>Unggah File Scan / Foto (.pdf / .jpg)</span>
+                    </label>
+                  </div>
+
+                  {suratKeaslianMode === 'link' ? (
+                    <div className="space-y-1">
+                      <input
+                        type="url"
+                        value={suratKeaslianLink}
+                        onChange={(e) => setSuratKeaslianLink(e.target.value)}
+                        placeholder="https://drive.google.com/file/d/xxxx/view atau https://dropbox.com/..."
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                      <p className="text-[10px] text-slate-400">
+                        *Tempel tautan Google Drive / Cloud storage Surat Pernyataan yang telah ditandatangani.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="border border-slate-800 rounded-xl p-3 bg-slate-950 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">Pilih file scan Surat Pernyataan (.pdf / .jpg):</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files[0]) {
+                            setSuratKeaslianLink(`File Terlampir: ${e.target.files[0].name}`);
+                          }
+                        }}
+                        className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 

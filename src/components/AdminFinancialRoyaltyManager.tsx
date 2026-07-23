@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RoyaltyRecord } from '../types';
+import { Book, RoyaltyRecord } from '../types';
 import { INITIAL_ROYALTY_RECORDS } from '../data/mockData';
 import { 
   BarChart3, 
@@ -16,16 +16,23 @@ import {
   Send, 
   X, 
   Download,
-  CreditCard
+  CreditCard,
+  Search
 } from 'lucide-react';
 
-export const AdminFinancialRoyaltyManager: React.FC = () => {
+interface AdminFinancialRoyaltyManagerProps {
+  books?: Book[];
+}
+
+export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManagerProps> = ({ books = [] }) => {
   const [royaltyRecords, setRoyaltyRecords] = useState<RoyaltyRecord[]>(INITIAL_ROYALTY_RECORDS);
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
   const [selectedRecordForPayout, setSelectedRecordForPayout] = useState<RoyaltyRecord | null>(null);
 
   // New Record Form Modal
   const [showAddModal, setShowAddModal] = useState(false);
+  const [selectedBookId, setSelectedBookId] = useState<string>('');
+  const [bookSearchQuery, setBookSearchQuery] = useState<string>('');
   const [authorName, setAuthorName] = useState('');
   const [bookTitle, setBookTitle] = useState('');
   const [channel, setChannel] = useState<'whatsapp' | 'shopee' | 'google_play' | 'website'>('shopee');
@@ -355,8 +362,8 @@ export const AdminFinancialRoyaltyManager: React.FC = () => {
 
       {/* Payout Modal / Receipt Confirmation */}
       {selectedRecordForPayout && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-6 shadow-2xl animate-scaleIn">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-6 shadow-2xl relative my-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-400" />
@@ -414,29 +421,73 @@ export const AdminFinancialRoyaltyManager: React.FC = () => {
 
       {/* Add New Record Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl relative animate-scaleIn text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-6 shadow-2xl relative my-auto text-xs">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 sticky top-0 bg-slate-900 z-10 pt-1">
               <h3 className="font-serif font-bold text-white text-base">
                 Tambah Catatan Penjualan & Royalti
               </h3>
-              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleAddRecord} className="space-y-4">
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Nama Penulis *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Rina Kartika, S.Pd."
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
-                />
-              </div>
+              {books.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <label className="font-bold text-amber-300">Pilih Buku Dari Katalog Terbitan *</label>
+                    <span className="text-[10px] text-slate-400">
+                      {books.filter(b => 
+                        b.title.toLowerCase().includes(bookSearchQuery.toLowerCase()) ||
+                        b.authorName.toLowerCase().includes(bookSearchQuery.toLowerCase()) ||
+                        (b.isbn && b.isbn.toLowerCase().includes(bookSearchQuery.toLowerCase()))
+                      ).length} dari {books.length} buku
+                    </span>
+                  </div>
+
+                  {/* Search Field */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Cari judul buku, nama penulis, atau ISBN..."
+                      value={bookSearchQuery}
+                      onChange={(e) => setBookSearchQuery(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  {/* Filtered Dropdown */}
+                  <select
+                    value={selectedBookId}
+                    onChange={(e) => {
+                      const bId = e.target.value;
+                      setSelectedBookId(bId);
+                      const found = books.find(b => b.id === bId);
+                      if (found) {
+                        setBookTitle(found.title);
+                        setAuthorName(found.authorName);
+                        setUnitPrice(found.discountPrice || found.price);
+                      }
+                    }}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-semibold text-xs focus:outline-none"
+                  >
+                    <option value="">-- Pilih Judul Buku dari Hasil Pencarian --</option>
+                    {books
+                      .filter(b => 
+                        b.title.toLowerCase().includes(bookSearchQuery.toLowerCase()) ||
+                        b.authorName.toLowerCase().includes(bookSearchQuery.toLowerCase()) ||
+                        (b.isbn && b.isbn.toLowerCase().includes(bookSearchQuery.toLowerCase()))
+                      )
+                      .map(b => (
+                        <option key={b.id} value={b.id}>
+                          [{b.publishingType || 'ISBN'}] {b.title} - {b.authorName} (Rp {(b.discountPrice || b.price).toLocaleString('id-ID')})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block font-semibold text-slate-300 mb-1">Judul Buku *</label>
@@ -446,6 +497,18 @@ export const AdminFinancialRoyaltyManager: React.FC = () => {
                   placeholder="Merawat Harapan di Ujung Senja"
                   value={bookTitle}
                   onChange={(e) => setBookTitle(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-bold focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Nama Penulis *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Rina Kartika, S.Pd."
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                 />
               </div>
@@ -466,12 +529,13 @@ export const AdminFinancialRoyaltyManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Jumlah Terjual (Kopi)</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Jumlah Eksemplar Terjual *</label>
                   <input
                     type="number"
+                    min={1}
                     value={copiesSold}
                     onChange={(e) => setCopiesSold(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-bold focus:outline-none"
                   />
                 </div>
               </div>
@@ -488,13 +552,27 @@ export const AdminFinancialRoyaltyManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Persentase Royalti (%)</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Persentase Royalti Penulis (%)</label>
                   <input
                     type="number"
                     value={royaltyRate}
                     onChange={(e) => setRoyaltyRate(Number(e.target.value))}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-amber-400 font-bold focus:outline-none"
                   />
+                </div>
+              </div>
+
+              {/* Live Calculation Preview Box */}
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Total Omset Kotor ({copiesSold} eksemplar):</span>
+                  <span className="font-mono text-white font-bold">Rp {(copiesSold * unitPrice).toLocaleString('id-ID')}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-800/60 pt-1.5">
+                  <span className="text-amber-300 font-bold">Hak Royalti Penulis ({royaltyRate}%):</span>
+                  <span className="font-mono text-amber-400 font-bold">
+                    Rp {((copiesSold * unitPrice) * (royaltyRate / 100)).toLocaleString('id-ID')}
+                  </span>
                 </div>
               </div>
 

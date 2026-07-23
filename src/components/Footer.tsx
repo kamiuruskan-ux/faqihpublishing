@@ -1,12 +1,21 @@
 import React from 'react';
-import { ViewMode } from '../types';
-import { BookOpen, Phone, Mail, MapPin, ExternalLink, ShieldCheck, Heart, Award } from 'lucide-react';
+import { ViewMode, SiteCMSConfig } from '../types';
+import { Phone, Mail, MapPin, ShieldCheck, Award } from 'lucide-react';
 
 interface FooterProps {
   onNavigate: (view: ViewMode) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
+  const brandName = siteCMS?.brandName || 'Faqih Publishing';
+  const legalName = siteCMS?.companyLegalName || 'CV Faqih Karya Publishing';
+  const footerDesc = siteCMS?.footerDescription || 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.';
+  const address = siteCMS?.footerAddress || siteCMS?.address || 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta';
+  const phone = siteCMS?.footerPhone || siteCMS?.phone || '+62 812-3456-7890 (WA Redaksi)';
+  const email = siteCMS?.footerEmail || siteCMS?.email || 'redaksi@faqihpublishing.com';
+  const copyright = siteCMS?.footerCopyright || `© 2026 ${legalName}. Hak Cipta Dilindungi Undang-Undang.`;
+
   return (
     <footer className="bg-slate-950 text-slate-400 pt-16 pb-12 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -25,17 +34,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 />
               </div>
               <span className="font-serif text-2xl font-bold text-white">
-                Faqih Publishing
+                {brandName}
               </span>
             </div>
             
             <p className="text-sm text-slate-400 leading-relaxed pr-4">
-              Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, dan toko online.
+              {footerDesc}
             </p>
 
             <div className="pt-2 flex items-center gap-4 text-xs font-medium text-slate-300">
               <span className="flex items-center gap-1 text-sky-400">
-                <ShieldCheck className="w-4 h-4" /> CV Faqih Karya Publishing
+                <ShieldCheck className="w-4 h-4" /> {legalName}
               </span>
               <span className="flex items-center gap-1 text-emerald-400">
                 <Award className="w-4 h-4" /> 240+ ISBN Terbit
@@ -103,11 +112,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   Tanya Jawab (FAQ)
                 </button>
               </li>
-              <li>
-                <button onClick={() => onNavigate('prd-document')} className="text-amber-400 font-semibold hover:underline text-left">
-                  Dokumen PRD Lengkap
-                </button>
-              </li>
+              {siteCMS?.enablePRDMenu && (
+                <li>
+                  <button onClick={() => onNavigate('prd-document')} className="text-amber-400 font-semibold hover:underline text-left">
+                    Dokumen PRD Lengkap
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -119,15 +130,15 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <ul className="space-y-3 text-sm">
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                <span>Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta</span>
+                <span>{address}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>+62 812-3456-7890 (WA Redaksi)</span>
+                <span>{phone}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-sky-400 shrink-0" />
-                <span>redaksi@faqihpublishing.com</span>
+                <span>{email}</span>
               </li>
             </ul>
           </div>
@@ -136,7 +147,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <p>© 2026 CV Faqih Karya Publishing (Faqih Publishing). Hak Cipta Dilindungi Undang-Undang.</p>
+          <p>{copyright}</p>
           <div className="flex items-center gap-6">
             <button onClick={() => onNavigate('privacy')} className="hover:text-slate-300 transition-colors">
               Kebijakan Privasi

@@ -12,6 +12,11 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   whatsappNumber: '6281234567890',
   email: 'redaksi@faqihpublishing.com',
   address: 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta',
+  footerDescription: 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.',
+  footerAddress: 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta',
+  footerPhone: '+62 812-3456-7890 (WA Redaksi)',
+  footerEmail: 'redaksi@faqihpublishing.com',
+  footerCopyright: '© 2026 CV Faqih Karya Publishing (Faqih Publishing). Hak Cipta Dilindungi Undang-Undang.',
   enablePRDMenu: false, // Menu PRD disembunyikan sesuai permintaan user
   navMenuVisibility: {
     about: true,
