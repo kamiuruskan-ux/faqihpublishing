@@ -278,6 +278,7 @@ export default function App() {
           <KirimNaskahPage
             onNavigate={handleNavigate}
             onProjectCreated={handleProjectCreated}
+            siteCMS={siteCMS}
           />
         )}
 
@@ -345,6 +346,7 @@ export default function App() {
         isOpen={authModalOpen}
         initialTab={authModalTab}
         projects={projects}
+        siteCMS={siteCMS}
         onClose={() => setAuthModalOpen(false)}
         onLoginSuccess={handleLoginSuccess}
       />

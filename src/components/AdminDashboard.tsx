@@ -193,12 +193,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newFeatureTitle, setNewFeatureTitle] = useState('');
   const [newFeatureDesc, setNewFeatureDesc] = useState('');
 
+  // Admin Password modal state
+  const [showAdminPasswordModal, setShowAdminPasswordModal] = useState(false);
+  const [newAdminPass, setNewAdminPass] = useState(siteCMS.adminPassword || 'admin');
+
   // Editable Project State
   const [editProjectNotes, setEditProjectNotes] = useState('');
   const [editIsbnNumber, setEditIsbnNumber] = useState('');
   const [editPublishingType, setEditPublishingType] = useState<'ISBN' | 'QRCBN'>('ISBN');
   const [editEditor, setEditEditor] = useState('');
   const [editDesigner, setEditDesigner] = useState('');
+  const [editAuthorPassword, setEditAuthorPassword] = useState('');
 
   // Helper functions for Navigation Item Reordering & Editing
   const moveNavItem = (index: number, direction: 'up' | 'down') => {
@@ -322,11 +327,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       isbnNumber: editIsbnNumber !== undefined ? editIsbnNumber : selectedProject.isbnNumber,
       publishingType: editPublishingType || selectedProject.publishingType || 'ISBN',
       editorAssigned: editEditor !== undefined ? editEditor : selectedProject.editorAssigned,
-      designerAssigned: editDesigner !== undefined ? editDesigner : selectedProject.designerAssigned
+      designerAssigned: editDesigner !== undefined ? editDesigner : selectedProject.designerAssigned,
+      authorPassword: editAuthorPassword || selectedProject.authorPassword || '123456'
     };
     onUpdateProjectDetails(updated);
     setSelectedProject(updated);
-    alert(`Detail proyek #${updated.projectNumber} & catatan redaksi berhasil disimpan! Notifikasi otomatis terkirim ke Portal Penulis (${updated.authorName}).`);
+    alert(`Detail proyek #${updated.projectNumber}, password akun penulis & catatan redaksi berhasil disimpan!`);
   };
 
   // Package Management Handlers
@@ -426,8 +432,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-2 shadow border border-emerald-500/30"
             >
               <FileSpreadsheet className={`w-4 h-4 text-emerald-200 ${isSyncingSheets ? 'animate-spin' : ''}`} />
-              <span>{isSyncingSheets ? 'Menghubungkan Google Sheets...' : 'Simpan Database ke Google Sheets'}</span>
+              <span>{isSyncingSheets ? 'Menghubungkan...' : 'Simpan ke Google Sheets'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAdminPasswordModal(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center gap-1.5 shadow"
+            >
+              <Lock className="w-4 h-4 text-amber-400" />
+              <span>Ubah Password Admin</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onLogout) onLogout();
+                else onNavigate('home');
+              }}
+              className="px-3.5 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all flex items-center gap-1.5 shadow"
+            >
+              <RefreshCw className="w-4 h-4 text-rose-400" />
+              <span>Logout Admin</span>
+            </button>
+
             <button
               onClick={() => onNavigate('submit-manuscript')}
               className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all flex items-center gap-2 shadow"
@@ -658,6 +686,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) => setCmsForm({ ...cmsForm, ctaSubheadline: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-sky-500"
                     />
+                  </div>
+
+                  {/* Template Links & Admin Credentials */}
+                  <div className="col-span-1 md:col-span-2 pt-4 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
+                        <FileCode className="w-4 h-4 text-amber-400" /> Link Template Naskah Buku (.docx)
+                      </label>
+                      <input
+                        type="url"
+                        value={cmsForm.templateManuscriptUrl || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, templateManuscriptUrl: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
+                        placeholder="https://docs.google.com/document/d/..."
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-amber-400" /> Link Template Surat Keaslian Karya
+                      </label>
+                      <input
+                        type="url"
+                        value={cmsForm.templateStatementUrl || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, templateStatementUrl: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
+                        placeholder="https://docs.google.com/document/d/..."
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
+                        <Lock className="w-4 h-4 text-amber-400" /> Password Akses Admin Redaksi
+                      </label>
+                      <input
+                        type="text"
+                        value={cmsForm.adminPassword || 'admin'}
+                        onChange={(e) => setCmsForm({ ...cmsForm, adminPassword: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold focus:outline-none"
+                        placeholder="admin"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1386,6 +1456,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
+                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <label className="text-amber-300 font-bold flex items-center gap-1.5">
+                          <Lock className="w-4 h-4 text-amber-400" /> Password Akun Penulis (Portal Penulis)
+                        </label>
+                        <span className="text-[10px] text-amber-400 font-mono font-bold">Reset Password</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={editAuthorPassword !== '' ? editAuthorPassword : (selectedProject.authorPassword || '123456')}
+                          onChange={(e) => setEditAuthorPassword(e.target.value)}
+                          className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold text-xs focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const generated = `pass-${Math.floor(100000 + Math.random() * 900000)}`;
+                            setEditAuthorPassword(generated);
+                            alert(`🔑 Password Penulis berhasil direset ke: ${generated}\n\nPastikan untuk menyimpan perubahan proyek dan menginformasikan ke penulis.`);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
+                        >
+                          Reset Acak
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="space-y-1 text-xs">
                       <label className="text-slate-400 block font-semibold">Catatan Redaksi untuk Penulis (Muncul di Portal Penulis)</label>
                       <textarea
@@ -1784,6 +1882,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 7: ROYALTIES & FINANCIAL REPORT */}
         {activeTab === 'royalties' && (
           <AdminFinancialRoyaltyManager books={books} />
+        )}
+
+        {/* Change Admin Password Modal */}
+        {showAdminPasswordModal && (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 max-w-md w-full space-y-6 shadow-2xl animate-scaleIn relative">
+              <button
+                type="button"
+                onClick={() => setShowAdminPasswordModal(false)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-full"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-white">Ubah Password Admin Redaksi</h3>
+                  <p className="text-xs text-slate-400">Atur password baru untuk akses Panel CMS</p>
+                </div>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1.5">Password Admin Saat Ini / Baru</label>
+                  <input
+                    type="text"
+                    value={newAdminPass}
+                    onChange={(e) => setNewAdminPass(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-300 font-mono font-bold text-sm focus:outline-none"
+                    placeholder="Masukkan password admin baru"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    *Password ini akan diperbarui di konfigurasi CMS website secara langsung.
+                  </p>
+                </div>
+
+                <div className="pt-2 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPasswordModal(false)}
+                    className="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newAdminPass.trim()) {
+                        alert('Password tidak boleh kosong!');
+                        return;
+                      }
+                      const updatedCMS = { ...cmsForm, adminPassword: newAdminPass };
+                      setCmsForm(updatedCMS);
+                      if (onUpdateSiteCMS) {
+                        onUpdateSiteCMS(updatedCMS);
+                      }
+                      setShowAdminPasswordModal(false);
+                      alert(`✅ Password Admin Redaksi berhasil diperbarui menjadi: ${newAdminPass}`);
+                    }}
+                    className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20"
+                  >
+                    Simpan Password Baru
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
       </div>

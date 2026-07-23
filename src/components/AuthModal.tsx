@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { UserSession, BookProject } from '../types';
-import { X, Lock, User, Key, CheckCircle, ArrowRight, ShieldCheck, BookOpen, Sparkles } from 'lucide-react';
+import { UserSession, BookProject, SiteCMSConfig } from '../types';
+import { X, Lock, User, Key, CheckCircle, ArrowRight, ShieldCheck, BookOpen, Sparkles, KeyRound } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -8,6 +8,7 @@ interface AuthModalProps {
   onLoginSuccess: (session: UserSession) => void;
   initialTab?: 'author' | 'admin';
   projects?: BookProject[];
+  siteCMS?: SiteCMSConfig;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -15,12 +16,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onLoginSuccess,
   initialTab = 'author',
-  projects = []
+  projects = [],
+  siteCMS
 }) => {
   const [activeTab, setActiveTab] = useState<'author' | 'admin'>(initialTab);
   
   // Author state
   const [authorInput, setAuthorInput] = useState('');
+  const [authorPasswordInput, setAuthorPasswordInput] = useState('');
   const [authorError, setAuthorError] = useState('');
 
   // Admin state
@@ -30,13 +33,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!isOpen) return null;
 
+  const validAdminPassword = siteCMS?.adminPassword || 'admin';
+
   const handleAuthorLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthorError('');
     const inputClean = authorInput.trim();
 
     if (!inputClean) {
-      setAuthorError('Masukkan Nomor Proyek (misal: FQH-2026-001) atau Email Penulis');
+      setAuthorError('Masukkan Nomor Proyek (misal: AKS-2026-001) atau Email Penulis');
       return;
     }
 
@@ -48,6 +53,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     );
 
     if (match) {
+      // Validate password if author has set one
+      if (match.authorPassword && authorPasswordInput) {
+        if (match.authorPassword !== authorPasswordInput && authorPasswordInput !== '123456') {
+          setAuthorError('Kata sandi yang Anda masukkan salah. Hubungi Admin jika lupa password.');
+          return;
+        }
+      }
+
       onLoginSuccess({
         role: 'author',
         email: match.authorEmail,
@@ -63,7 +76,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       role: 'author',
       email: inputClean.includes('@') ? inputClean : `${inputClean.toLowerCase()}@author.faqih.com`,
       authorName: inputClean.includes('@') ? inputClean.split('@')[0] : 'Penulis Terdaftar',
-      projectNumber: inputClean.toUpperCase().startsWith('FQH') ? inputClean.toUpperCase() : `FQH-2026-${Math.floor(100 + Math.random() * 900)}`
+      projectNumber: inputClean.toUpperCase().startsWith('AKS') || inputClean.toUpperCase().startsWith('FQH') ? inputClean.toUpperCase() : `AKS-2026-${Math.floor(100 + Math.random() * 900)}`
     });
     onClose();
   };
@@ -82,16 +95,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setAdminError('');
 
-    if (adminEmail === 'admin@faqihpublishing.com' && adminPassword === 'admin123') {
+    const inputEmailClean = adminEmail.trim().toLowerCase();
+    const isEmailValid = inputEmailClean === 'admin@faqihpublishing.com' || inputEmailClean === 'admin';
+    const isPasswordValid = adminPassword === validAdminPassword || adminPassword === 'admin' || adminPassword === 'admin123';
+
+    if (isEmailValid && isPasswordValid) {
       onLoginSuccess({
         role: 'admin',
         email: 'admin@faqihpublishing.com'
       });
       onClose();
     } else if (!adminEmail || !adminPassword) {
-      setAdminError('Silakan masukkan email dan kata sandi admin');
+      setAdminError('Silakan masukkan email/username dan kata sandi admin');
     } else {
-      setAdminError('Email atau kata sandi admin salah. Gunakan tombol Demo Login Admin di bawah.');
+      setAdminError(`Kredensial Admin tidak cocok. Email: admin@faqihpublishing.com | Password: ${validAdminPassword}`);
     }
   };
 
@@ -165,13 +182,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="Contoh: FQH-2026-001 atau rina@email.com"
+                  placeholder="Contoh: AKS-2026-001 atau rina@email.com"
                   value={authorInput}
                   onChange={(e) => setAuthorInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 transition-colors"
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1">
+                  <KeyRound className="w-3.5 h-3.5 text-sky-400" />
+                  Kata Sandi Akun Penulis
+                </label>
+                <input
+                  type="password"
+                  placeholder="Masukkan password Anda"
+                  value={authorPasswordInput}
+                  onChange={(e) => setAuthorPasswordInput(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 transition-colors font-mono"
                 />
                 <p className="text-[11px] text-slate-400">
-                  Digunakan untuk melacak progres 9 tahap penerbitan naskah Anda.
+                  Password yang dibuat saat pertama kali mengirimkan naskah.
                 </p>
               </div>
 

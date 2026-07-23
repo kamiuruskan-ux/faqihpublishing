@@ -119,31 +119,51 @@ export const Navbar: React.FC<NavbarProps> = ({
             
             {/* User Session Status & Portal Button */}
             {userSession.role === 'admin' ? (
-              <button
-                onClick={() => onNavigate('admin-dashboard')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-                  currentView === 'admin-dashboard'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
-                    : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
-                }`}
-                id="btn-admin-portal"
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>Panel Admin CMS</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onNavigate('admin-dashboard')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    currentView === 'admin-dashboard'
+                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
+                      : 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+                  }`}
+                  id="btn-admin-portal"
+                >
+                  <ShieldCheck className="w-4 h-4 text-amber-400" />
+                  <span>Panel Admin CMS</span>
+                </button>
+                <button
+                  onClick={onLogout}
+                  className="p-2.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 transition-colors"
+                  title="Logout Admin"
+                  id="btn-logout-nav"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
             ) : userSession.role === 'author' ? (
-              <button
-                onClick={() => onNavigate('author-dashboard')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-                  currentView === 'author-dashboard'
-                    ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-md'
-                    : 'bg-sky-500/10 text-sky-300 border-sky-500/30 hover:bg-sky-500/20'
-                }`}
-                id="btn-author-portal"
-              >
-                <User className="w-4 h-4 text-sky-400" />
-                <span>Portal Penulis ({userSession.authorName || 'Aktif'})</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onNavigate('author-dashboard')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    currentView === 'author-dashboard'
+                      ? 'bg-sky-500 text-slate-950 border-sky-400 shadow-md'
+                      : 'bg-sky-500/10 text-sky-300 border-sky-500/30 hover:bg-sky-500/20'
+                  }`}
+                  id="btn-author-portal"
+                >
+                  <User className="w-4 h-4 text-sky-400" />
+                  <span>Portal Penulis ({userSession.authorName || 'Aktif'})</span>
+                </button>
+                <button
+                  onClick={onLogout}
+                  className="p-2.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 transition-colors"
+                  title="Logout Penulis"
+                  id="btn-logout-author"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
             ) : (
               <button
                 onClick={() => onOpenAuthModal('author')}

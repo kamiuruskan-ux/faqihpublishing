@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ViewMode } from '../types';
+import { ViewMode, SiteCMSConfig } from '../types';
 import { 
   Send, 
   Sparkles, 
@@ -13,17 +13,22 @@ import {
   ArrowLeft,
   Loader2,
   ShieldCheck,
-  Award
+  Award,
+  Lock,
+  Download,
+  Key
 } from 'lucide-react';
 
 interface KirimNaskahPageProps {
   onNavigate: (view: ViewMode) => void;
   onProjectCreated?: (newProject: any) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
 export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   onNavigate,
-  onProjectCreated
+  onProjectCreated,
+  siteCMS
 }) => {
   const [step, setStep] = useState<number>(1);
 
@@ -32,6 +37,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
+  const [authorPassword, setAuthorPassword] = useState('');
 
   const [bookTitle, setBookTitle] = useState('');
   const [genre, setGenre] = useState('Pengembangan Diri');
@@ -49,6 +55,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
   // Success tracking state
   const [generatedProjectNo, setGeneratedProjectNo] = useState('');
+
+  // Template URLs fallback
+  const statementUrl = siteCMS?.templateStatementUrl || 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing';
+  const manuscriptUrl = siteCMS?.templateManuscriptUrl || 'https://docs.google.com/document/d/1Template_Naskah_Buku_CV_Faqih_Publishing/edit?usp=sharing';
 
   // Run AI Analysis
   const handleRunAIAnalysis = async () => {
@@ -89,6 +99,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       authorName: authorName || 'Penulis Baru',
       authorEmail: email,
       authorPhone: phone,
+      authorPassword: authorPassword || '123456',
       status: 'Menunggu Editing',
       selectedPackage,
       estimatedPageCount: Number(pageCount),
@@ -112,16 +123,55 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
-        <div className="text-center space-y-3 mb-10">
+        <div className="text-center space-y-3 mb-8">
           <span className="text-xs font-bold uppercase tracking-widest text-amber-400 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20">
-            Lead Generation Form
+            Form Penerbitan Resmi
           </span>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white">
             Formulir Pengiriman Naskah Buku
           </h1>
           <p className="text-slate-400 text-sm max-w-xl mx-auto">
-            Kirimkan draf naskah Anda untuk mendapatkan analisis kelayakan terbit gratis dan penawaran paket terbit ber-ISBN dari Faqih Publishing.
+            Kirimkan draf naskah Anda untuk mendapatkan analisis kelayakan terbit gratis dan penawaran paket terbit ber-ISBN dari CV Faqih Karya Publishing.
           </p>
+        </div>
+
+        {/* Download Templates Banner */}
+        <div className="mb-8 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-amber-950/40 to-slate-900 border border-amber-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
+              <Download className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <span>Template Dokumen Resmi Penulis</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">Siap Unduh</span>
+              </h3>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Unduh format baku Naskah Buku & Surat Keaslian Karya yang disiapkan oleh Tim Redaksi CV Faqih Karya Publishing.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
+            <a
+              href={manuscriptUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 md:flex-none px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Template Naskah Buku</span>
+            </a>
+            <a
+              href={statementUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 md:flex-none px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Template Surat Keaslian</span>
+            </a>
+          </div>
         </div>
 
         {/* Wizard Progress Stepper */}
@@ -203,11 +253,31 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   />
                 </div>
+
+                <div className="sm:col-span-2 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                  <label className="block text-xs font-bold text-amber-300 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 text-amber-400" /> Buat Password Akun Penulis *
+                    </span>
+                    <span className="text-[10px] text-amber-400 font-mono">Portal Penulis</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Masukkan password pilihan Anda (Min. 6 karakter)"
+                    value={authorPassword}
+                    onChange={(e) => setAuthorPassword(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
+                  />
+                  <p className="text-[10px] text-slate-300">
+                    💡 Password ini digunakan untuk login di Portal Penulis. Jika terlupa di kemudian hari, Admin Redaksi dapat membantu meresetnya.
+                  </p>
+                </div>
               </div>
 
               <div className="pt-4 flex justify-end">
                 <button
-                  disabled={!authorName || !phone || !email}
+                  disabled={!authorName || !phone || !email || !authorPassword}
                   onClick={() => setStep(2)}
                   className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs disabled:opacity-40 transition-all flex items-center gap-2"
                 >
@@ -614,6 +684,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     <span className="font-mono font-semibold text-white">{email}</span>
                   </div>
                   <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                    <span className="text-slate-400">Password Akun Penulis:</span>
+                    <span className="font-mono font-bold text-amber-400">{authorPassword || '123456'}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-800/80 pb-2">
                     <span className="text-slate-400">Paket Terbit Dipilih:</span>
                     <span className="font-bold text-white">{selectedPackage}</span>
                   </div>
@@ -627,13 +701,14 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const creds = `KREDENSIAL LOGIN PORTAL PENULIS CV FAQIH KARYA PUBLISHING:\n- ID Proyek / Kode Akses: ${generatedProjectNo}\n- Email: ${email}\n- Judul Naskah: ${bookTitle}\n\nGunakan ID atau Email di atas untuk login di Portal Penulis.`;
+                      const creds = `KREDENSIAL LOGIN PORTAL PENULIS CV FAQIH KARYA PUBLISHING:\n- ID Proyek / Kode Akses: ${generatedProjectNo}\n- Email: ${email}\n- Password: ${authorPassword || '123456'}\n- Judul Naskah: ${bookTitle}\n\nGunakan Email/ID dan Password di atas untuk login di Portal Penulis.`;
                       navigator.clipboard.writeText(creds);
                       alert(`✅ Kredensial Login Berhasil Disalin!\n\n${creds}`);
                     }}
                     className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold text-[11px] transition-colors flex items-center justify-center gap-1.5"
                   >
-                    <span>Salin Kredensial Login</span>
+                    <Key className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Salin Kredensial Login & Password</span>
                   </button>
                 </div>
               </div>

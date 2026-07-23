@@ -60,6 +60,9 @@ export interface SiteCMSConfig {
   footerPhone?: string;
   footerEmail?: string;
   footerCopyright?: string;
+  templateStatementUrl?: string;
+  templateManuscriptUrl?: string;
+  adminPassword?: string;
   enablePRDMenu: boolean;
   navMenuVisibility: {
     about: boolean;
@@ -175,6 +178,7 @@ export interface BookProject {
   authorName: string;
   authorEmail: string;
   authorPhone: string;
+  authorPassword?: string;
   status: BookProjectStatus;
   selectedPackage: string;
   estimatedPageCount: number;

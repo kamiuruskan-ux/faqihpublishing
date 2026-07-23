@@ -17,6 +17,9 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   footerPhone: '+62 812-3456-7890 (WA Redaksi)',
   footerEmail: 'redaksi@faqihpublishing.com',
   footerCopyright: '© 2026 CV Faqih Karya Publishing (Faqih Publishing). Hak Cipta Dilindungi Undang-Undang.',
+  templateStatementUrl: 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing',
+  templateManuscriptUrl: 'https://docs.google.com/document/d/1Template_Naskah_Buku_CV_Faqih_Publishing/edit?usp=sharing',
+  adminPassword: 'admin',
   enablePRDMenu: false, // Menu PRD disembunyikan sesuai permintaan user
   navMenuVisibility: {
     about: true,
