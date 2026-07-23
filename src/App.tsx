@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession } from './types';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES } from './data/mockData';
+import { GoogleSpreadsheetDataService } from './lib/googleSpreadsheetDataService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
@@ -22,42 +23,12 @@ import { SampleChapterModal } from './components/SampleChapterModal';
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
   
-  // Initialize state with localStorage persistence if available
-  const [books, setBooks] = useState<Book[]>(() => {
-    try {
-      const saved = localStorage.getItem('faqih_books_v1');
-      return saved ? JSON.parse(saved) : INITIAL_BOOKS;
-    } catch {
-      return INITIAL_BOOKS;
-    }
-  });
+  // Initialize state with central Google Spreadsheet Data Service cache
+  const [books, setBooks] = useState<Book[]>(INITIAL_BOOKS);
+  const [projects, setProjects] = useState<BookProject[]>(INITIAL_PROJECTS);
+  const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(DEFAULT_SITE_CMS);
+  const [packages, setPackages] = useState<PublishingPackage[]>(INITIAL_PACKAGES);
 
-  const [projects, setProjects] = useState<BookProject[]>(() => {
-    try {
-      const saved = localStorage.getItem('faqih_projects_v1');
-      return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
-    } catch {
-      return INITIAL_PROJECTS;
-    }
-  });
-
-  const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(() => {
-    try {
-      const saved = localStorage.getItem('faqih_cms_v1');
-      return saved ? JSON.parse(saved) : DEFAULT_SITE_CMS;
-    } catch {
-      return DEFAULT_SITE_CMS;
-    }
-  });
-
-  const [packages, setPackages] = useState<PublishingPackage[]>(() => {
-    try {
-      const saved = localStorage.getItem('faqih_packages_v1');
-      return saved ? JSON.parse(saved) : INITIAL_PACKAGES;
-    } catch {
-      return INITIAL_PACKAGES;
-    }
-  });
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'author' | 'admin'>('author');
@@ -65,38 +36,29 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(INITIAL_BOOKS[0]);
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
 
-  // Sync state to localStorage whenever modified
+  // Initial pull from Central Google Spreadsheet Data Service
   useEffect(() => {
-    try {
-      localStorage.setItem('faqih_cms_v1', JSON.stringify(siteCMS));
-    } catch (e) {
-      console.error(e);
+    async function loadData() {
+      try {
+        const central = await GoogleSpreadsheetDataService.pullCentralData();
+        if (central.books && central.books.length > 0) setBooks(central.books);
+        if (central.projects && central.projects.length > 0) setProjects(central.projects);
+        if (central.cms) setSiteCMS(central.cms);
+      } catch (err) {
+        console.error('Initial central data load error:', err);
+      }
     }
-  }, [siteCMS]);
+    loadData();
+  }, []);
 
+  // Sync state to Central Google Spreadsheet Data Service whenever state changes
   useEffect(() => {
-    try {
-      localStorage.setItem('faqih_books_v1', JSON.stringify(books));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [books]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('faqih_projects_v1', JSON.stringify(projects));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [projects]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('faqih_packages_v1', JSON.stringify(packages));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [packages]);
+    GoogleSpreadsheetDataService.pushCentralData({
+      books,
+      projects,
+      cms: siteCMS
+    });
+  }, [books, projects, siteCMS]);
 
   // Scroll to top on view transition
   useEffect(() => {
@@ -182,7 +144,23 @@ export default function App() {
   };
 
   const handleProjectCreated = (newProject: BookProject) => {
-    setProjects(prev => [newProject, ...prev]);
+    setProjects(prev => {
+      const updated = [newProject, ...prev];
+      GoogleSpreadsheetDataService.pushCentralData({
+        projects: updated,
+        books,
+        cms: siteCMS
+      });
+      return updated;
+    });
+
+    // Automatically authenticate author session with generated credentials
+    setUserSession({
+      role: 'author',
+      email: newProject.authorEmail,
+      authorName: newProject.authorName,
+      projectNumber: newProject.projectNumber
+    });
   };
 
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {

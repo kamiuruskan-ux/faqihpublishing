@@ -55,13 +55,13 @@ app.post("/api/analyze-manuscript", async (req, res) => {
           ],
           recommendedPackage: "Paket Terbit Reguler / Premium (ISBN + Editing Pro)",
           estimatedPageCount: pageCount || 180,
-          aiNotes: "(Analisis Mode Standar Aksara Engine. Tambahkan GEMINI_API_KEY di Secrets untuk analisis AI penuh via Gemini 2.5 Flash)."
+          aiNotes: "(Analisis Mode Standar Aksara Engine. Tambahkan GEMINI_API_KEY di Secrets untuk analisis AI penuh via Gemini 3.6 Flash)."
         }
       });
     }
 
     const prompt = `
-Anda adalah seorang Senior Book Editor dan Publishing Analyst profesional di Penerbit Buku Indie 'Aksara Publisher'.
+Anda adalah seorang Senior Book Editor dan Publishing Analyst profesional di Penerbit Buku Indie 'CV Faqih Karya Publishing'.
 Analisislah calon naskah/sinopsis buku berikut dari penulis:
 
 Judul Buku: ${title || "Belum ada judul"}
@@ -84,7 +84,7 @@ Berikan analisis dalam format JSON dengan kunci:
     `;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.6-flash",
       contents: prompt,
       config: {
         responseMimeType: "application/json",

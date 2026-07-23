@@ -589,31 +589,62 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   Naskah Berhasil Dikirim!
                 </h3>
                 <p className="text-slate-300 text-xs max-w-md mx-auto leading-relaxed">
-                  Terima kasih, <strong>{authorName}</strong>. Naskah berjudul <strong>"{bookTitle}"</strong> telah terdaftar di database penerbitan Faqih Publishing.
+                  Terima kasih, <strong>{authorName}</strong>. Naskah berjudul <strong>"{bookTitle}"</strong> telah terdaftar di database penerbitan CV Faqih Karya Publishing.
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 max-w-md mx-auto text-left space-y-2 text-xs">
-                <div className="flex justify-between border-b border-slate-800 pb-2">
-                  <span className="text-slate-400">Nomor Registrasi Proyek:</span>
-                  <span className="font-mono font-bold text-amber-400">{generatedProjectNo}</span>
+              {/* Automatic Author Login Credentials Box */}
+              <div className="p-5 rounded-2xl bg-slate-950 border border-amber-500/30 max-w-md mx-auto text-left space-y-3 text-xs shadow-xl">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <span className="font-bold text-amber-400 flex items-center gap-1.5">
+                    <User className="w-4 h-4 text-amber-400" /> Kredensial Login Portal Penulis (Otomatis Aktif)
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">
+                    Siap Digunakan
+                  </span>
                 </div>
-                <div className="flex justify-between border-b border-slate-800 pb-2">
-                  <span className="text-slate-400">Paket Terbit:</span>
-                  <span className="font-bold text-white">{selectedPackage}</span>
+
+                <div className="space-y-2 font-sans">
+                  <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                    <span className="text-slate-400">ID Registrasi Proyek / Kode Akses:</span>
+                    <span className="font-mono font-bold text-amber-300 text-sm">{generatedProjectNo}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                    <span className="text-slate-400">Email Akun Penulis:</span>
+                    <span className="font-mono font-semibold text-white">{email}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-slate-800/80 pb-2">
+                    <span className="text-slate-400">Paket Terbit Dipilih:</span>
+                    <span className="font-bold text-white">{selectedPackage}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Status Operasional:</span>
+                    <span className="text-emerald-400 font-bold">Menunggu Editing</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Status Operasional:</span>
-                  <span className="text-emerald-400 font-bold">Menunggu Editing</span>
+
+                <div className="pt-1 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const creds = `KREDENSIAL LOGIN PORTAL PENULIS CV FAQIH KARYA PUBLISHING:\n- ID Proyek / Kode Akses: ${generatedProjectNo}\n- Email: ${email}\n- Judul Naskah: ${bookTitle}\n\nGunakan ID atau Email di atas untuk login di Portal Penulis.`;
+                      navigator.clipboard.writeText(creds);
+                      alert(`✅ Kredensial Login Berhasil Disalin!\n\n${creds}`);
+                    }}
+                    className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold text-[11px] transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <span>Salin Kredensial Login</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
-                  onClick={() => onNavigate('admin-dashboard')}
-                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all"
+                  onClick={() => onNavigate('author-dashboard')}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2"
                 >
-                  Pantau Progress di Portal Penulis
+                  <User className="w-4 h-4" />
+                  <span>Masuk Portal Penulis Sekarang</span>
                 </button>
 
                 <button
