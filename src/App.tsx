@@ -19,6 +19,8 @@ import { BlogSection } from './components/BlogSection';
 import { FAQSection } from './components/FAQSection';
 import { AboutPage } from './components/AboutPage';
 import { SampleChapterModal } from './components/SampleChapterModal';
+import { CartModal, CartItem } from './components/CartModal';
+import { CheckoutModal } from './components/CheckoutModal';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -150,6 +152,65 @@ export default function App() {
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(INITIAL_BOOKS[0] || null);
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
+
+  // Shopping Cart & Checkout State
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
+  const handleAddToCart = (book: Book) => {
+    setCartItems(prev => {
+      const existing = prev.find(item => item.book.id === book.id);
+      let updated: CartItem[];
+      if (existing) {
+        updated = prev.map(item =>
+          item.book.id === book.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      } else {
+        updated = [...prev, { book, quantity: 1 }];
+      }
+      try { localStorage.setItem('faqih_cart', JSON.stringify(updated)); } catch (e) {}
+      return updated;
+    });
+    setIsCartOpen(true);
+  };
+
+  const handleUpdateQuantity = (bookId: string, delta: number) => {
+    setCartItems(prev => {
+      const updated = prev
+        .map(item => {
+          if (item.book.id === bookId) {
+            const newQty = item.quantity + delta;
+            return newQty > 0 ? { ...item, quantity: newQty } : null;
+          }
+          return item;
+        })
+        .filter(Boolean) as CartItem[];
+      try { localStorage.setItem('faqih_cart', JSON.stringify(updated)); } catch (e) {}
+      return updated;
+    });
+  };
+
+  const handleRemoveCartItem = (bookId: string) => {
+    setCartItems(prev => {
+      const updated = prev.filter(item => item.book.id !== bookId);
+      try { localStorage.setItem('faqih_cart', JSON.stringify(updated)); } catch (e) {}
+      return updated;
+    });
+  };
+
+  const handleBuyNow = (book: Book) => {
+    setCartItems([{ book, quantity: 1 }]);
+    setIsCartOpen(false);
+    setIsCheckoutOpen(true);
+  };
 
   // Initial pull and real-time subscription to Central Cloud Database
   useEffect(() => {
@@ -405,6 +466,8 @@ export default function App() {
           currentView={currentView}
           siteCMS={siteCMS}
           userSession={userSession}
+          cartCount={cartItems.reduce((acc, item) => acc + item.quantity, 0)}
+          onOpenCart={() => setIsCartOpen(true)}
           onNavigate={handleNavigate}
           onOpenSubmitModal={() => handleNavigate('submit-manuscript')}
           onOpenAuthModal={handleOpenAuthModal}
@@ -485,6 +548,7 @@ export default function App() {
             onSelectBook={handleSelectBook}
             onNavigate={handleNavigate}
             onOpenSampleModal={(b) => setSampleModalBook(b)}
+            onAddToCart={handleAddToCart}
           />
         )}
 
@@ -496,6 +560,8 @@ export default function App() {
             onSelectBook={handleSelectBook}
             onNavigate={handleNavigate}
             onOpenSampleModal={(b) => setSampleModalBook(b)}
+            onAddToCart={handleAddToCart}
+            onBuyNow={handleBuyNow}
           />
         )}
 
@@ -585,6 +651,31 @@ export default function App() {
       <SampleChapterModal
         book={sampleModalBook}
         onClose={() => setSampleModalBook(null)}
+        onAddToCart={handleAddToCart}
+      />
+
+      {/* Shopping Cart Modal */}
+      <CartModal
+        isOpen={isCartOpen}
+        items={cartItems}
+        onClose={() => setIsCartOpen(false)}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveCartItem}
+        onCheckout={() => {
+          setIsCartOpen(false);
+          setIsCheckoutOpen(true);
+        }}
+      />
+
+      {/* Professional Marketplace Checkout Modal */}
+      <CheckoutModal
+        isOpen={isCheckoutOpen}
+        items={cartItems}
+        onClose={() => setIsCheckoutOpen(false)}
+        onSuccessOrder={() => {
+          setCartItems([]);
+          try { localStorage.removeItem('faqih_cart'); } catch (e) {}
+        }}
       />
 
     </div>

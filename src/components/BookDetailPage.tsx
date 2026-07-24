@@ -20,6 +20,8 @@ interface BookDetailPageProps {
   onSelectBook: (book: Book) => void;
   onNavigate: (view: ViewMode) => void;
   onOpenSampleModal: (book: Book) => void;
+  onAddToCart?: (book: Book) => void;
+  onBuyNow?: (book: Book) => void;
 }
 
 export const BookDetailPage: React.FC<BookDetailPageProps> = ({
@@ -27,7 +29,9 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   allBooks,
   onSelectBook,
   onNavigate,
-  onOpenSampleModal
+  onOpenSampleModal,
+  onAddToCart,
+  onBuyNow
 }) => {
   const [activeTab, setActiveTab] = useState<'synopsis' | 'contents' | 'author' | 'reviews'>('synopsis');
   const [activeImage, setActiveImage] = useState<string>(book.coverImage);
@@ -157,59 +161,124 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
               </button>
             </div>
 
-            {/* 4 Official Sales Channels Grid */}
-            <div className="space-y-3 pt-2">
+            {/* Direct Marketplace Purchase Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <button
+                onClick={() => onAddToCart && onAddToCart(book)}
+                className="w-full py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs border border-amber-500/30 flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/5 active:scale-95"
+              >
+                <ShoppingBag className="w-4 h-4 text-amber-400" />
+                <span>+ Tambah Ke Keranjang</span>
+              </button>
+
+              <button
+                onClick={() => onBuyNow ? onBuyNow(book) : (onAddToCart && onAddToCart(book))}
+                className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/20 active:scale-95"
+              >
+                <CheckCircle className="w-4 h-4" />
+                <span>Beli Sekarang / Checkout Web</span>
+              </button>
+            </div>
+
+            {/* Official External Sales Channels Grid */}
+            <div className="space-y-3 pt-3">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  4 Saluran Penjualan Resmi Buku Ini:
+                  Channel Store External & Toko Resmi:
                 </p>
-                <span className="text-[10px] text-slate-400 font-mono">Pilihan Fleksibel Pembaca</span>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  *Link kosong otomatis dinonaktifkan
+                </span>
               </div>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Channel 1: WhatsApp Direct */}
-                <a
-                  href={book.whatsappBuyUrl || `https://wa.me/6281234567890?text=Halo%20Redaksi%20CV%20Faqih,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20"
-                >
-                  <MessageCircle className="w-4 h-4 fill-slate-950" />
-                  <span>1. Pesan Direct via WhatsApp</span>
-                </a>
+                {book.whatsappBuyUrl && book.whatsappBuyUrl.trim() !== '' ? (
+                  <a
+                    href={book.whatsappBuyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-slate-950" />
+                    <span>Pesan Direct via WhatsApp</span>
+                  </a>
+                ) : (
+                  <a
+                    href={`https://wa.me/6281234567890?text=Halo%20Redaksi%20CV%20Faqih,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-slate-950" />
+                    <span>Pesan Direct WhatsApp Redaksi</span>
+                  </a>
+                )}
 
                 {/* Channel 2: Shopee Official */}
-                <a
-                  href={book.shopeeUrl || 'https://shopee.co.id'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-amber-500/20"
-                >
-                  <ShoppingBag className="w-4 h-4" />
-                  <span>2. Shopee Official Store</span>
-                </a>
+                {book.shopeeUrl && book.shopeeUrl.trim() !== '' ? (
+                  <a
+                    href={book.shopeeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-amber-500/20"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Shopee Official Store</span>
+                  </a>
+                ) : (
+                  <button
+                    disabled
+                    title="Tautan Shopee belum dimasukkan saat pengunggah buku"
+                    className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 font-bold text-xs flex items-center justify-center gap-2 cursor-not-allowed opacity-50"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Shopee Store (Belum Ditautkan)</span>
+                  </button>
+                )}
 
                 {/* Channel 3: Google Play Books */}
-                <a
-                  href={book.googlePlayBooksUrl || 'https://play.google.com/store/books'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-sky-500/20"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>3. E-Book Google Play Books</span>
-                </a>
+                {book.googlePlayBooksUrl && book.googlePlayBooksUrl.trim() !== '' ? (
+                  <a
+                    href={book.googlePlayBooksUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-sky-500/20"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>E-Book Google Play Books</span>
+                  </a>
+                ) : (
+                  <button
+                    disabled
+                    title="Tautan Google Play Books belum dimasukkan saat pengunggahan buku"
+                    className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-500 font-bold text-xs flex items-center justify-center gap-2 cursor-not-allowed opacity-50"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Google Play Books (Belum Ditautkan)</span>
+                  </button>
+                )}
 
-                {/* Channel 4: Website Resmi */}
-                <button
-                  onClick={() => {
-                    alert(`Pemesanan Langsung Website Resmi:\nBuku "${book.title}" telah ditambahkan ke sistem pesanan web. Tim redaksi kami akan memproses pengiriman dengan ongkir hemat!`);
-                  }}
-                  className="p-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 transition-all flex items-center justify-center gap-2"
-                >
-                  <FileText className="w-4 h-4 text-amber-400" />
-                  <span>4. Order Direct Website Resmi</span>
-                </button>
+                {/* Channel 4: Tokopedia / Official Website */}
+                {book.tokopediaUrl && book.tokopediaUrl.trim() !== '' ? (
+                  <a
+                    href={book.tokopediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Tokopedia Official Store</span>
+                  </a>
+                ) : (
+                  <button
+                    onClick={() => onAddToCart && onAddToCart(book)}
+                    className="p-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 transition-all flex items-center justify-center gap-2"
+                  >
+                    <FileText className="w-4 h-4 text-amber-400" />
+                    <span>Order Direct Website</span>
+                  </button>
+                )}
               </div>
             </div>
 

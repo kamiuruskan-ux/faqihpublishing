@@ -62,8 +62,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     if (match) {
       // Validate password if author has set one
-      if (match.authorPassword && authorPasswordInput) {
-        if (match.authorPassword !== authorPasswordInput && authorPasswordInput !== '123456') {
+      if (match.authorPassword) {
+        if (!authorPasswordInput || match.authorPassword !== authorPasswordInput) {
           setAuthorError('Kata sandi yang Anda masukkan salah. Hubungi Admin jika lupa password.');
           return;
         }
@@ -111,9 +111,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Super Admin Credentials Check
+    const activeAdminPass = siteCMS?.adminPassword || 'admin';
+
+    // Super Admin Credentials Check (requires configured admin password or default if unchanged)
     const isSuperAdminUser = inputClean === 'superadmin@faqihpublishing.com' || inputClean === 'superadmin';
-    const isSuperAdminPass = passwordClean === 'superadmin123' || passwordClean === 'superadmin';
+    const isSuperAdminPass = passwordClean === activeAdminPass || (activeAdminPass === 'admin' && (passwordClean === 'superadmin123' || passwordClean === 'superadmin'));
 
     if (isSuperAdminUser && isSuperAdminPass) {
       onLoginSuccess({
@@ -126,7 +128,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     // Admin Credentials Check
     const isAdminUser = inputClean === 'admin@faqihpublishing.com' || inputClean === 'admin';
-    const isAdminPass = passwordClean === validAdminPassword || passwordClean === 'admin' || passwordClean === 'admin123';
+    const isAdminPass = passwordClean === activeAdminPass;
 
     if (isAdminUser && isAdminPass) {
       onLoginSuccess({

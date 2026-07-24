@@ -114,6 +114,9 @@ export interface Book {
   authorId: string;
   authorName: string;
   authorAvatar?: string;
+  authorPhotoUrl?: string;
+  authorBio?: string;
+  samplePdfUrl?: string;
   coverImage: string;
   galleryImages?: string[];
   synopsis: string;
@@ -367,3 +370,34 @@ export interface PRDDocumentData {
     scope: string[];
   }>;
 }
+
+export interface CartItem {
+  book: Book;
+  quantity: number;
+}
+
+export interface BookOrder {
+  id: string;
+  invoiceNumber: string;
+  items: CartItem[];
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  courier: string;
+  courierCost: number;
+  shippingCost?: number;
+  subtotal: number;
+  totalAmount: number;
+  grandTotal?: number;
+  paymentMethod: string;
+  paymentStatus: 'Pending' | 'Paid' | 'Shipped' | 'Completed';
+  orderStatus?: string;
+  transferReceiptUrl?: string;
+  paymentProofUrl?: string;
+  createdAt: string;
+}
+

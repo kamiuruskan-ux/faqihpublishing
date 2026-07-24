@@ -35,17 +35,27 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [authorName, setAuthorName] = useState('');
+  const [authorAvatar, setAuthorAvatar] = useState('');
+  const [authorBio, setAuthorBio] = useState('');
   const [coverImage, setCoverImage] = useState('');
   const [isbn, setIsbn] = useState('');
   const [publishingType, setPublishingType] = useState<'ISBN' | 'QRCBN'>('ISBN');
   const [category, setCategory] = useState('Pengembangan Diri');
   const [pageCount, setPageCount] = useState<number>(200);
+  const [bookSize, setBookSize] = useState('14 x 20 cm');
+  const [paperType, setPaperType] = useState('Bookpaper Premium 57gr');
+  const [coverType, setCoverType] = useState('Softcover Doff Spot UV');
+  const [publishYear, setPublishYear] = useState<number>(2026);
   const [price, setPrice] = useState<number>(85000);
   const [discountPrice, setDiscountPrice] = useState<number>(75000);
   const [stockCount, setStockCount] = useState<number>(100);
   const [soldCount, setSoldCount] = useState<number>(0);
   const [synopsis, setSynopsis] = useState('');
+  const [tableOfContentsText, setTableOfContentsText] = useState('');
+  const [sampleChapterText, setSampleChapterText] = useState('');
+  const [samplePdfUrl, setSamplePdfUrl] = useState('');
   const [shopeeUrl, setShopeeUrl] = useState('');
+  const [tokopediaUrl, setTokopediaUrl] = useState('');
   const [googlePlayBooksUrl, setGooglePlayBooksUrl] = useState('');
   const [whatsappBuyUrl, setWhatsappBuyUrl] = useState('');
   const [officialWebsiteBuyUrl, setOfficialWebsiteBuyUrl] = useState('');
@@ -57,20 +67,30 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle('');
     setSubtitle('');
     setAuthorName('');
+    setAuthorAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
+    setAuthorBio('Penulis berpengalaman terdaftar resmi di Faqih Publishing.');
     setCoverImage('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600');
     setIsbn(`978-623-${Math.floor(1000 + Math.random() * 9000)}-0-1`);
     setPublishingType('ISBN');
     setCategory('Pengembangan Diri');
     setPageCount(180);
+    setBookSize('14 x 20 cm');
+    setPaperType('Bookpaper Premium 57gr');
+    setCoverType('Softcover Doff Spot UV');
+    setPublishYear(2026);
     setPrice(79000);
     setDiscountPrice(69000);
     setStockCount(50);
     setSoldCount(10);
-    setSynopsis('');
-    setShopeeUrl('https://shopee.co.id');
-    setGooglePlayBooksUrl('https://play.google.com/store/books');
-    setWhatsappBuyUrl('https://wa.me/6281234567890');
-    setOfficialWebsiteBuyUrl('https://faqihpublishing.com/katalog');
+    setSynopsis('Buku pilihan terbitan resmi CV Faqih Karya Publishing dengan pembahasan komprehensif.');
+    setTableOfContentsText("Prakata Penerbit\nBab 1: Pendahuluan\nBab 2: Landasan Utama\nBab 3: Implementasi Praktis\nPenutup & Daftar Pustaka");
+    setSampleChapterText("Sampel bab draf isi buku ini dapat dibaca oleh calon pembaca sebelum membeli...");
+    setSamplePdfUrl('');
+    setShopeeUrl('');
+    setTokopediaUrl('');
+    setGooglePlayBooksUrl('');
+    setWhatsappBuyUrl('');
+    setOfficialWebsiteBuyUrl('');
     setIsBestSeller(false);
     setIsNewRelease(true);
     setShowModal(true);
@@ -81,20 +101,30 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle(book.title);
     setSubtitle(book.subtitle || '');
     setAuthorName(book.authorName);
+    setAuthorAvatar(book.authorPhotoUrl || book.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
+    setAuthorBio(book.authorBio || 'Penulis berpengalaman terdaftar resmi di Faqih Publishing.');
     setCoverImage(book.coverImage);
     setIsbn(book.isbn);
     setPublishingType((book.publishingType as 'ISBN' | 'QRCBN') || 'ISBN');
     setCategory(book.categories[0] || 'Umum');
-    setPageCount(book.pageCount);
+    setPageCount(book.pageCount || 200);
+    setBookSize(book.bookSize || '14 x 20 cm');
+    setPaperType(book.paperType || 'Bookpaper Premium 57gr');
+    setCoverType(book.coverType || 'Softcover Doff Spot UV');
+    setPublishYear(book.publishYear || 2026);
     setPrice(book.price);
     setDiscountPrice(book.discountPrice || book.price);
     setStockCount(book.stockCount);
     setSoldCount(book.soldCount);
-    setSynopsis(book.synopsis);
-    setShopeeUrl(book.shopeeUrl || 'https://shopee.co.id');
-    setGooglePlayBooksUrl(book.googlePlayBooksUrl || 'https://play.google.com/store/books');
-    setWhatsappBuyUrl(book.whatsappBuyUrl || 'https://wa.me/6281234567890');
-    setOfficialWebsiteBuyUrl(book.officialWebsiteBuyUrl || 'https://faqihpublishing.com/katalog');
+    setSynopsis(book.synopsis || '');
+    setTableOfContentsText(book.tableOfContents ? book.tableOfContents.join('\n') : "Prakata\nBab 1: Pendahuluan\nBab 2: Pembahasan\nPenutup");
+    setSampleChapterText(book.sampleChapterText || '');
+    setSamplePdfUrl(book.samplePdfUrl || '');
+    setShopeeUrl(book.shopeeUrl || '');
+    setTokopediaUrl(book.tokopediaUrl || '');
+    setGooglePlayBooksUrl(book.googlePlayBooksUrl || '');
+    setWhatsappBuyUrl(book.whatsappBuyUrl || '');
+    setOfficialWebsiteBuyUrl(book.officialWebsiteBuyUrl || '');
     setIsBestSeller(book.isBestSeller || false);
     setIsNewRelease(book.isNewRelease || false);
     setShowModal(true);
@@ -107,6 +137,10 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       return;
     }
 
+    const parsedTOC = tableOfContentsText
+      ? tableOfContentsText.split('\n').map(line => line.trim()).filter(Boolean)
+      : ['Prakata', 'Bab 1: Pendahuluan', 'Penutup'];
+
     const bookPayload: Book = {
       id: editingBook ? editingBook.id : `book-${Date.now()}`,
       title,
@@ -114,19 +148,22 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       authorId: editingBook ? editingBook.authorId : `auth-${Date.now()}`,
       authorName,
-      authorAvatar: editingBook?.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+      authorAvatar,
+      authorPhotoUrl: authorAvatar,
+      authorBio,
       coverImage: coverImage || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
       synopsis: synopsis || 'Buku pilihan terbitan resmi CV Faqih Karya Publishing.',
-      tableOfContents: editingBook?.tableOfContents || ['Prakata', 'Bab 1: Pendahuluan', 'Bab 2: Isi Utama', 'Penutup'],
-      sampleChapterText: editingBook?.sampleChapterText || 'Sampel bab draf buku ini...',
+      tableOfContents: parsedTOC,
+      sampleChapterText: sampleChapterText || 'Sampel bab draf buku ini...',
+      samplePdfUrl,
       isbn: isbn || '978-623-00000-0-0',
       publishingType,
       categories: [category],
       pageCount: Number(pageCount),
-      bookSize: '14 x 20 cm',
-      paperType: 'Bookpaper Premium 57gr',
-      coverType: 'Softcover Doff Spot UV',
-      publishYear: 2026,
+      bookSize: bookSize || '14 x 20 cm',
+      paperType: paperType || 'Bookpaper Premium 57gr',
+      coverType: coverType || 'Softcover Doff Spot UV',
+      publishYear: Number(publishYear) || 2026,
       price: Number(price),
       discountPrice: Number(discountPrice),
       rating: editingBook?.rating || 4.9,
@@ -134,6 +171,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       isBestSeller,
       isNewRelease,
       shopeeUrl,
+      tokopediaUrl,
       googlePlayBooksUrl,
       whatsappBuyUrl,
       officialWebsiteBuyUrl,
@@ -341,19 +379,20 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
             {/* Modal Form Body */}
             <form onSubmit={handleSaveBook} className="p-6 overflow-y-auto space-y-6 flex-grow text-xs">
               
-              {/* Basic Meta */}
+              {/* Basic Meta & Author Info */}
               <div className="space-y-4">
-                <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1">
-                  1. Informasi Utama Buku
+                <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1 flex items-center justify-between">
+                  <span>1. Informasi Utama & Profil Penulis</span>
+                  <span className="text-[10px] text-slate-400 normal-case">Tampil di halaman detail buku</span>
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-300 mb-1">Judul Buku *</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Judul Utama Buku *</label>
                     <input
                       type="text"
                       required
-                      placeholder="Contoh: Langkah Kecil Memeluk Hari"
+                      placeholder="Contoh: Metode Penelitian Bahasa Arab"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
@@ -364,7 +403,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     <label className="block font-semibold text-slate-300 mb-1">Anak Judul / Subtitle</label>
                     <input
                       type="text"
-                      placeholder="Contoh: Catatan Reflektif Menemukan Kedamaian"
+                      placeholder="Contoh: Pendekatan Kualitatif & Kuantitatif"
                       value={subtitle}
                       onChange={(e) => setSubtitle(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
@@ -376,19 +415,140 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     <input
                       type="text"
                       required
-                      placeholder="Aradhana Putra, M.Psi."
+                      placeholder="Contoh: Nursyam, S.Ag., M.Pd.I."
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Foto Penulis */}
+                  <div className="sm:col-span-2 space-y-2 bg-slate-950/60 p-3 rounded-2xl border border-slate-800">
+                    <label className="block font-semibold text-slate-300">Foto Penulis Buku</label>
+                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                      <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-800 shrink-0 border border-amber-500/30">
+                        <img src={authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="Author Avatar" className="w-full h-full object-cover" />
+                      </div>
+                      <input
+                        type="url"
+                        placeholder="https://... URL Foto Penulis"
+                        value={authorAvatar}
+                        onChange={(e) => setAuthorAvatar(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white text-xs font-mono focus:outline-none"
+                      />
+                      <label className="cursor-pointer px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 flex items-center gap-1.5 font-bold text-xs shrink-0 transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload Foto</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              try {
+                                alert("Mengunggah foto penulis...");
+                                const url = await uploadToStorage(file, `authors/${Date.now()}_${file.name}`);
+                                setAuthorAvatar(url);
+                                alert("Foto penulis berhasil diunggah!");
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah foto.");
+                              }
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Bio Penulis */}
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-300 mb-1">Profil & Riwayat Singkat Penulis</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Tuliskan biografi singkat, latar belakang, dan rekam jejak akademis/karya penulis..."
+                      value={authorBio}
+                      onChange={(e) => setAuthorBio(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Cover & Legal Standard */}
+              {/* Sampel Bab & Daftar Isi Buku */}
+              <div className="space-y-4">
+                <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1 flex items-center justify-between">
+                  <span>2. Sampel Bab & Daftar Isi Buku</span>
+                  <span className="text-[10px] text-slate-400 normal-case">Untuk pratinjau pembaca</span>
+                </h4>
+
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Daftar Isi Buku (Tulis 1 bab per baris)</label>
+                    <textarea
+                      rows={4}
+                      placeholder={"Prakata Penerbit\nBab 1: Pendahuluan\nBab 2: Kerangka Teori & Metodologi\nBab 3: Analisis & Pembahasan\nPenutup & Daftar Pustaka"}
+                      value={tableOfContentsText}
+                      onChange={(e) => setTableOfContentsText(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-mono focus:outline-none"
+                    />
+                    <p className="text-[10px] text-slate-400 mt-1">Sistem akan secara otomatis menyusun baris-baris di atas menjadi susunan Daftar Isi di web.</p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Sampel Teks Bab Pratinjau (Sample Chapter Text)</label>
+                    <textarea
+                      rows={3}
+                      placeholder="Ketik atau tempel teks pratinjau bab 1 agar pembaca dapat membaca langsung sampel isi buku..."
+                      value={sampleChapterText}
+                      onChange={(e) => setSampleChapterText(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Link File PDF Sampel Bab (Atau Upload PDF)</label>
+                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                      <input
+                        type="url"
+                        placeholder="https://... URL File PDF Pratinjau Sampel Bab"
+                        value={samplePdfUrl}
+                        onChange={(e) => setSamplePdfUrl(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white text-xs font-mono focus:outline-none"
+                      />
+                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0">
+                        <Upload className="w-4 h-4" />
+                        <span>Upload File PDF</span>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              try {
+                                alert("Mengunggah file PDF sampel bab...");
+                                const url = await uploadToStorage(file, `sample_pdfs/${Date.now()}_${file.name}`);
+                                setSamplePdfUrl(url);
+                                alert("PDF Sampel bab berhasil diunggah!");
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah PDF.");
+                              }
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cover, Legalitas & Spesifikasi Fisik */}
               <div className="space-y-4">
                 <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1">
-                  2. Cover Image & Legalitas (ISBN / QRCBN)
+                  3. Cover Image, Legalitas & Spesifikasi Fisik
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -397,7 +557,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     <div className="flex flex-col sm:flex-row items-stretch gap-3">
                       <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0">
                         <Upload className="w-4 h-4" />
-                        <span>Upload Foto Langsung</span>
+                        <span>Upload Cover</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -405,13 +565,13 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah gambar...");
+                                alert("Mengunggah cover...");
                                 const url = await uploadToStorage(file, `covers/${Date.now()}_${file.name}`);
                                 setCoverImage(url);
-                                alert("Upload berhasil!");
+                                alert("Upload cover berhasil!");
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah gambar.");
+                                alert("Gagal mengunggah cover.");
                               }
                             }
                           }}
@@ -454,7 +614,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
 
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">
-                      Nomor Registrasi {publishingType === 'QRCBN' ? 'QRCBN' : 'ISBN Perpusnas'}
+                      Nomor {publishingType === 'QRCBN' ? 'QRCBN' : 'ISBN Perpusnas'}
                     </label>
                     <input
                       type="text"
@@ -476,11 +636,44 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Kategori Genre</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Kategori / Genre</label>
                     <input
                       type="text"
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Ukuran Buku</label>
+                    <input
+                      type="text"
+                      value={bookSize}
+                      onChange={(e) => setBookSize(e.target.value)}
+                      placeholder="14 x 20 cm / 15.5 x 23 cm"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Jenis Kertas Isi</label>
+                    <input
+                      type="text"
+                      value={paperType}
+                      onChange={(e) => setPaperType(e.target.value)}
+                      placeholder="Bookpaper Premium 57gr / HVS 70gr"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Jenis Cover Buku</label>
+                    <input
+                      type="text"
+                      value={coverType}
+                      onChange={(e) => setCoverType(e.target.value)}
+                      placeholder="Softcover Doff Spot UV / Hardcover"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                   </div>
@@ -490,12 +683,12 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
               {/* Prices & Inventory */}
               <div className="space-y-4">
                 <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1">
-                  3. Harga Jual & Stok
+                  4. Harga Jual & Stok Fisik
                 </h4>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Harga Cetak Normal (Rp)</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Harga Normal (Rp)</label>
                     <input
                       type="number"
                       value={price}
@@ -505,7 +698,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Harga Diskon (HET Web)</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Harga HET Diskon (Rp)</label>
                     <input
                       type="number"
                       value={discountPrice}
@@ -515,7 +708,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Jumlah Stok Fisik</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Stok Fisik Gudang</label>
                     <input
                       type="number"
                       value={stockCount}
@@ -525,7 +718,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Jumlah Buku Terjual</label>
+                    <label className="block font-semibold text-slate-300 mb-1">Terjual (SoldCount)</label>
                     <input
                       type="number"
                       value={soldCount}
@@ -536,53 +729,69 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                 </div>
               </div>
 
-              {/* 4 Sales Channels URLs */}
+              {/* 5 Sales Channels URLs */}
               <div className="space-y-4">
-                <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1">
-                  4. Link Penjualan 4 Channel Resmi
-                </h4>
+                <div className="border-b border-slate-800 pb-1">
+                  <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px]">
+                    5. Link Penjualan Marketplace & External Stores
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    * Catatan: Jika link dibiarkan kosong, tombol untuk toko marketplace tersebut akan secara otomatis <strong>TIDAK BISA DIKLIK (DISABLED)</strong> di halaman web.
+                  </p>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-semibold text-emerald-400 mb-1">1. Link Order WhatsApp Redaksi</label>
-                    <input
-                      type="url"
-                      value={whatsappBuyUrl}
-                      onChange={(e) => setWhatsappBuyUrl(e.target.value)}
-                      placeholder="https://wa.me/6281234567890?text=Pesan%20Buku"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-amber-400 mb-1">2. Link Shopee Official Store</label>
+                    <label className="block font-semibold text-amber-400 mb-1">Link Shopee Official Store</label>
                     <input
                       type="url"
                       value={shopeeUrl}
                       onChange={(e) => setShopeeUrl(e.target.value)}
-                      placeholder="https://shopee.co.id/buku-faqih"
+                      placeholder="https://shopee.co.id/product/..."
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-sky-400 mb-1">3. Link E-Book Google Play Books</label>
+                    <label className="block font-semibold text-sky-400 mb-1">Link E-Book Google Play Books</label>
                     <input
                       type="url"
                       value={googlePlayBooksUrl}
                       onChange={(e) => setGooglePlayBooksUrl(e.target.value)}
-                      placeholder="https://play.google.com/store/books"
+                      placeholder="https://play.google.com/store/books/details/..."
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-300 mb-1">4. Link Order Website Resmi</label>
+                    <label className="block font-semibold text-emerald-400 mb-1">Link Tokopedia Official Store</label>
+                    <input
+                      type="url"
+                      value={tokopediaUrl}
+                      onChange={(e) => setTokopediaUrl(e.target.value)}
+                      placeholder="https://tokopedia.com/..."
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-emerald-400 mb-1">Link Direct WhatsApp Redaksi</label>
+                    <input
+                      type="url"
+                      value={whatsappBuyUrl}
+                      onChange={(e) => setWhatsappBuyUrl(e.target.value)}
+                      placeholder="https://wa.me/6281234567890?text=..."
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-300 mb-1">Link Landing Page / Website Resmi</label>
                     <input
                       type="url"
                       value={officialWebsiteBuyUrl}
                       onChange={(e) => setOfficialWebsiteBuyUrl(e.target.value)}
-                      placeholder="https://faqihpublishing.com/katalog"
+                      placeholder="https://faqihpublishing.com/katalog/buku-xxx"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:outline-none"
                     />
                   </div>
@@ -596,7 +805,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   rows={3}
                   value={synopsis}
                   onChange={(e) => setSynopsis(e.target.value)}
-                  placeholder="Tulis ringkasan isi buku..."
+                  placeholder="Tulis ringkasan uraian buku yang menarik calon pembaca..."
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                 />
               </div>

@@ -15,13 +15,16 @@ import {
   User,
   ShieldCheck,
   LogIn,
-  LogOut
+  LogOut,
+  ShoppingBag
 } from 'lucide-react';
 
 interface NavbarProps {
   currentView: ViewMode;
   siteCMS: SiteCMSConfig;
   userSession: UserSession;
+  cartCount?: number;
+  onOpenCart?: () => void;
   onNavigate: (view: ViewMode) => void;
   onOpenSubmitModal: () => void;
   onOpenAuthModal: (tab?: 'author' | 'admin') => void;
@@ -32,6 +35,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentView,
   siteCMS,
   userSession,
+  cartCount = 0,
+  onOpenCart,
   onNavigate,
   onOpenSubmitModal,
   onOpenAuthModal,
@@ -166,13 +171,43 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               </div>
             ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onOpenAuthModal('author')}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 transition-colors"
+                  id="btn-login-author"
+                  title="Portal Login Penulis"
+                >
+                  <User className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Login Penulis</span>
+                </button>
+
+                <button
+                  onClick={() => onOpenAuthModal('admin')}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-colors"
+                  id="btn-login-admin"
+                  title="Panel Login Admin Redaksi"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Login Admin</span>
+                </button>
+              </div>
+            )}
+
+            {/* Cart Icon Button */}
+            {onOpenCart && (
               <button
-                onClick={() => onOpenAuthModal('author')}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 transition-colors"
-                id="btn-login-modal"
+                onClick={onOpenCart}
+                className="relative p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition-colors flex items-center justify-center"
+                title="Keranjang Belanja Buku"
+                id="btn-cart-nav"
               >
-                <LogIn className="w-3.5 h-3.5 text-sky-400" />
-                <span>Login Penulis</span>
+                <ShoppingBag className="w-4 h-4" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-[10px] flex items-center justify-center font-mono shadow-md animate-pulse">
+                    {cartCount}
+                  </span>
+                )}
               </button>
             )}
 
@@ -189,12 +224,34 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile Menu Button */}
           <div className="flex xl:hidden items-center gap-2">
+            {onOpenCart && (
+              <button
+                onClick={onOpenCart}
+                className="relative p-2 rounded-lg bg-slate-800 text-amber-400 border border-slate-700"
+                id="btn-cart-nav-mobile"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-slate-950 font-bold text-[9px] flex items-center justify-center font-mono">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               onClick={() => onOpenAuthModal('author')}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-sky-500 text-slate-950"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-sky-500 text-slate-950"
             >
-              <LogIn className="w-3 h-3" />
-              <span>Login</span>
+              <User className="w-3.5 h-3.5" />
+              <span>Penulis</span>
+            </button>
+            <button
+              onClick={() => onOpenAuthModal('admin')}
+              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-amber-500 text-slate-950"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admin</span>
             </button>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -233,16 +290,29 @@ export const Navbar: React.FC<NavbarProps> = ({
           ))}
           
           <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
-            <button
-              onClick={() => {
-                onOpenAuthModal('author');
-                setMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-slate-800 text-sky-300 border border-slate-700"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Login Penulis / Admin Redaksi</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  onOpenAuthModal('author');
+                  setMobileMenuOpen(false);
+                }}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Login Penulis</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  onOpenAuthModal('admin');
+                  setMobileMenuOpen(false);
+                }}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Login Admin</span>
+              </button>
+            </div>
 
             <button
               onClick={() => {

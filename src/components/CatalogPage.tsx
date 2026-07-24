@@ -7,13 +7,15 @@ interface CatalogPageProps {
   onSelectBook: (book: Book) => void;
   onNavigate: (view: ViewMode) => void;
   onOpenSampleModal: (book: Book) => void;
+  onAddToCart?: (book: Book) => void;
 }
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({
   books,
   onSelectBook,
   onNavigate,
-  onOpenSampleModal
+  onOpenSampleModal,
+  onAddToCart
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
@@ -263,23 +265,43 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      onClick={() => onSelectBook(book)}
-                      className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
-                    >
-                      <Eye className="w-3 h-3 text-amber-400" />
-                      <span>Detail Buku</span>
-                    </button>
+                    {onAddToCart ? (
+                      <button
+                        onClick={() => onAddToCart(book)}
+                        className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors flex items-center justify-center gap-1 shadow-sm"
+                      >
+                        <ShoppingBag className="w-3 h-3" />
+                        <span>+ Keranjang</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onSelectBook(book)}
+                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Eye className="w-3 h-3 text-amber-400" />
+                        <span>Detail Buku</span>
+                      </button>
+                    )}
 
-                    <a
-                      href={book.shopeeUrl || 'https://shopee.co.id'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors flex items-center justify-center gap-1"
-                    >
-                      <ShoppingBag className="w-3 h-3" />
-                      <span>Beli Shopee</span>
-                    </a>
+                    {book.shopeeUrl && book.shopeeUrl.trim() !== '' ? (
+                      <a
+                        href={book.shopeeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                      >
+                        <ShoppingBag className="w-3 h-3" />
+                        <span>Shopee</span>
+                      </a>
+                    ) : (
+                      <button
+                        onClick={() => onSelectBook(book)}
+                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Eye className="w-3 h-3 text-amber-400" />
+                        <span>Detail Buku</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
