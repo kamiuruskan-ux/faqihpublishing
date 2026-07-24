@@ -36,6 +36,8 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
     { number: '11', title: 'Pemasaran, Laporan Penjualan & Transparansi Royalti', role: 'Penulis & Tim Keuangan CV Faqih Karya Publishing', desc: 'Promosi buku berjalan di kanal digital, penjualan buku dicatat otomatis di sistem database, dan penulis menerima laporan royalti berkala beserta pencairan langsung.' }
   ],
   adminPassword: 'admin',
+  logoUrl: '/logo.png',
+  faviconUrl: '/favicon.ico',
   enablePRDMenu: false, // Menu PRD disembunyikan sesuai permintaan user
   navMenuVisibility: {
     about: true,

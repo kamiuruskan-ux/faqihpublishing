@@ -22,6 +22,7 @@ import {
 interface AuthorDashboardProps {
   session: UserSession;
   projects: BookProject[];
+  royalties?: any[];
   onLogout: () => void;
   onNavigate: (view: any) => void;
 }
@@ -41,6 +42,7 @@ const STAGES: { name: BookProjectStatus; label: string; desc: string }[] = [
 export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   session,
   projects,
+  royalties,
   onLogout,
   onNavigate
 }) => {

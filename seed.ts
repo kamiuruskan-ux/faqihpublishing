@@ -1,7 +1,7 @@
 import { db } from "./src/db/index.js";
 import { books, bookProjects, publishingPackages, royaltyRecords, siteCmsConfig } from "./src/db/schema.js";
 import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, DEFAULT_SITE_CMS } from "./src/data/mockData.js";
-import { INITIAL_ROYALTIES } from "./src/lib/googleSpreadsheetDataService.js";
+const INITIAL_ROYALTIES: any[] = [];
 import dotenv from "dotenv";
 
 dotenv.config();

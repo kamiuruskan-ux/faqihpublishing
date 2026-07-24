@@ -74,6 +74,8 @@ export interface SiteCMSConfig {
   };
   navMenuItems: CMSNavItem[];
   featuresList: CMSFeatureItem[];
+  logoUrl?: string;
+  faviconUrl?: string;
   workflowTitle?: string;
   workflowDescription?: string;
   workflowSteps?: {

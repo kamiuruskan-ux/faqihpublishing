@@ -28,7 +28,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
             <div className="flex items-center gap-3">
               <div className="h-12 w-auto bg-white/10 backdrop-blur p-1 rounded-xl border border-sky-500/20 shadow-md flex items-center justify-center">
                 <img 
-                  src="/logo.png" 
+                  src={siteCMS?.logoUrl || "/logo.png"} 
                   alt="Faqih Publishing Logo" 
                   className="h-10 w-auto object-contain"
                    

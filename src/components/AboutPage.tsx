@@ -3,11 +3,13 @@ import { ViewMode } from '../types';
 import { INITIAL_TESTIMONIALS } from '../data/mockData';
 import { ShieldCheck, Award, Heart, BookOpen, Users, CheckCircle2, Star } from 'lucide-react';
 
+import { SiteCMSConfig } from "../types";
 interface AboutPageProps {
   onNavigate: (view: ViewMode) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
-export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
+export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, siteCMS }) => {
   return (
     <div className="py-12 bg-slate-950 text-white min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
@@ -17,7 +19,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-center gap-3 mb-2">
             <div className="h-16 w-auto bg-white/10 backdrop-blur p-2 rounded-2xl border border-sky-500/20 shadow-xl inline-flex items-center justify-center">
               <img 
-                src="/logo.png" 
+                src={siteCMS?.logoUrl || "/logo.png"} 
                 alt="Logo Faqih Publishing" 
                 className="h-12 w-auto object-contain"
                 

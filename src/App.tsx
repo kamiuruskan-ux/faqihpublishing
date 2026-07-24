@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession } from './types';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES } from './data/mockData';
-import { GoogleSpreadsheetDataService } from './lib/googleSpreadsheetDataService';
+import { SyncService } from './lib/syncService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
@@ -100,12 +100,14 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
+  const [deepLinkProcessed, setDeepLinkProcessed] = useState(false);
   
   // Initialize state with central Google Spreadsheet Data Service cache
   const [books, setBooks] = useState<Book[]>(INITIAL_BOOKS);
   const [projects, setProjects] = useState<BookProject[]>(INITIAL_PROJECTS);
   const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(DEFAULT_SITE_CMS);
   const [packages, setPackages] = useState<PublishingPackage[]>(INITIAL_PACKAGES);
+  const [royalties, setRoyalties] = useState<any[]>([]);
 
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -115,28 +117,82 @@ export default function App() {
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
 
   // Initial pull from Central Google Spreadsheet Data Service
+
+  // Sync state to Central Cloud SQL Data Service and Poll for Real-time
   useEffect(() => {
+    let isMounted = true;
     async function loadData() {
       try {
-        const central = await GoogleSpreadsheetDataService.pullCentralData();
-        if (central.books && central.books.length > 0) setBooks(central.books);
-        if (central.projects && central.projects.length > 0) setProjects(central.projects);
-        if (central.cms) setSiteCMS(central.cms);
+        const central = await SyncService.pull();
+        if (central && isMounted) {
+          if (central.books) {
+            setBooks(prev => JSON.stringify(prev) !== JSON.stringify(central.books) ? central.books : prev);
+          }
+          if (central.projects) {
+            setProjects(prev => JSON.stringify(prev) !== JSON.stringify(central.projects) ? central.projects : prev);
+          }
+          if (central.packages) {
+            setPackages(prev => JSON.stringify(prev) !== JSON.stringify(central.packages) ? central.packages : prev);
+          }
+          if (central.royalties) {
+            setRoyalties(prev => JSON.stringify(prev) !== JSON.stringify(central.royalties) ? central.royalties : prev);
+          }
+          if (central.cms) {
+            setSiteCMS(prev => JSON.stringify(prev) !== JSON.stringify(central.cms) ? central.cms : prev);
+          }
+        }
       } catch (err) {
-        console.error('Initial central data load error:', err);
+        console.error('Central data sync error:', err);
       }
     }
+    
+    // Initial Load
     loadData();
+
+    // Real-time Polling
+    const interval = setInterval(loadData, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
-  // Sync state to Central Google Spreadsheet Data Service whenever state changes
+  // Handle local changes and push to server
+  const handleUpdateBooks = async (newBooks: Book[]) => {
+    setBooks(newBooks);
+    await SyncService.push({ books: newBooks });
+  };
+  const handleUpdateProjects = async (newProjects: BookProject[]) => {
+    setProjects(newProjects);
+    await SyncService.push({ projects: newProjects });
+  };
+  const handleUpdatePackages = async (newPkgs: PublishingPackage[]) => {
+    setPackages(newPkgs);
+    await SyncService.push({ packages: newPkgs });
+  };
+    const handleUpdateRoyalties = async (newRoyalties: any[]) => {
+    setRoyalties(newRoyalties);
+    await SyncService.push({ royalties: newRoyalties });
+  };
+  const handleUpdateSiteCMS = async (newCMS: SiteCMSConfig) => {
+    setSiteCMS(newCMS);
+    await SyncService.push({ cms: newCMS });
+  };
+
+
+
+  // Dynamically update favicon
   useEffect(() => {
-    GoogleSpreadsheetDataService.pushCentralData({
-      books,
-      projects,
-      cms: siteCMS
-    });
-  }, [books, projects, siteCMS]);
+    if (siteCMS?.faviconUrl) {
+      let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = siteCMS.faviconUrl;
+    }
+  }, [siteCMS?.faviconUrl]);
 
   // Scroll to top on view transition
   useEffect(() => {
@@ -145,27 +201,34 @@ export default function App() {
 
   // Deep linking for specific books via URL parameter ?book=id or ?book=slug
   useEffect(() => {
+    if (deepLinkProcessed) return;
     try {
       const params = new URLSearchParams(window.location.search);
       const bookParam = params.get('book');
       const viewParam = params.get('view');
 
-      if (bookParam) {
+      let handled = false;
+      if (bookParam && books.length > 0) {
         const found = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
         if (found) {
           setSelectedBook(found);
           setCurrentView('book-detail');
-          return;
+          handled = true;
         }
+      } else if (bookParam && books.length === 0) {
+        // Wait for books to load
+        return;
       }
 
-      if (viewParam) {
+      if (viewParam && !handled) {
         setCurrentView(viewParam as ViewMode);
       }
+      setDeepLinkProcessed(true);
     } catch (e) {
       console.error(e);
+      setDeepLinkProcessed(true);
     }
-  }, []);
+  }, [books, deepLinkProcessed]);
 
   const handleNavigate = (view: ViewMode) => {
     // If navigating to admin or author dashboard without login, prompt auth
@@ -224,10 +287,8 @@ export default function App() {
   const handleProjectCreated = (newProject: BookProject) => {
     setProjects(prev => {
       const updated = [newProject, ...prev];
-      GoogleSpreadsheetDataService.pushCentralData({
-        projects: updated,
-        books,
-        cms: siteCMS
+      SyncService.push({
+        projects: updated
       });
       return updated;
     });
@@ -242,11 +303,19 @@ export default function App() {
   };
 
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {
-    setProjects(prev => prev.map(p => p.id === projectId ? { ...p, status: newStatus } : p));
+    setProjects(prev => {
+      const next = prev.map(p => p.id === projectId ? { ...p, status: newStatus } : p);
+      SyncService.push({ projects: next });
+      return next;
+    });
   };
 
   const handleUpdateProjectDetails = (updatedProject: BookProject) => {
-    setProjects(prev => prev.map(p => p.id === updatedProject.id ? updatedProject : p));
+    setProjects(prev => {
+      const next = prev.map(p => p.id === updatedProject.id ? updatedProject : p);
+      SyncService.push({ projects: next });
+      return next;
+    });
   };
 
   return (
@@ -270,7 +339,7 @@ export default function App() {
         {/* HOME VIEW */}
         {currentView === 'home' && (
           <>
-            <Hero onNavigate={handleNavigate} />
+            <Hero onNavigate={handleNavigate} siteCMS={siteCMS} />
             <WhyChooseUs />
             <WorkflowSection siteCMS={siteCMS} />
             <PackagesSection onNavigate={handleNavigate} packages={packages} />
@@ -318,7 +387,7 @@ export default function App() {
 
         {/* ABOUT VIEW */}
         {currentView === 'about' && (
-          <AboutPage onNavigate={handleNavigate} />
+          <AboutPage onNavigate={handleNavigate} siteCMS={siteCMS} />
         )}
 
         {/* PACKAGES VIEW */}
@@ -364,6 +433,7 @@ export default function App() {
         {/* AUTHOR DASHBOARD */}
         {currentView === 'author-dashboard' && userSession.role === 'author' && (
           <AuthorDashboard
+            royalties={royalties}
             session={userSession}
             projects={projects}
             onNavigate={handleNavigate}
@@ -381,16 +451,17 @@ export default function App() {
             onNavigate={handleNavigate}
             onUpdateProjectStatus={handleUpdateProjectStatus}
             onUpdateProjectDetails={handleUpdateProjectDetails}
-            onUpdateSiteCMS={(newCMS) => setSiteCMS(newCMS)}
-            onUpdateBooks={(newBooks) => setBooks(newBooks)}
-            onUpdatePackages={(newPkgs) => setPackages(newPkgs)}
+            onUpdateSiteCMS={handleUpdateSiteCMS}
+            onUpdateBooks={handleUpdateBooks}
+            onUpdatePackages={handleUpdatePackages}
+            onUpdateRoyalties={handleUpdateRoyalties}
             onLogout={handleLogout}
           />
         )}
 
         {/* PRD DOCUMENT VIEWER (Only visible if enabled in CMS) */}
         {currentView === 'prd-document' && siteCMS.enablePRDMenu && (
-          <PRDViewer />
+          <PRDViewer siteCMS={siteCMS} />
         )}
 
         {/* BLOG VIEW */}

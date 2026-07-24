@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem } from '../types';
 import { DEFAULT_SITE_CMS } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
 import { 
+  Image,
   LayoutDashboard, 
   BookOpen, 
   Users, 
@@ -60,6 +61,8 @@ interface AdminDashboardProps {
   onUpdateBooks?: (updatedBooks: Book[]) => void;
   onUpdatePackagePrice?: (packageId: string, newPrice: number) => void;
   onUpdatePackages?: (updatedPackages: PublishingPackage[]) => void;
+  royalties?: any[];
+  onUpdateRoyalties?: (royalties: any[]) => void;
   onLogout?: () => void;
 }
 
@@ -74,6 +77,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateSiteCMS,
   onUpdateBooks,
   onUpdatePackagePrice,
+  royalties,
+  onUpdateRoyalties,
   onUpdatePackages,
   onLogout
 }) => {
@@ -141,6 +146,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // CMS Form state with initial values
   const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => {
     const base = safeCMS;
+
+  // Sync cmsForm when siteCMS prop changes (e.g. data loaded from central store)
+  useEffect(() => {
+    if (siteCMS) {
+      setCmsForm(siteCMS);
+    }
+  }, [siteCMS]);
+
     return {
       ...base,
       ctaHeadline: base.ctaHeadline || 'Siap Menerbitkan Buku Impian Anda Bersama CV Faqih?',
@@ -375,7 +388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-4">
             <div className="h-12 w-auto bg-white/10 backdrop-blur p-1.5 rounded-xl border border-sky-500/20 shadow-md flex items-center justify-center">
               <img 
-                src="/logo.png" 
+                src={safeCMS.logoUrl || "/logo.png"} 
                 alt="Faqih Publishing Logo" 
                 className="h-9 w-auto object-contain"
                 
@@ -659,7 +672,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   {/* Template Links & Admin Credentials */}
                   <div className="col-span-1 md:col-span-2 pt-4 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    
                     <div className="space-y-1.5">
+                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
+                        <Image className="w-4 h-4 text-amber-400" /> URL Logo Website
+                      </label>
+                      <input
+                        type="url"
+                        value={cmsForm.logoUrl || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, logoUrl: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
+                        placeholder="Contoh: /logo.png atau https://..."
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
+                        <Image className="w-4 h-4 text-amber-400" /> URL Favicon
+                      </label>
+                      <input
+                        type="url"
+                        value={cmsForm.faviconUrl || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, faviconUrl: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
+                        placeholder="Contoh: /favicon.ico atau https://..."
+                      />
+                    </div>
+<div className="space-y-1.5">
                       <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
                         <FileCode className="w-4 h-4 text-amber-400" /> Link Template Naskah Buku (.docx)
                       </label>
@@ -1953,7 +1991,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* TAB 7: ROYALTIES & FINANCIAL REPORT */}
         {activeTab === 'royalties' && (
-          <AdminFinancialRoyaltyManager books={books} />
+          <AdminFinancialRoyaltyManager books={books || []} royalties={royalties || []} onUpdateRoyalties={onUpdateRoyalties} />
         )}
 
         {/* Change Admin Password Modal */}

@@ -17,7 +17,8 @@ import {
   ChevronUp
 } from 'lucide-react';
 
-export const PRDViewer: React.FC = () => {
+import { SiteCMSConfig } from "../types";
+export const PRDViewer: React.FC<{siteCMS?: SiteCMSConfig}> = ({ siteCMS }) => {
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | 'summary' | 'personas' | 'functional' | 'database' | 'api' | 'seo' | 'roadmap'>('all');
 
@@ -56,7 +57,7 @@ ${PRD_DATA.apiDesign.map(a => `- **${a.method} ${a.endpoint}**: ${a.description}
             <div className="flex items-start gap-4">
               <div className="h-14 w-auto bg-white/10 backdrop-blur p-2 rounded-2xl border border-sky-500/20 shadow-lg flex items-center justify-center shrink-0">
                 <img 
-                  src="/logo.png" 
+                  src={siteCMS?.logoUrl || "/logo.png"} 
                   alt="Faqih Publishing Logo" 
                   className="h-10 w-auto object-contain"
                   

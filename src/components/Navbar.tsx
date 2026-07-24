@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <div className="h-12 w-auto bg-white/10 backdrop-blur p-1 rounded-xl border border-sky-500/20 shadow-md group-hover:scale-105 transition-transform flex items-center justify-center">
               <img 
-                src="/logo.png" 
+                src={siteCMS?.logoUrl || "/logo.png"} 
                 alt="Faqih Publishing Logo" 
                 className="h-10 w-auto object-contain"
                  
@@ -84,7 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 tracking-wide font-medium">
-                CV Faqih Karya Publishing
+                {siteCMS.companyLegalName || 'CV Faqih Karya Publishing'}
               </p>
             </div>
           </div>

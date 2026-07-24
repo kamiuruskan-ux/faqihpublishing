@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Book, RoyaltyRecord } from '../types';
-import { INITIAL_ROYALTY_RECORDS } from '../data/mockData';
 import { 
   BarChart3, 
   DollarSign, 
@@ -22,10 +21,12 @@ import {
 
 interface AdminFinancialRoyaltyManagerProps {
   books?: Book[];
+  royalties?: RoyaltyRecord[];
+  onUpdateRoyalties?: (royalties: RoyaltyRecord[]) => void;
 }
 
-export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManagerProps> = ({ books = [] }) => {
-  const [royaltyRecords, setRoyaltyRecords] = useState<RoyaltyRecord[]>(INITIAL_ROYALTY_RECORDS);
+export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManagerProps> = ({ books = [], royalties = [], onUpdateRoyalties }) => {
+  const royaltyRecords = royalties || [];
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
   const [selectedRecordForPayout, setSelectedRecordForPayout] = useState<RoyaltyRecord | null>(null);
 
@@ -91,14 +92,14 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       bankAccountDetails: bankAccount
     };
 
-    setRoyaltyRecords([newRec, ...royaltyRecords]);
+    onUpdateRoyalties?.([newRec, ...royaltyRecords]);
     setShowAddModal(false);
     alert('Rekam penjualan & royalti baru berhasil ditambahkan!');
   };
 
   const handleExecutePayout = (recId: string) => {
     const today = new Date().toISOString().split('T')[0];
-    setRoyaltyRecords(prev => prev.map(r => {
+    onUpdateRoyalties?.(royaltyRecords.map(r => {
       if (r.id === recId) {
         return {
           ...r,

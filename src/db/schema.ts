@@ -33,6 +33,12 @@ export const siteCmsConfig = pgTable('site_cms_config', {
   footerCopyright: text('footer_copyright'),
   templateStatementUrl: text('template_statement_url'),
   templateManuscriptUrl: text('template_manuscript_url'),
+  
+  logoUrl: text('logo_url'),
+  faviconUrl: text('favicon_url'),
+  workflowTitle: text('workflow_title'),
+  workflowDescription: text('workflow_description'),
+  workflowSteps: jsonb('workflow_steps').default([]),
   enablePRDMenu: boolean('enable_prd_menu').default(false),
   navMenuVisibility: jsonb('nav_menu_visibility').default({}),
   navMenuItems: jsonb('nav_menu_items').default([]),

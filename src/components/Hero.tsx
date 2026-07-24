@@ -2,11 +2,13 @@ import React from 'react';
 import { ViewMode } from '../types';
 import { Send, MessageCircle, BookOpen, ShieldCheck, Star, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
 
+import { SiteCMSConfig } from "../types";
 interface HeroProps {
   onNavigate: (view: ViewMode) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
-export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
+export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
   return (
     <section className="relative bg-slate-950 text-white overflow-hidden pt-12 pb-20 border-b border-slate-800">
       {/* Background Subtle Gradient Blobs */}
@@ -23,27 +25,27 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold">
                 <img 
-                  src="/logo.png" 
+                  src={siteCMS?.logoUrl || "/logo.png"} 
                   alt="Logo" 
                   className="h-5 w-auto object-contain"
                   
                 />
-                <span>CV Faqih Karya Publishing</span>
+                <span>{siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'}</span>
               </div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Penerbit Buku Indie & Self Publishing Terpercaya</span>
+                <span>{siteCMS?.tagline || 'Penerbit Buku Indie & Self Publishing Terpercaya'}</span>
               </div>
             </div>
 
             {/* Headline */}
             <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">
-              Wujudkan Impian Menerbitkan <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-sky-200 to-amber-400">Buku Ber-ISBN</span> Resmi
+              {siteCMS?.heroHeadline || 'Wujudkan Impian Menerbitkan Buku Ber-ISBN Resmi'}
             </h1>
 
             {/* Subheading */}
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal max-w-2xl mx-auto lg:mx-0">
-              Faqih Publishing membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN Perpusnas, hingga cetak & distribusi marketplace.
+              {siteCMS?.heroSubheadline || 'Faqih Publishing membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN Perpusnas, hingga cetak & distribusi marketplace.'}
             </p>
 
             {/* Key Value Bullets */}
