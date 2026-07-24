@@ -147,13 +147,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => {
     const base = safeCMS;
 
-  // Sync cmsForm when siteCMS prop changes (e.g. data loaded from central store)
-  useEffect(() => {
-    if (siteCMS) {
-      setCmsForm(siteCMS);
-    }
-  }, [siteCMS]);
-
     return {
       ...base,
       ctaHeadline: base.ctaHeadline || 'Siap Menerbitkan Buku Impian Anda Bersama CV Faqih?',
@@ -166,6 +159,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         : (DEFAULT_SITE_CMS.featuresList || [])
     };
   });
+
+  // Sync cmsForm when siteCMS prop changes (e.g. data loaded from central store)
+  useEffect(() => {
+    if (siteCMS) {
+      setCmsForm(siteCMS);
+    }
+  }, [siteCMS]);
 
   const [cmsSaveMsg, setCmsSaveMsg] = useState('');
 
