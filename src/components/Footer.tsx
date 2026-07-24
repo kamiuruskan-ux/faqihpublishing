@@ -4,10 +4,11 @@ import { Phone, Mail, MapPin, ShieldCheck, Award } from 'lucide-react';
 
 interface FooterProps {
   onNavigate: (view: ViewMode) => void;
+  onOpenAuthModal?: (tab?: 'author' | 'admin') => void;
   siteCMS?: SiteCMSConfig;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuthModal, siteCMS }) => {
   const brandName = siteCMS?.brandName || 'Faqih Publishing';
   const legalName = siteCMS?.companyLegalName || 'CV Faqih Karya Publishing';
   const footerDesc = siteCMS?.footerDescription || 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.';
@@ -147,17 +148,28 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+        <div className="pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 gap-4 border-t border-slate-900 mt-6">
           <p>{copyright}</p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <button onClick={() => onNavigate('privacy')} className="hover:text-slate-300 transition-colors">
               Kebijakan Privasi
             </button>
             <button onClick={() => onNavigate('terms')} className="hover:text-slate-300 transition-colors">
               Syarat & Ketentuan
             </button>
-            <button onClick={() => onNavigate('admin-dashboard')} className="hover:text-amber-400 transition-colors font-medium">
-              Portal Admin / Penulis
+            <button 
+              onClick={() => {
+                if (onOpenAuthModal) {
+                  onOpenAuthModal('admin');
+                } else {
+                  onNavigate('admin-dashboard');
+                }
+              }} 
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 border border-slate-800 hover:border-amber-500/40 transition-all font-semibold flex items-center gap-1.5"
+              id="btn-footer-admin-login"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span>Login Admin Redaksi</span>
             </button>
           </div>
         </div>

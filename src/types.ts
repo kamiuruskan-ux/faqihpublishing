@@ -18,7 +18,7 @@ export type ViewMode =
   | 'privacy'
   | 'terms';
 
-export type UserRole = 'guest' | 'author' | 'admin';
+export type UserRole = 'guest' | 'author' | 'admin' | 'superadmin';
 
 export interface UserSession {
   role: UserRole;
@@ -84,6 +84,11 @@ export interface SiteCMSConfig {
     role: string;
     desc: string;
   }[];
+  stageSLADefaults?: StageSLAConfig;
+  slaCoverDays?: number;
+  slaLayoutDays?: number;
+  slaIsbnDays?: number;
+  slaCetakDays?: number;
 }
 
 export type BookProjectStatus = 
@@ -93,9 +98,13 @@ export type BookProjectStatus =
   | 'Layout' 
   | 'Approval Penulis' 
   | 'Proses ISBN' 
+  | 'Pengajuan ISBN'
   | 'Upload Marketplace' 
   | 'Cetak Vendor' 
-  | 'Selesai';
+  | 'Proses Cetak'
+  | 'Selesai'
+  | 'Terbit'
+  | string;
 
 export interface Book {
   id: string;
@@ -111,7 +120,7 @@ export interface Book {
   tableOfContents?: string[];
   sampleChapterText?: string;
   isbn: string;
-  publishingType?: 'ISBN' | 'QRCBN';
+  publishingType?: 'ISBN' | 'QRCBN' | 'ISBN_QRCBN' | 'ISBN & QRCBN' | string;
   categories: string[];
   pageCount: number;
   bookSize: string; // e.g. "14 x 20 cm", "15.5 x 23 cm"
@@ -180,6 +189,36 @@ export interface Customer {
   createdAt: string;
 }
 
+export interface ProjectStageHistory {
+  id: string;
+  status: BookProjectStatus;
+  timestamp: string;
+  updatedBy: string;
+  note?: string;
+  documentUrl?: string;
+  documentName?: string;
+}
+
+export interface ProjectChatMessage {
+  id: string;
+  senderRole: 'admin' | 'author';
+  senderName: string;
+  text: string;
+  timestamp: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+}
+
+export interface StageSLAConfig {
+  editingDays: number;
+  coverDays: number;
+  layoutDays: number;
+  approvalDays: number;
+  isbnDays: number;
+  marketplaceDays: number;
+  printingDays: number;
+}
+
 export interface BookProject {
   id: string;
   projectNumber: string;
@@ -191,7 +230,7 @@ export interface BookProject {
   authorPassword?: string;
   status: BookProjectStatus;
   selectedPackage: string;
-  publishingType?: 'ISBN' | 'QRCBN';
+  publishingType?: 'ISBN' | 'QRCBN' | 'ISBN_QRCBN' | 'ISBN & QRCBN' | string;
   estimatedPageCount: number;
   actualPageCount?: number;
   isbnNumber?: string;
@@ -202,6 +241,16 @@ export interface BookProject {
   manuscriptFileUrl?: string;
   coverDraftUrl?: string;
   layoutDraftUrl?: string;
+  isbnProofUrl?: string;
+  finalProofUrl?: string;
+  coverApprovalStatus?: 'Pending' | 'Approved' | 'RevisionNeeded';
+  coverApprovalNote?: string;
+  layoutApprovalStatus?: 'Pending' | 'Approved' | 'RevisionNeeded';
+  layoutApprovalNote?: string;
+  stageDeadlines?: Record<string, string>;
+  currentStageDeadline?: string;
+  deadlineCover?: string;
+  deadlineLayout?: string;
   startDate: string;
   updatedAt: string;
   estimatedCompletionDate: string;
@@ -209,6 +258,22 @@ export interface BookProject {
   tokopediaLink?: string;
   vendorName?: string;
   notes?: string;
+  statusHistory?: ProjectStageHistory[];
+  chatMessages?: ProjectChatMessage[];
+  
+  // Tagihan Biaya Paket Penerbitan (Dari Admin ke Penulis)
+  publishingFeeAmount?: number;
+  publishingFeeStatus?: 'Unbilled' | 'PendingPayment' | 'Paid' | 'Verified';
+  publishingFeeReceiptUrl?: string;
+  publishingFeeNote?: string;
+
+  // Order Cetak Harga Khusus Penulis (Eksklusif Aplikasi)
+  authorPrintPricePerCopy?: number; // Harga khusus per eksemplar yang diatur admin (misal 25000)
+  authorPrintOrderCopies?: number; // Jumlah eksemplar yang dipesan penulis
+  authorPrintOrderTotalAmount?: number; // Total tagihan (copies * price)
+  authorPrintOrderStatus?: 'None' | 'PendingPayment' | 'Paid' | 'InProduction' | 'Shipped';
+  authorPrintOrderReceiptUrl?: string; // Bukti transfer cetak dari penulis
+  authorPrintOrderAddress?: string; // Alamat pengiriman buku cetak
 }
 
 export interface PublishingPackage {

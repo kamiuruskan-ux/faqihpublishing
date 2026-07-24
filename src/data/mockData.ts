@@ -93,7 +93,16 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
       iconName: 'MessageSquare',
       enabled: true
     }
-  ]
+  ],
+  stageSLADefaults: {
+    editingDays: 5,
+    coverDays: 3,
+    layoutDays: 5,
+    approvalDays: 3,
+    isbnDays: 14,
+    marketplaceDays: 2,
+    printingDays: 10
+  }
 };
 
 export const INITIAL_BOOKS: Book[] = [];
@@ -171,7 +180,152 @@ export const INITIAL_PACKAGES: PublishingPackage[] = [
   }
 ];
 
-export const INITIAL_PROJECTS: BookProject[] = [];
+export const INITIAL_PROJECTS: BookProject[] = [
+  {
+    id: 'proj-1',
+    projectNumber: 'FQP-2026-001',
+    title: 'Metodologi Penelitian Kuantitatif & Kualitatif',
+    genre: 'Buku Ajar / Akademik',
+    authorName: 'Drs. Budi Santoso',
+    authorEmail: 'budi.santoso@example.com',
+    authorPhone: '081234567890',
+    status: 'Desain Cover',
+    selectedPackage: 'Paket Reguler (Best Value)',
+    publishingType: 'ISBN',
+    estimatedPageCount: 210,
+    actualPageCount: 208,
+    targetCopies: 15,
+    editorAssigned: 'Dian Permana, M.Hum',
+    designerAssigned: 'Fajri Art Studio',
+    progressPercent: 35,
+    manuscriptFileUrl: 'https://docs.google.com/document/d/1Demo_Naskah_Budi_Santoso/edit',
+    coverDraftUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+    coverApprovalStatus: 'Pending',
+    startDate: '2026-07-15',
+    updatedAt: '2026-07-22',
+    estimatedCompletionDate: '2026-08-10',
+    notes: 'Naskah sudah selesai disunting editor. Saat ini tim desainer membuat 2 opsi konsep cover buku.',
+    stageDeadlines: {
+      'Draft': '2026-07-16',
+      'Menunggu Editing': '2026-07-21',
+      'Desain Cover': '2026-07-25',
+      'Layout': '2026-07-30',
+      'Approval Penulis': '2026-08-02',
+      'Proses ISBN': '2026-08-16'
+    },
+    currentStageDeadline: '2026-07-25',
+    statusHistory: [
+      {
+        id: 'hist-101',
+        status: 'Draft',
+        timestamp: '2026-07-15 09:30',
+        updatedBy: 'Sistem Redaksi',
+        note: 'Naskah masuk & terverifikasi di portal Faqih Publishing'
+      },
+      {
+        id: 'hist-102',
+        status: 'Menunggu Editing',
+        timestamp: '2026-07-16 14:00',
+        updatedBy: 'Dian Permana (Editor)',
+        note: 'Pemeriksaan EBI, ejaan, dan struktur bab selesai tanpa kendala'
+      },
+      {
+        id: 'hist-103',
+        status: 'Desain Cover',
+        timestamp: '2026-07-21 11:15',
+        updatedBy: 'Fajri (Desainer)',
+        note: 'Draf cover Opsi A diunggah untuk ditinjau oleh penulis',
+        documentUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+        documentName: 'Draft_Cover_Opsi_A.jpg'
+      }
+    ],
+    chatMessages: [
+      {
+        id: 'chat-101',
+        senderRole: 'admin',
+        senderName: 'Dian Permana (Editor Faqih Publishing)',
+        text: 'Selamat pagi Pak Budi! Naskah "Metodologi Penelitian" sudah selesai disunting. Saat ini kami teruskan ke tim desainer cover.',
+        timestamp: '2026-07-21 11:20'
+      },
+      {
+        id: 'chat-102',
+        senderRole: 'author',
+        senderName: 'Drs. Budi Santoso',
+        text: 'Terima kasih banyak Bu Dian. Mohon untuk warna cover diutamakan dominan biru navy ya.',
+        timestamp: '2026-07-21 13:45'
+      }
+    ]
+  },
+  {
+    id: 'proj-2',
+    projectNumber: 'FQP-2026-002',
+    title: 'Langkah Kecil Memeluk Hari',
+    genre: 'Novel / Fiksi Motivasi',
+    authorName: 'Siska Amanda',
+    authorEmail: 'siska.amanda@example.com',
+    authorPhone: '085712345678',
+    status: 'Approval Penulis',
+    selectedPackage: 'Paket Hemat (Basic)',
+    publishingType: 'ISBN',
+    estimatedPageCount: 160,
+    actualPageCount: 164,
+    targetCopies: 5,
+    editorAssigned: 'Rizal Editorial',
+    designerAssigned: 'Ahmad Studio',
+    progressPercent: 60,
+    manuscriptFileUrl: 'https://docs.google.com/document/d/1Demo_Novel_Siska/edit',
+    coverDraftUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=600',
+    layoutDraftUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+    coverApprovalStatus: 'Approved',
+    layoutApprovalStatus: 'Pending',
+    startDate: '2026-07-10',
+    updatedAt: '2026-07-23',
+    estimatedCompletionDate: '2026-08-05',
+    notes: 'Cover sudah disetujui penulis. Menunggu persetujuan (ACC) draf layout isi PDF.',
+    stageDeadlines: {
+      'Draft': '2026-07-11',
+      'Menunggu Editing': '2026-07-15',
+      'Desain Cover': '2026-07-18',
+      'Layout': '2026-07-22',
+      'Approval Penulis': '2026-07-25'
+    },
+    currentStageDeadline: '2026-07-25',
+    statusHistory: [
+      {
+        id: 'hist-201',
+        status: 'Draft',
+        timestamp: '2026-07-10 10:00',
+        updatedBy: 'Sistem Redaksi',
+        note: 'Pengiriman naskah diajukan oleh Siska Amanda'
+      },
+      {
+        id: 'hist-202',
+        status: 'Layout',
+        timestamp: '2026-07-18 16:30',
+        updatedBy: 'Ahmad Studio',
+        note: 'Layout halaman dan tata letak bab diselesaikan'
+      },
+      {
+        id: 'hist-203',
+        status: 'Approval Penulis',
+        timestamp: '2026-07-22 09:00',
+        updatedBy: 'Redaksi Admin',
+        note: 'File PDF layout dan Cover dikirimkan ke Penulis untuk di-ACC',
+        documentUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+        documentName: 'Layout_Dummy_Langkah_Kecil.pdf'
+      }
+    ],
+    chatMessages: [
+      {
+        id: 'chat-201',
+        senderRole: 'admin',
+        senderName: 'Redaksi Faqih Publishing',
+        text: 'Halo Kak Siska, berkas layout dummy PDF dan Cover sudah kami unggah. Silakan periksa di Portal Penulis dan klik Setujui ACC.',
+        timestamp: '2026-07-22 09:05'
+      }
+    ]
+  }
+];
 
 export const INITIAL_TESTIMONIALS: Testimonial[] = [];
 

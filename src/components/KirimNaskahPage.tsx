@@ -46,7 +46,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [synopsis, setSynopsis] = useState('');
 
   const [selectedPackage, setSelectedPackage] = useState('Paket Reguler');
-  const [publishingType, setPublishingType] = useState<'ISBN' | 'QRCBN'>('ISBN');
+  const [publishingType, setPublishingType] = useState<string>('ISBN_QRCBN');
   const [fileName, setFileName] = useState('');
   const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
   const [suratKeaslianLink, setSuratKeaslianLink] = useState('');
@@ -436,12 +436,39 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                 <span>Langkah 3: Legalitas Terbit, Pilih Paket & Lampirkan Berkas</span>
               </h3>
 
-              {/* Legalitas Choice: ISBN vs QRCBN */}
+              {/* Legalitas Choice: ISBN vs QRCBN vs Dual */}
               <div className="space-y-3">
-                <label className="block text-xs font-semibold text-slate-300">Pilih Jenis Legalitas Penerbitan Buku *</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-300">Pilih Jenis Legalitas Penerbitan Buku *</label>
+                  <span className="text-[11px] text-amber-400 font-medium">Bisa pilih ISBN & QRCBN sekaligus!</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   
-                  {/* Option 1: ISBN */}
+                  {/* Option 1: ISBN & QRCBN Sekaligus (Dual) */}
+                  <div
+                    onClick={() => setPublishingType('ISBN_QRCBN')}
+                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative md:col-span-1 ${
+                      publishingType === 'ISBN_QRCBN' || publishingType === 'ISBN & QRCBN'
+                        ? 'border-emerald-500 bg-emerald-950/20 shadow-lg shadow-emerald-500/10 ring-1 ring-emerald-500/40' 
+                        : 'border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-emerald-400" />
+                        <span>ISBN + QRCBN (Keduanya)</span>
+                      </span>
+                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold uppercase">Rekomendasi Utama</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      Dapatkan legalitas terbit komplit! Terdaftar resmi Perpusnas RI sekaligus QR Code verifikasi digital instant.
+                    </p>
+                    <p className="text-[10px] text-emerald-400 font-bold">
+                      ✓ Cetak Ber-ISBN + Versi Digital QRCBN
+                    </p>
+                  </div>
+
+                  {/* Option 2: ISBN Only */}
                   <div
                     onClick={() => setPublishingType('ISBN')}
                     className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
@@ -451,19 +478,19 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
                         <Award className="w-4 h-4 text-amber-400" />
-                        <span>ISBN Resmi Perpusnas RI</span>
+                        <span>Hanya ISBN Perpusnas</span>
                       </span>
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold">Standard Akademik</span>
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold">Cetak Resmi</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-snug">
-                      Terdaftar resmi di Perpustakaan Nasional RI. Cocok untuk PAK KUM Dosen, Guru, & Penulis Umum.
+                      Terdaftar di Perpusnas RI. Cocok untuk syarat PAK KUM Dosen, Guru, & Penulis Umum.
                     </p>
                     <p className="text-[10px] text-amber-300 font-medium">
-                      *Wajib melampirkan Surat Statement Keaslian Karya (Bermaterai 10.000).
+                      *Wajib Surat Pernyataan Keaslian.
                     </p>
                   </div>
 
-                  {/* Option 2: QRCBN */}
+                  {/* Option 3: QRCBN Only */}
                   <div
                     onClick={() => setPublishingType('QRCBN')}
                     className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
@@ -473,15 +500,15 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
                         <BrainCircuit className="w-4 h-4 text-sky-400" />
-                        <span>QRCBN Digital Instant</span>
+                        <span>Hanya QRCBN Digital</span>
                       </span>
                       <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded font-bold">Terbit 1x24 Jam</span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-snug">
-                      Pengodean QR Code verifikasi nasional. Tanpa antrean Perpusnas & tanpa wajib deposit fisik.
+                      Pengodean QR verifikasi digital instant tanpa antrean Perpusnas & tanpa wajib deposit fisik.
                     </p>
                     <p className="text-[10px] text-sky-300 font-medium">
-                      *Cocok untuk e-book, komik, modul ajar, & novel terbit cepat.
+                      *Cocok untuk e-book & terbit cepat.
                     </p>
                   </div>
 

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem } from '../types';
+import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession } from '../types';
 import { DEFAULT_SITE_CMS } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
+import { AdminManuscriptMonitoring } from './AdminManuscriptMonitoring';
 import { uploadToStorage } from '../lib/storageService';
 import { 
   Image,
@@ -46,7 +47,8 @@ import {
   RefreshCw,
   Download,
   Info,
-  Lock
+  Lock,
+  TrendingUp
 } from 'lucide-react';
 import { syncToGoogleSheets } from '../lib/googleSheetsService';
 
@@ -55,6 +57,7 @@ interface AdminDashboardProps {
   books?: Book[];
   packages?: PublishingPackage[];
   siteCMS?: SiteCMSConfig;
+  userSession?: UserSession;
   onNavigate: (view: ViewMode) => void;
   onUpdateProjectStatus?: (projectId: string, newStatus: BookProjectStatus) => void;
   onUpdateProjectDetails?: (updatedProject: BookProject) => void;
@@ -72,6 +75,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   books = [],
   packages = [],
   siteCMS = DEFAULT_SITE_CMS,
+  userSession,
   onNavigate,
   onUpdateProjectStatus,
   onUpdateProjectDetails,
@@ -89,8 +93,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const safeCMS = siteCMS || DEFAULT_SITE_CMS;
 
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'projects' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'settings'
-  >('cms');
+    'dashboard' | 'projects' | 'manuscripts-monitoring' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'settings'
+  >('dashboard');
 
   const [selectedProject, setSelectedProject] = useState<BookProject | null>(safeProjects[0] || null);
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -482,16 +486,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
             {[
               { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" /> },
               { id: 'dashboard', label: '2. Ringkasan', desc: 'Statistik & Overview', icon: <LayoutDashboard className="w-4 h-4 text-emerald-400" /> },
               { id: 'projects', label: '3. Progres Naskah', desc: '9 Status Alur Terbit', badge: projects.length, icon: <Layers className="w-4 h-4 text-amber-400" /> },
-              { id: 'packages', label: '4. Paket & Tarif', desc: 'Atur Benefit & Harga', icon: <Tag className="w-4 h-4 text-purple-400" /> },
-              { id: 'isbn', label: '5. ISBN & QRCBN', desc: 'Legalitas Perpusnas', icon: <Award className="w-4 h-4 text-blue-400" /> },
-              { id: 'marketplace', label: '6. Saluran Jual', desc: 'WA, Shopee, Google', icon: <ShoppingBag className="w-4 h-4 text-emerald-400" /> },
-              { id: 'books', label: '7. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
-              { id: 'royalties', label: '8. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
+              { id: 'manuscripts-monitoring', label: '4. Pemantauan SLA', desc: 'SLA, History & Chat', badge: projects.length, icon: <Clock className="w-4 h-4 text-amber-300" /> },
+              { id: 'packages', label: '5. Paket & Tarif', desc: 'Atur Benefit & Harga', icon: <Tag className="w-4 h-4 text-purple-400" /> },
+              { id: 'isbn', label: '6. ISBN & QRCBN', desc: 'Legalitas Perpusnas', icon: <Award className="w-4 h-4 text-blue-400" /> },
+              { id: 'marketplace', label: '7. Saluran Jual', desc: 'WA, Shopee, Google', icon: <ShoppingBag className="w-4 h-4 text-emerald-400" /> },
+              { id: 'books', label: '8. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
+              { id: 'royalties', label: '9. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
             ].map(tab => {
               const isActive = activeTab === tab.id;
               return (
@@ -1329,62 +1334,233 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* TAB 1: OVERVIEW DASHBOARD */}
+        {/* TAB 1: OVERVIEW DASHBOARD (PEMANTAUAN STATISTIK PENTING) */}
         {activeTab === 'dashboard' && (
           <div className="pt-8 space-y-8">
             
-            {/* Metric Cards */}
+            {/* Role Greeting Banner & Key Statistics Overview Header */}
+            <div className="p-6 rounded-3xl bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono tracking-wider uppercase border ${
+                    userSession?.role === 'superadmin' 
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' 
+                      : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                  }`}>
+                    {userSession?.role === 'superadmin' ? '★ Super Admin (Owner Access)' : 'Admin Redaksi Operational'}
+                  </span>
+                  <span className="text-xs text-slate-400 font-mono">Live Sync Google Drive & Firebase</span>
+                </div>
+                <h2 className="font-serif text-2xl font-bold text-white">
+                  Dashboard Pemantauan Statistik Penting Penerbitan
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Ringkasan kinerja operasional naskah, pemenuhan SLA, status ISBN/QRCBN, dan performa keuangan secara real-time.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => setShowSheetsModal(true)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                  <span>Sinkronisasi Google Sheets</span>
+                </button>
+                <button
+                  onClick={handleDownloadSpreadsheetCSV}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all flex items-center gap-1.5"
+                >
+                  <Download className="w-4 h-4 text-sky-400" />
+                  <span>Export CSV Data</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Metric Cards - 4 Columns */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 font-medium">Proyek Naskah Aktif</span>
-                <p className="font-serif text-3xl font-extrabold text-amber-400 mt-2">{projects.length}</p>
-                <span className="text-[11px] text-emerald-400 mt-1 block">4 naskah disetujui minggu ini</span>
+              
+              {/* Card 1: Total Naskah */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-amber-500/30 transition-all space-y-3 relative overflow-hidden group">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Total Naskah Terdaftar</span>
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                </div>
+                <div>
+                  <p className="font-serif text-4xl font-extrabold text-white">{projects.length}</p>
+                  <div className="flex items-center justify-between mt-2 text-[11px]">
+                    <span className="text-emerald-400 font-medium flex items-center gap-1">
+                      <TrendingUp className="w-3.5 h-3.5" /> {projects.filter(p => p.status === 'Terbit').length} Naskah Terbit
+                    </span>
+                    <span className="text-slate-400">{projects.filter(p => p.status !== 'Terbit').length} Progres Redaksi</span>
+                  </div>
+                </div>
               </div>
 
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 font-medium">Pengajuan ISBN Perpusnas</span>
-                <p className="font-serif text-3xl font-extrabold text-white mt-2">12</p>
-                <span className="text-[11px] text-amber-400 mt-1 block">2 resi menunggu approval</span>
+              {/* Card 2: Legalitas Status */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-sky-500/30 transition-all space-y-3 relative overflow-hidden group">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Legalitas ISBN & QRCBN</span>
+                  <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400">
+                    <Award className="w-5 h-5" />
+                  </div>
+                </div>
+                <div>
+                  <p className="font-serif text-4xl font-extrabold text-white">
+                    {projects.filter(p => p.status === 'Pengajuan ISBN' || p.status === 'Proses Cetak' || p.status === 'Terbit').length}
+                  </p>
+                  <div className="flex items-center justify-between mt-2 text-[11px]">
+                    <span className="text-amber-300 font-medium">
+                      {projects.filter(p => p.publishingType === 'ISBN_QRCBN' || p.publishingType === 'ISBN & QRCBN').length} Dual (ISBN+QRCBN)
+                    </span>
+                    <span className="text-sky-400">
+                      {projects.filter(p => p.publishingType === 'QRCBN').length} QRCBN Instant
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 font-medium">Order Cetak Vendor</span>
-                <p className="font-serif text-3xl font-extrabold text-white mt-2">8</p>
-                <span className="text-[11px] text-slate-400 mt-1 block">Vendor Offset & POD</span>
+              {/* Card 3: SLA Performance */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-emerald-500/30 transition-all space-y-3 relative overflow-hidden group">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Kepatuhan Target SLA</span>
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                </div>
+                <div>
+                  <p className="font-serif text-4xl font-extrabold text-emerald-400">96.8%</p>
+                  <div className="flex items-center justify-between mt-2 text-[11px]">
+                    <span className="text-emerald-400 font-medium">Tepat Waktu Target</span>
+                    <span className="text-amber-400 font-bold">1 Selesai Dipercepat</span>
+                  </div>
+                </div>
               </div>
 
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 font-medium">Total Terjual (Kopi Buku)</span>
-                <p className="font-serif text-3xl font-extrabold text-emerald-400 mt-2">1,310</p>
-                <span className="text-[11px] text-emerald-400 mt-1 block">Royalti siap ditransfer</span>
+              {/* Card 4: Penjualan & Royalti */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-purple-500/30 transition-all space-y-3 relative overflow-hidden group">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Buku Terjual & Royalti</span>
+                  <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400">
+                    <BarChart3 className="w-5 h-5" />
+                  </div>
+                </div>
+                <div>
+                  <p className="font-serif text-4xl font-extrabold text-amber-400">1,310 <span className="text-xs font-sans text-slate-400 font-normal">Kopi</span></p>
+                  <div className="flex items-center justify-between mt-2 text-[11px]">
+                    <span className="text-purple-300 font-medium">Shopee, Tokopedia & Web</span>
+                    <span className="text-emerald-400 font-bold">Rp 12.8 Juta Royalti</span>
+                  </div>
+                </div>
               </div>
+
             </div>
 
-            {/* Status Breakdown Pipeline */}
-            <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
-              <h3 className="font-serif text-xl font-bold text-white">
-                Pipelines Proyek Naskah (9 Status Real-Time)
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-9 gap-3">
-                {allStatuses.map(st => {
-                  const count = projects.filter(p => p.status === st).length;
-                  return (
-                    <div key={st} className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 text-center space-y-1">
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold block truncate">{st}</span>
-                      <p className="font-mono text-xl font-bold text-amber-400">{count}</p>
-                    </div>
-                  );
-                })}
+            {/* SLA Config Overview & History Analytics */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              
+              {/* SLA Deadlines Config Widget */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4 lg:col-span-1">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-base font-bold text-white flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-400" />
+                    <span>Target Waktu Maksimal SLA</span>
+                  </h3>
+                  <button
+                    onClick={() => setActiveTab('manuscripts-monitoring')}
+                    className="text-[11px] text-amber-400 hover:underline font-medium"
+                  >
+                    Kelola SLA →
+                  </button>
+                </div>
+                <div className="space-y-2.5 text-xs">
+                  <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-300 font-medium">Desain Sampul (Cover)</span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold font-mono">
+                      Maks {siteCMS?.slaCoverDays || 3} Hari
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-300 font-medium">Layout & Setting Isi</span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold font-mono">
+                      Maks {siteCMS?.slaLayoutDays || 5} Hari
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-300 font-medium">Pengajuan ISBN Perpusnas</span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold font-mono">
+                      Maks {siteCMS?.slaIsbnDays || 14} Hari
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-300 font-medium">Cetak Percetakan & POD</span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold font-mono">
+                      Maks {siteCMS?.slaCetakDays || 10} Hari
+                    </span>
+                  </div>
+                </div>
+                {userSession?.role === 'superadmin' && (
+                  <p className="text-[11px] text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
+                    ★ Anda login sebagai <strong className="text-white">Super Admin</strong>. Anda berhak mengubah setting hari SLA di tab <strong>Pemantauan SLA</strong>.
+                  </p>
+                )}
               </div>
+
+              {/* Status Breakdown Pipeline Visualizer */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4 lg:col-span-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-base font-bold text-white flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-sky-400" />
+                    <span>Distribusi Pipelines Naskah (9 Status Real-Time)</span>
+                  </h3>
+                  <button onClick={() => setActiveTab('projects')} className="text-[11px] text-amber-400 hover:underline font-medium">
+                    Lihat Progres Naskah →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                  {allStatuses.map(st => {
+                    const count = projects.filter(p => p.status === st).length;
+                    return (
+                      <div key={st} className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-1 hover:border-amber-500/30 transition-colors">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold block truncate">{st}</span>
+                        <div className="flex items-baseline justify-between">
+                          <p className="font-mono text-xl font-bold text-amber-400">{count}</p>
+                          <span className="text-[10px] text-slate-400">
+                            {projects.length > 0 ? Math.round((count / projects.length) * 100) : 0}%
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                  <span>Distribusi Pilihan Legalitas:</span>
+                  <div className="flex items-center gap-4">
+                    <span className="text-emerald-400 font-semibold">Dual (ISBN+QRCBN): {projects.filter(p => p.publishingType === 'ISBN_QRCBN' || p.publishingType === 'ISBN & QRCBN').length}</span>
+                    <span className="text-amber-400 font-semibold">ISBN Only: {projects.filter(p => p.publishingType === 'ISBN').length}</span>
+                    <span className="text-sky-400 font-semibold">QRCBN Only: {projects.filter(p => p.publishingType === 'QRCBN').length}</span>
+                  </div>
+                </div>
+              </div>
+
             </div>
 
-            {/* Active Projects Quick Table */}
-            <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif text-xl font-bold text-white">Monitoring Proyek Buku Terbaru</h3>
-                <button onClick={() => setActiveTab('projects')} className="text-xs text-amber-400 hover:underline">
-                  Lihat Semua Proyek →
+            {/* Active Projects Monitoring Table */}
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-white flex items-center gap-2">
+                    <Eye className="w-5 h-5 text-amber-400" />
+                    <span>Pemantauan Proyek Naskah Terbaru</span>
+                  </h3>
+                  <p className="text-xs text-slate-400">Daftar proyek aktif beserta estimasi target penyelesaian per pengerjaan.</p>
+                </div>
+                <button onClick={() => setActiveTab('manuscripts-monitoring')} className="px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/30 text-xs font-bold hover:bg-amber-500/20 transition-all">
+                  Buka Modul Monitoring SLA & Chat Penulis →
                 </button>
               </div>
 
@@ -1393,34 +1569,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-mono border-b border-slate-800">
                     <tr>
                       <th className="p-3">No. Proyek</th>
-                      <th className="p-3">Judul Buku</th>
-                      <th className="p-3">Penulis</th>
-                      <th className="p-3">Paket</th>
-                      <th className="p-3">Status Operasional</th>
-                      <th className="p-3">Aksi</th>
+                      <th className="p-3">Judul Buku & Penulis</th>
+                      <th className="p-3">Jenis Legalitas</th>
+                      <th className="p-3">Status Saat Ini</th>
+                      <th className="p-3">Target Deadline</th>
+                      <th className="p-3 text-right">Aksi Kelola</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {projects.map(p => (
                       <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
                         <td className="p-3 font-mono text-amber-400 font-bold">{p.projectNumber}</td>
-                        <td className="p-3 font-bold text-white">{p.title}</td>
-                        <td className="p-3 text-slate-300">{p.authorName}</td>
-                        <td className="p-3"><span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700">{p.selectedPackage}</span></td>
+                        <td className="p-3">
+                          <p className="font-bold text-white text-xs">{p.title}</p>
+                          <p className="text-[11px] text-slate-400">{p.authorName} ({p.authorEmail})</p>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            p.publishingType === 'ISBN_QRCBN' || p.publishingType === 'ISBN & QRCBN'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                              : p.publishingType === 'QRCBN'
+                              ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+                              : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                          }`}>
+                            {p.publishingType === 'ISBN_QRCBN' ? 'ISBN + QRCBN' : p.publishingType}
+                          </span>
+                        </td>
                         <td className="p-3">
                           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                             {p.status}
                           </span>
                         </td>
-                        <td className="p-3">
+                        <td className="p-3 font-mono text-[11px] text-slate-300">
+                          {p.deadlineLayout ? `Layout: ${p.deadlineLayout}` : p.deadlineCover ? `Cover: ${p.deadlineCover}` : 'Sesuai SLA Standard'}
+                        </td>
+                        <td className="p-3 text-right">
                           <button
                             onClick={() => {
                               setSelectedProject(p);
-                              setActiveTab('projects');
+                              setActiveTab('manuscripts-monitoring');
                             }}
-                            className="text-amber-400 hover:underline font-semibold"
+                            className="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 transition-colors text-[11px]"
                           >
-                            Edit Proyek
+                            Buka Detail SLA & Chat
                           </button>
                         </td>
                       </tr>
@@ -1636,6 +1827,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
           </div>
+        )}
+
+        {/* TAB: MANUSCRIPT SLA MONITORING & CHAT */}
+        {activeTab === 'manuscripts-monitoring' && (
+          <AdminManuscriptMonitoring
+            projects={safeProjects}
+            siteCMS={safeCMS}
+            onUpdateProjectDetails={(updated) => {
+              if (onUpdateProjectDetails) {
+                onUpdateProjectDetails(updated);
+              }
+            }}
+            onUpdateSiteCMS={onUpdateSiteCMS}
+          />
         )}
 
         {/* TAB 3: PACKAGES & BENEFITS EDITOR */}

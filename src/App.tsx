@@ -312,7 +312,7 @@ export default function App() {
 
   const handleNavigate = (view: ViewMode) => {
     // If navigating to admin or author dashboard without login, prompt auth
-    if (view === 'admin-dashboard' && userSession.role !== 'admin') {
+    if (view === 'admin-dashboard' && userSession.role !== 'admin' && userSession.role !== 'superadmin') {
       setAuthModalTab('admin');
       setAuthModalOpen(true);
       return;
@@ -341,7 +341,7 @@ export default function App() {
   const handleLoginSuccess = (session: UserSession) => {
     setUserSession(session);
     setAuthModalOpen(false);
-    if (session.role === 'admin') {
+    if (session.role === 'admin' || session.role === 'superadmin') {
       setCurrentView('admin-dashboard');
     } else if (session.role === 'author') {
       setCurrentView('author-dashboard');
@@ -516,16 +516,18 @@ export default function App() {
             projects={projects}
             onNavigate={handleNavigate}
             onLogout={handleLogout}
+            onUpdateProjectDetails={handleUpdateProjectDetails}
           />
         )}
 
         {/* ADMIN PORTAL DASHBOARD (CMS & PMS) */}
-        {currentView === 'admin-dashboard' && userSession.role === 'admin' && (
+        {currentView === 'admin-dashboard' && (userSession.role === 'admin' || userSession.role === 'superadmin') && (
           <AdminDashboard
             projects={projects}
             books={books}
             packages={packages}
             siteCMS={siteCMS}
+            userSession={userSession}
             onNavigate={handleNavigate}
             onUpdateProjectStatus={handleUpdateProjectStatus}
             onUpdateProjectDetails={handleUpdateProjectDetails}
@@ -567,7 +569,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <Footer onNavigate={handleNavigate} siteCMS={siteCMS} />
+      <Footer onNavigate={handleNavigate} onOpenAuthModal={handleOpenAuthModal} siteCMS={siteCMS} />
 
       {/* Auth Modal for Author & Admin Login */}
       <AuthModal

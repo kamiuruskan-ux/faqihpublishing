@@ -83,7 +83,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setAuthorName(book.authorName);
     setCoverImage(book.coverImage);
     setIsbn(book.isbn);
-    setPublishingType(book.publishingType || 'ISBN');
+    setPublishingType((book.publishingType as 'ISBN' | 'QRCBN') || 'ISBN');
     setCategory(book.categories[0] || 'Umum');
     setPageCount(book.pageCount);
     setPrice(book.price);

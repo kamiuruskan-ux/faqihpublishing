@@ -20,6 +20,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   siteCMS
 }) => {
   const [activeTab, setActiveTab] = useState<'author' | 'admin'>(initialTab);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setAuthorError('');
+      setAdminError('');
+    }
+  }, [isOpen, initialTab]);
   
   // Author state
   const [authorInput, setAuthorInput] = useState('');
@@ -95,21 +103,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setAdminError('');
 
-    const inputEmailClean = adminEmail.trim().toLowerCase();
-    const isEmailValid = inputEmailClean === 'admin@faqihpublishing.com' || inputEmailClean === 'admin';
-    const isPasswordValid = adminPassword === validAdminPassword || adminPassword === 'admin' || adminPassword === 'admin123';
+    const inputClean = adminEmail.trim().toLowerCase();
+    const passwordClean = adminPassword.trim();
 
-    if (isEmailValid && isPasswordValid) {
+    if (!inputClean || !passwordClean) {
+      setAdminError('Silakan masukkan email/username dan kata sandi');
+      return;
+    }
+
+    // Super Admin Credentials Check
+    const isSuperAdminUser = inputClean === 'superadmin@faqihpublishing.com' || inputClean === 'superadmin';
+    const isSuperAdminPass = passwordClean === 'superadmin123' || passwordClean === 'superadmin';
+
+    if (isSuperAdminUser && isSuperAdminPass) {
+      onLoginSuccess({
+        role: 'superadmin',
+        email: 'superadmin@faqihpublishing.com'
+      });
+      onClose();
+      return;
+    }
+
+    // Admin Credentials Check
+    const isAdminUser = inputClean === 'admin@faqihpublishing.com' || inputClean === 'admin';
+    const isAdminPass = passwordClean === validAdminPassword || passwordClean === 'admin' || passwordClean === 'admin123';
+
+    if (isAdminUser && isAdminPass) {
       onLoginSuccess({
         role: 'admin',
         email: 'admin@faqihpublishing.com'
       });
       onClose();
-    } else if (!adminEmail || !adminPassword) {
-      setAdminError('Silakan masukkan email/username dan kata sandi admin');
-    } else {
-      setAdminError(`Kredensial Admin tidak cocok. Email: admin@faqihpublishing.com | Password: ${validAdminPassword}`);
+      return;
     }
+
+    setAdminError('Username, email, atau kata sandi tidak cocok. Silakan periksa kembali kredensial Anda.');
   };
 
   const handleDemoAdmin = () => {
@@ -134,23 +162,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Header */}
         <div className="p-6 bg-gradient-to-b from-slate-800 to-slate-900 border-b border-slate-800 text-center space-y-2">
-          <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 mb-1">
-            <ShieldCheck className="w-6 h-6" />
+          <div className={`inline-flex items-center justify-center h-12 w-12 rounded-2xl border mb-1 ${
+            activeTab === 'author' 
+              ? 'bg-sky-500/10 border-sky-500/20 text-sky-400' 
+              : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+          }`}>
+            {activeTab === 'author' ? <User className="w-6 h-6" /> : <ShieldCheck className="w-6 h-6" />}
           </div>
           <h2 className="font-serif text-2xl font-bold text-white">
-            Portal Otentikasi CV Faqih
+            {activeTab === 'author' ? 'Portal Login Penulis' : 'Panel Admin & Super Admin'}
           </h2>
           <p className="text-xs text-slate-400">
-            Masuk ke Portal Penulis atau Panel Admin Redaksi
+            {activeTab === 'author' 
+              ? 'Masuk menggunakan Nomor Proyek Naskah atau Email Penulis' 
+              : 'Akses terbatas untuk Pengelola Redaksi & Super Admin'}
           </p>
 
-          {/* Toggle Tabs */}
+          {/* Switch Tab Option */}
           <div className="grid grid-cols-2 gap-1 p-1 mt-4 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold">
             <button
               onClick={() => setActiveTab('author')}
               className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'author'
-                  ? 'bg-sky-500 text-slate-950 shadow'
+                  ? 'bg-sky-500 text-slate-950 shadow font-bold'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -161,7 +195,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onClick={() => setActiveTab('admin')}
               className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                 activeTab === 'admin'
-                  ? 'bg-amber-500 text-slate-950 shadow'
+                  ? 'bg-amber-500 text-slate-950 shadow font-bold'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -234,11 +268,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <form onSubmit={handleAdminLogin} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-300">
-                  Username ATAU Email Admin Redaksi
+                  Username ATAU Email Admin / Super Admin
                 </label>
                 <input
                   type="text"
-                  placeholder="admin atau admin@faqihpublishing.com"
+                  placeholder="Masukkan email atau username admin"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 transition-colors"

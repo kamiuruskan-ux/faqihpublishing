@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { BookProject, BookProjectStatus, UserSession } from '../types';
+import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage } from '../types';
+import { uploadToStorage } from '../lib/storageService';
 import { 
   BookOpen, 
   CheckCircle2, 
@@ -16,7 +17,20 @@ import {
   AlertCircle,
   ExternalLink,
   Award,
-  BarChart3
+  BarChart3,
+  History,
+  Paperclip,
+  Send,
+  Eye,
+  Check,
+  X,
+  Upload,
+  Calendar,
+  AlertTriangle,
+  CreditCard,
+  Printer,
+  Building2,
+  QrCode
 } from 'lucide-react';
 
 interface AuthorDashboardProps {
@@ -25,6 +39,7 @@ interface AuthorDashboardProps {
   royalties?: any[];
   onLogout: () => void;
   onNavigate: (view: any) => void;
+  onUpdateProjectDetails?: (updatedProject: BookProject) => void;
 }
 
 const STAGES: { name: BookProjectStatus; label: string; desc: string }[] = [
@@ -44,7 +59,8 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   projects,
   royalties,
   onLogout,
-  onNavigate
+  onNavigate,
+  onUpdateProjectDetails
 }) => {
   // Find project matching author's project number or email
   const authorProjects = projects.filter(
@@ -55,12 +71,273 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
   const activeProject = authorProjects[0] || projects[0]; // Fallback to first demo project if none match
 
+  // State for active view tab inside portal
+  const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history'>('progress');
+
+  // Approval Revision Modal state
+  const [showRevisionModal, setShowRevisionModal] = useState<'cover' | 'layout' | null>(null);
+  const [revisionNote, setRevisionNote] = useState('');
+
+  // Billing & Print Order State
+  const [pubFeeFile, setPubFeeFile] = useState<File | null>(null);
+  const [isUploadingPubFee, setIsUploadingPubFee] = useState(false);
+
+  const [authorCopiesInput, setAuthorCopiesInput] = useState<number>(activeProject?.authorPrintOrderCopies || 20);
+  const [authorPrintAddressInput, setAuthorPrintAddressInput] = useState<string>(activeProject?.authorPrintOrderAddress || '');
+  const [printFeeFile, setPrintFeeFile] = useState<File | null>(null);
+  const [isUploadingPrintFee, setIsUploadingPrintFee] = useState(false);
+
+  // Author Chat state
+  const [chatInputText, setChatInputText] = useState('');
+  const [chatFile, setChatFile] = useState<File | null>(null);
+  const [isUploadingChatFile, setIsUploadingChatFile] = useState(false);
+
   const getCurrentStepIndex = (status: BookProjectStatus) => {
     const idx = STAGES.findIndex((s) => s.name === status);
     return idx >= 0 ? idx : 0;
   };
 
   const currentStepIdx = getCurrentStepIndex(activeProject.status);
+
+  // Author approval actions
+  const handleApproveDocument = (type: 'cover' | 'layout') => {
+    if (!activeProject || !onUpdateProjectDetails) return;
+
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const newHistoryItem: ProjectStageHistory = {
+      id: `hist-${Date.now()}`,
+      status: activeProject.status,
+      timestamp: nowStr,
+      updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
+      note: `Penulis telah MENYETUJUI (ACC) draf ${type === 'cover' ? 'Desain Cover' : 'Layout Isi'}`
+    };
+
+    const autoMessage: ProjectChatMessage = {
+      id: `chat-${Date.now()}`,
+      senderRole: 'author',
+      senderName: session.authorName || activeProject.authorName,
+      text: `✅ Saya menyetujui (ACC) draf ${type === 'cover' ? 'Desain Cover' : 'Layout Isi'} naskah "${activeProject.title}". Mohon dapat dilanjutkan ke tahap berikutnya!`,
+      timestamp: nowStr
+    };
+
+    const updated: BookProject = {
+      ...activeProject,
+      coverApprovalStatus: type === 'cover' ? 'Approved' : activeProject.coverApprovalStatus,
+      layoutApprovalStatus: type === 'layout' ? 'Approved' : activeProject.layoutApprovalStatus,
+      updatedAt: nowStr,
+      statusHistory: [newHistoryItem, ...(activeProject.statusHistory || [])],
+      chatMessages: [...(activeProject.chatMessages || []), autoMessage]
+    };
+
+    // If both or needed, can progress status
+    if (updated.coverApprovalStatus === 'Approved' && updated.layoutApprovalStatus === 'Approved') {
+      updated.status = 'Proses ISBN';
+      updated.progressPercent = 70;
+    }
+
+    onUpdateProjectDetails(updated);
+    alert(`Terima kasih! Persetujuan (ACC) draf ${type === 'cover' ? 'Cover' : 'Layout'} Anda telah tercatat.`);
+  };
+
+  // Author revision request
+  const handleRequestRevision = (type: 'cover' | 'layout') => {
+    if (!activeProject || !onUpdateProjectDetails || !revisionNote.trim()) return;
+
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const newHistoryItem: ProjectStageHistory = {
+      id: `hist-${Date.now()}`,
+      status: activeProject.status,
+      timestamp: nowStr,
+      updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
+      note: `Penulis meminta REVISI ${type === 'cover' ? 'Cover' : 'Layout'}: "${revisionNote}"`
+    };
+
+    const autoMessage: ProjectChatMessage = {
+      id: `chat-${Date.now()}`,
+      senderRole: 'author',
+      senderName: session.authorName || activeProject.authorName,
+      text: `⚠️ Catatan Revisi ${type === 'cover' ? 'Desain Cover' : 'Layout Isi'}: "${revisionNote}"`,
+      timestamp: nowStr
+    };
+
+    const updated: BookProject = {
+      ...activeProject,
+      coverApprovalStatus: type === 'cover' ? 'RevisionNeeded' : activeProject.coverApprovalStatus,
+      layoutApprovalStatus: type === 'layout' ? 'RevisionNeeded' : activeProject.layoutApprovalStatus,
+      coverApprovalNote: type === 'cover' ? revisionNote : activeProject.coverApprovalNote,
+      layoutApprovalNote: type === 'layout' ? revisionNote : activeProject.layoutApprovalNote,
+      updatedAt: nowStr,
+      statusHistory: [newHistoryItem, ...(activeProject.statusHistory || [])],
+      chatMessages: [...(activeProject.chatMessages || []), autoMessage]
+    };
+
+    onUpdateProjectDetails(updated);
+    setShowRevisionModal(null);
+    setRevisionNote('');
+    alert(`Catatan revisi ${type === 'cover' ? 'Cover' : 'Layout'} berhasil dikirim ke tim Redaksi Faqih Publishing.`);
+  };
+
+  // Author send chat message
+  const handleSendAuthorChat = async () => {
+    if (!activeProject || (!chatInputText.trim() && !chatFile) || !onUpdateProjectDetails) return;
+
+    let attachedUrl = '';
+    let attachedName = '';
+
+    if (chatFile) {
+      setIsUploadingChatFile(true);
+      try {
+        attachedUrl = await uploadToStorage(chatFile, `chats/${Date.now()}_${chatFile.name}`);
+        attachedName = chatFile.name;
+      } catch (err) {
+        console.error('Error uploading chat file:', err);
+      } finally {
+        setIsUploadingChatFile(false);
+      }
+    }
+
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const newMsg: ProjectChatMessage = {
+      id: `chat-${Date.now()}`,
+      senderRole: 'author',
+      senderName: session.authorName || activeProject.authorName,
+      text: chatInputText,
+      timestamp: nowStr,
+      attachmentUrl: attachedUrl || undefined,
+      attachmentName: attachedName || undefined
+    };
+
+    const updated: BookProject = {
+      ...activeProject,
+      chatMessages: [...(activeProject.chatMessages || []), newMsg],
+      updatedAt: nowStr
+    };
+
+    onUpdateProjectDetails(updated);
+    setChatInputText('');
+    setChatFile(null);
+  };
+
+  // Upload Publishing Fee Receipt
+  const handleUploadPubFeeReceipt = async () => {
+    if (!activeProject || !pubFeeFile || !onUpdateProjectDetails) {
+      alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
+      return;
+    }
+
+    setIsUploadingPubFee(true);
+    try {
+      const receiptUrl = await uploadToStorage(pubFeeFile, `payments/pubfee_${Date.now()}_${pubFeeFile.name}`);
+      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+
+      const autoMessage: ProjectChatMessage = {
+        id: `chat-${Date.now()}`,
+        senderRole: 'author',
+        senderName: session.authorName || activeProject.authorName,
+        text: `💳 Saya telah mengunggah BUKTI TRANSFER pembayaran Tagihan Biaya Penerbitan Paket (${activeProject.selectedPackage}). Mohon verifikasi oleh tim keuangan/redaksi.`,
+        timestamp: nowStr,
+        attachmentUrl: receiptUrl,
+        attachmentName: pubFeeFile.name
+      };
+
+      const newHistoryItem: ProjectStageHistory = {
+        id: `hist-${Date.now()}`,
+        status: activeProject.status,
+        timestamp: nowStr,
+        updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
+        note: `Penulis mengunggah bukti transfer biaya terbit (${pubFeeFile.name})`
+      };
+
+      const updated: BookProject = {
+        ...activeProject,
+        publishingFeeStatus: 'Paid',
+        publishingFeeReceiptUrl: receiptUrl,
+        updatedAt: nowStr,
+        statusHistory: [newHistoryItem, ...(activeProject.statusHistory || [])],
+        chatMessages: [...(activeProject.chatMessages || []), autoMessage]
+      };
+
+      onUpdateProjectDetails(updated);
+      setPubFeeFile(null);
+      alert('Bukti transfer pembayaran paket penerbitan berhasil diunggah! Redaksi akan memverifikasi.');
+    } catch (err) {
+      console.error(err);
+      alert('Gagal mengunggah bukti transfer.');
+    } finally {
+      setIsUploadingPubFee(false);
+    }
+  };
+
+  // Submit Author Print Order
+  const handleSubmitAuthorPrintOrder = async () => {
+    if (!activeProject || !onUpdateProjectDetails) return;
+
+    if (authorCopiesInput < 1) {
+      alert('Jumlah eksemplar minimal 1 kopi.');
+      return;
+    }
+
+    if (!authorPrintAddressInput.trim()) {
+      alert('Silakan masukkan alamat lengkap pengiriman buku cetak.');
+      return;
+    }
+
+    if (!printFeeFile && !activeProject.authorPrintOrderReceiptUrl) {
+      alert('Silakan sertakan foto/file bukti transfer pembayaran cetak.');
+      return;
+    }
+
+    setIsUploadingPrintFee(true);
+    try {
+      let receiptUrl = activeProject.authorPrintOrderReceiptUrl || '';
+      if (printFeeFile) {
+        receiptUrl = await uploadToStorage(printFeeFile, `payments/print_${Date.now()}_${printFeeFile.name}`);
+      }
+
+      const unitPrice = activeProject.authorPrintPricePerCopy || 25000;
+      const totalAmount = authorCopiesInput * unitPrice;
+      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+
+      const autoMessage: ProjectChatMessage = {
+        id: `chat-${Date.now()}`,
+        senderRole: 'author',
+        senderName: session.authorName || activeProject.authorName,
+        text: `📦 ORDER CETAK KHUSUS PENULIS: Saya memesan ${authorCopiesInput} eksemplar buku cetak @ Rp ${unitPrice.toLocaleString('id-ID')} (Total Tagihan: Rp ${totalAmount.toLocaleString('id-ID')}). Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.`,
+        timestamp: nowStr,
+        attachmentUrl: receiptUrl || undefined,
+        attachmentName: printFeeFile ? printFeeFile.name : 'BuktiTransferCetak.jpg'
+      };
+
+      const newHistoryItem: ProjectStageHistory = {
+        id: `hist-${Date.now()}`,
+        status: activeProject.status,
+        timestamp: nowStr,
+        updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
+        note: `Penulis mengajukan order cetak ${authorCopiesInput} kopi (Harga khusus Rp ${unitPrice.toLocaleString('id-ID')}/kopi). Status: Menunggu Verifikasi Pembayaran`
+      };
+
+      const updated: BookProject = {
+        ...activeProject,
+        authorPrintOrderCopies: authorCopiesInput,
+        authorPrintOrderTotalAmount: totalAmount,
+        authorPrintOrderAddress: authorPrintAddressInput,
+        authorPrintOrderReceiptUrl: receiptUrl,
+        authorPrintOrderStatus: 'PendingPayment',
+        updatedAt: nowStr,
+        statusHistory: [newHistoryItem, ...(activeProject.statusHistory || [])],
+        chatMessages: [...(activeProject.chatMessages || []), autoMessage]
+      };
+
+      onUpdateProjectDetails(updated);
+      setPrintFeeFile(null);
+      alert('Order cetak khusus penulis & bukti transfer berhasil dikirimkan ke redaksi!');
+    } catch (err) {
+      console.error(err);
+      alert('Gagal mengirimkan order cetak.');
+    } finally {
+      setIsUploadingPrintFee(false);
+    }
+  };
 
   return (
     <div className="py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fadeIn">
@@ -84,20 +361,18 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
               Selamat Datang, {session.authorName || activeProject.authorName}
             </h1>
             <p className="text-slate-400 text-sm max-w-2xl">
-              Pantau status pengerjaan naskah Anda, unduh draf layout, berikan persetujuan cover, serta pantau laporan penjualan royalti buku.
+              Pantau status pengerjaan naskah Anda, unduh draf layout, berikan persetujuan cover, serta berdiskusi langsung dengan tim redaksi.
             </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <a
-              href={`https://wa.me/6281234567890?text=Halo%20Redaksi%20Faqih%20Publishing,%20saya%20penulis%20dengan%20no%20proyek%20${activeProject.projectNumber}%20ingin%20bertanya`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              onClick={() => setActivePortalTab('chat')}
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all flex items-center gap-2 shadow"
             >
               <MessageSquare className="w-4 h-4" />
-              <span>Tanya Redaksi</span>
-            </a>
+              <span>Diskusi Chat Redaksi</span>
+            </button>
 
             <button
               onClick={onLogout}
@@ -110,150 +385,651 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
         </div>
       </div>
 
+      {/* Main Navigation Sub-Bar */}
+      <div className="flex flex-wrap items-center gap-2 bg-slate-900 p-2 rounded-2xl border border-slate-800 text-xs font-bold">
+        <button
+          onClick={() => setActivePortalTab('progress')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'progress' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>Progres & 9 Tahap Terbit</span>
+        </button>
+
+        <button
+          onClick={() => setActivePortalTab('approval')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'approval' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4" />
+          <span>Konfirmasi & ACC Cover/Layout</span>
+        </button>
+
+        <button
+          onClick={() => setActivePortalTab('billing')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'billing' ? 'bg-emerald-500 text-slate-950 shadow font-extrabold' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <CreditCard className="w-4 h-4 text-emerald-400" />
+          <span>Tagihan & Order Cetak Penulis (Harga Khusus)</span>
+        </button>
+
+        <button
+          onClick={() => setActivePortalTab('chat')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'chat' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          <span>Chat & Diskusi Redaksi ({activeProject.chatMessages?.length || 0})</span>
+        </button>
+
+        <button
+          onClick={() => setActivePortalTab('history')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'history' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <History className="w-4 h-4" />
+          <span>Riwayat Tanggal Process Log ({activeProject.statusHistory?.length || 0})</span>
+        </button>
+      </div>
+
       {/* Main Grid Content */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
-        {/* Left 2 Cols: Detailed Progress Tracker & Project Overview */}
+        {/* Left 2 Cols: Main View Tab */}
         <div className="lg:col-span-2 space-y-8">
           
-          {/* Active Book Card */}
-          <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-              <div>
-                <span className="text-xs font-semibold text-sky-400 uppercase tracking-wider block">
-                  Buku Yang Sedang Diproses
+          {/* TAB 1: PROGRESS & 9 STAGES */}
+          {activePortalTab === 'progress' && (
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div>
+                  <span className="text-xs font-semibold text-sky-400 uppercase tracking-wider block">
+                    Buku Yang Sedang Diproses
+                  </span>
+                  <h2 className="font-serif text-2xl font-bold text-white mt-0.5">
+                    "{activeProject.title}"
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Genre: {activeProject.genre} • Paket: {activeProject.selectedPackage}
+                  </p>
+                </div>
+
+                <div className="px-4 py-2 rounded-2xl bg-slate-950 border border-slate-800 text-center shrink-0">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">
+                    Estimasi Selesai
+                  </span>
+                  <span className="text-xs font-bold font-mono text-amber-400">
+                    {activeProject.estimatedCompletionDate}
+                  </span>
+                </div>
+              </div>
+
+              {/* Overall Progress Bar */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium">Progress Pengerjaan Total:</span>
+                  <span className="font-mono font-bold text-sky-400">{activeProject.progressPercent}% Completed</span>
+                </div>
+                <div className="w-full h-3 rounded-full bg-slate-950 border border-slate-800 overflow-hidden p-0.5">
+                  <div 
+                    className="h-full rounded-full bg-gradient-to-r from-sky-500 to-amber-400 transition-all duration-500"
+                    style={{ width: `${activeProject.progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* 9 Stages Interactive Timeline */}
+              <div className="space-y-4 pt-2">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-sky-400" />
+                  Tahapan Pengerjaan Naskah (9 Step Operations)
+                </h3>
+
+                <div className="grid grid-cols-1 gap-3">
+                  {STAGES.map((stage, idx) => {
+                    const isDone = idx < currentStepIdx;
+                    const isCurrent = idx === currentStepIdx;
+                    
+                    return (
+                      <div 
+                        key={stage.name}
+                        className={`p-4 rounded-2xl border transition-all flex items-start gap-4 ${
+                          isCurrent
+                            ? 'bg-sky-500/10 border-sky-500/40 shadow-lg shadow-sky-500/5'
+                            : isDone
+                            ? 'bg-slate-950/60 border-emerald-500/20'
+                            : 'bg-slate-950/20 border-slate-800/60 opacity-60'
+                        }`}
+                      >
+                        <div className="shrink-0 mt-0.5">
+                          {isDone ? (
+                            <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-xs">
+                              <CheckCircle2 className="w-4 h-4" />
+                            </div>
+                          ) : isCurrent ? (
+                            <div className="w-7 h-7 rounded-full bg-sky-500 text-slate-950 flex items-center justify-center font-extrabold text-xs animate-pulse">
+                              {idx + 1}
+                            </div>
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-slate-800 text-slate-500 flex items-center justify-center font-bold text-xs">
+                              {idx + 1}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className={`text-sm font-bold ${
+                              isCurrent ? 'text-sky-300' : isDone ? 'text-emerald-300' : 'text-slate-400'
+                            }`}>
+                              {stage.label}
+                            </h4>
+                            {isCurrent && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500 text-slate-950">
+                                STATUS SAAT INI
+                              </span>
+                            )}
+                            {isDone && (
+                              <span className="text-[10px] font-medium text-emerald-400">
+                                Selesai
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            {stage.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: APPROVAL & DOCUMENT CONFIRMATION */}
+          {activePortalTab === 'approval' && (
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+              <div className="border-b border-slate-800 pb-4">
+                <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider block">
+                  Konfirmasi Dokumen & Approval Penulis
                 </span>
-                <h2 className="font-serif text-2xl font-bold text-white mt-0.5">
-                  "{activeProject.title}"
+                <h2 className="font-serif text-2xl font-bold text-white mt-1">
+                  Persetujuan Desain Cover & Layout Isi
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Genre: {activeProject.genre} • Paket: {activeProject.selectedPackage}
+                <p className="text-xs text-slate-400 mt-1">
+                  Silakan periksa berkas hasil desain cover dan layout isi yang diunggah oleh tim redaksi. Klik "Setujui ACC" atau "Minta Revisi".
                 </p>
               </div>
 
-              <div className="px-4 py-2 rounded-2xl bg-slate-950 border border-slate-800 text-center shrink-0">
-                <span className="text-[10px] text-slate-500 uppercase font-bold block">
-                  Estimasi Selesai
-                </span>
-                <span className="text-xs font-bold font-mono text-amber-400">
-                  {activeProject.estimatedCompletionDate}
-                </span>
-              </div>
-            </div>
+              {/* Cover Approval Box */}
+              <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-amber-400" />
+                    1. Draf Desain Sampul / Cover
+                  </h3>
+                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
+                    activeProject.coverApprovalStatus === 'Approved'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : activeProject.coverApprovalStatus === 'RevisionNeeded'
+                      ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {activeProject.coverApprovalStatus === 'Approved' ? '✓ Disetujui (ACC)' : activeProject.coverApprovalStatus === 'RevisionNeeded' ? '⚠️ Minta Revisi' : 'Menunggu Approval'}
+                  </span>
+                </div>
 
-            {/* Overall Progress Bar */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-300 font-medium">Progress Pengerjaan Total:</span>
-                <span className="font-mono font-bold text-sky-400">{activeProject.progressPercent}% Completed</span>
-              </div>
-              <div className="w-full h-3 rounded-full bg-slate-950 border border-slate-800 overflow-hidden p-0.5">
-                <div 
-                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-amber-400 transition-all duration-500"
-                  style={{ width: `${activeProject.progressPercent}%` }}
-                />
-              </div>
-            </div>
+                {activeProject.coverDraftUrl ? (
+                  <div className="flex flex-col sm:flex-row items-center gap-4 bg-slate-900 p-4 rounded-xl border border-slate-800">
+                    <img
+                      src={activeProject.coverDraftUrl}
+                      alt="Cover Draft"
+                      className="w-28 h-36 object-cover rounded-lg border border-slate-700 shadow shrink-0"
+                    />
+                    <div className="space-y-2 text-xs flex-1">
+                      <p className="font-semibold text-slate-200">Berkas Draf Cover Telah Siap Ditinjau:</p>
+                      <a
+                        href={activeProject.coverDraftUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs border border-slate-700 transition"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Lihat / Unduh Cover Resolusi Tinggi</span>
+                      </a>
 
-            {/* 9 Stages Interactive Timeline */}
-            <div className="space-y-4 pt-2">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-sky-400" />
-                Tahapan Pengerjaan Naskah (9 Step Operations)
-              </h3>
+                      <div className="pt-2 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => handleApproveDocument('cover')}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>Setujui Desain Cover (ACC)</span>
+                        </button>
 
-              <div className="grid grid-cols-1 gap-3">
-                {STAGES.map((stage, idx) => {
-                  const isDone = idx < currentStepIdx;
-                  const isCurrent = idx === currentStepIdx;
-                  
-                  return (
-                    <div 
-                      key={stage.name}
-                      className={`p-4 rounded-2xl border transition-all flex items-start gap-4 ${
-                        isCurrent
-                          ? 'bg-sky-500/10 border-sky-500/40 shadow-lg shadow-sky-500/5'
-                          : isDone
-                          ? 'bg-slate-950/60 border-emerald-500/20'
-                          : 'bg-slate-950/20 border-slate-800/60 opacity-60'
-                      }`}
-                    >
-                      <div className="shrink-0 mt-0.5">
-                        {isDone ? (
-                          <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-xs">
-                            <CheckCircle2 className="w-4 h-4" />
-                          </div>
-                        ) : isCurrent ? (
-                          <div className="w-7 h-7 rounded-full bg-sky-500 text-slate-950 flex items-center justify-center font-extrabold text-xs animate-pulse">
-                            {idx + 1}
-                          </div>
-                        ) : (
-                          <div className="w-7 h-7 rounded-full bg-slate-800 text-slate-500 flex items-center justify-center font-bold text-xs">
-                            {idx + 1}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className={`text-sm font-bold ${
-                            isCurrent ? 'text-sky-300' : isDone ? 'text-emerald-300' : 'text-slate-400'
-                          }`}>
-                            {stage.label}
-                          </h4>
-                          {isCurrent && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500 text-slate-950">
-                              STATUS SAAT INI
-                            </span>
-                          )}
-                          {isDone && (
-                            <span className="text-[10px] font-medium text-emerald-400">
-                              Selesai
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          {stage.desc}
-                        </p>
+                        <button
+                          onClick={() => setShowRevisionModal('cover')}
+                          className="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 font-bold text-xs flex items-center gap-1.5"
+                        >
+                          <AlertCircle className="w-4 h-4" />
+                          <span>Minta Revisi Cover</span>
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Editorial Notes & Approval Box */}
-          <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
-            <h3 className="font-serif text-lg font-bold text-white flex items-center gap-2">
-              <FileText className="w-5 h-5 text-amber-400" />
-              Catatan Redaksi & Approval Penulis
-            </h3>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-xs text-slate-300 space-y-2">
-              <p className="font-semibold text-sky-400">Pesan dari Tim Redaksi Faqih Publishing:</p>
-              <p className="leading-relaxed italic text-slate-300">
-                "{activeProject.notes || 'Naskah Anda sedang berada dalam tahap penataan layout dan pemeriksaan EBI oleh tim editor senior.'}"
-              </p>
-            </div>
-
-            {/* Quick Approval Action */}
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <p className="text-xs font-bold text-emerald-300">Konfirmasi Approval Layout & Cover</p>
-                <p className="text-[11px] text-slate-400">Persetujuan Anda dibutuhkan sebelum berkas dikirim ke portal ISBN Perpusnas.</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 italic p-4 bg-slate-900/50 rounded-xl border border-slate-800/80">
+                    Draf cover belum diunggah oleh tim desainer. Anda akan menerima pemberitahuan begitu berkas siap.
+                  </p>
+                )}
               </div>
 
-              <a
-                href={`https://wa.me/6281234567890?text=Halo%20Redaksi%20Faqih%20Publishing,%20saya%20penulis%20${encodeURIComponent(activeProject.authorName)}%20menyetujui%20layout%20cover%20naskah%20${encodeURIComponent(activeProject.title)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all text-center shrink-0"
-              >
-                Setujui Draft / Acc Terbit
-              </a>
+              {/* Layout Approval Box */}
+              <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-sky-400" />
+                    2. Draf Layout Isi Halaman (PDF Dummy)
+                  </h3>
+                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
+                    activeProject.layoutApprovalStatus === 'Approved'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : activeProject.layoutApprovalStatus === 'RevisionNeeded'
+                      ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {activeProject.layoutApprovalStatus === 'Approved' ? '✓ Disetujui (ACC)' : activeProject.layoutApprovalStatus === 'RevisionNeeded' ? '⚠️ Minta Revisi' : 'Menunggu Approval'}
+                  </span>
+                </div>
+
+                {activeProject.layoutDraftUrl ? (
+                  <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3 text-xs">
+                    <p className="font-semibold text-slate-200">Berkas Layout Dummy PDF Telah Siap Ditinjau:</p>
+                    <a
+                      href={activeProject.layoutDraftUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs border border-slate-700 transition"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Unduh File PDF Dummy Layout</span>
+                    </a>
+
+                    <div className="pt-2 flex flex-wrap gap-2 border-t border-slate-800">
+                      <button
+                        onClick={() => handleApproveDocument('layout')}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                      >
+                        <Check className="w-4 h-4" />
+                        <span>Setujui Layout Isi (ACC)</span>
+                      </button>
+
+                      <button
+                        onClick={() => setShowRevisionModal('layout')}
+                        className="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 font-bold text-xs flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-4 h-4" />
+                        <span>Minta Revisi Layout</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 italic p-4 bg-slate-900/50 rounded-xl border border-slate-800/80">
+                    Draf layout dummy PDF belum diunggah oleh tim layouter.
+                  </p>
+                )}
+              </div>
+
             </div>
-          </div>
+          )}
+
+          {/* TAB: TAGIHAN BIAYA TERBIT & ORDER CETAK KHUSUS PENULIS */}
+          {activePortalTab === 'billing' && (
+            <div className="space-y-6">
+              
+              {/* CARD 1: TAGIHAN PAKET PENERBITAN BUKU */}
+              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                  <div>
+                    <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider block flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5" /> Pembayaran Paket Penerbitan
+                    </span>
+                    <h3 className="font-serif text-xl font-bold text-white mt-0.5">
+                      Tagihan Paket Terbit "{activeProject.selectedPackage}"
+                    </h3>
+                  </div>
+
+                  {/* Status Badge */}
+                  <div>
+                    {activeProject.publishingFeeStatus === 'Verified' ? (
+                      <span className="px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Lunas & Terverifikasi
+                      </span>
+                    ) : activeProject.publishingFeeStatus === 'Paid' || activeProject.publishingFeeReceiptUrl ? (
+                      <span className="px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-amber-400" /> Bukti Diunggah - Menunggu Verifikasi Redaksi
+                      </span>
+                    ) : (
+                      <span className="px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-rose-400" /> Menunggu Pembayaran
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Amount Detail Card */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+                    <span className="text-[11px] text-slate-400 block">Total Tagihan Biaya Paket</span>
+                    <p className="font-mono text-2xl font-black text-amber-400">
+                      Rp {(activeProject.publishingFeeAmount || (activeProject.selectedPackage?.includes('Reguler') ? 1850000 : activeProject.selectedPackage?.includes('Premium') ? 3450000 : 950000)).toLocaleString('id-ID')}
+                    </p>
+                    <span className="text-[10px] text-slate-500">Termasuk pengurusan ISBN Perpusnas & sertifikat terbit</span>
+                  </div>
+
+                  {/* Bank Accounts Info */}
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                    <p className="font-bold text-sky-400 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5" /> Rekening Resmi Pembayaran:
+                    </p>
+                    <div className="space-y-1 text-slate-300 font-mono text-[11px]">
+                      <p><span className="text-slate-500">Mandiri:</span> <strong className="text-white">137-00-1882991-0</strong> a.n. CV Faqih Karya Publishing</p>
+                      <p><span className="text-slate-500">BCA:</span> <strong className="text-white">829-0192-881</strong> a.n. CV Faqih Karya Publishing</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Upload Section */}
+                {activeProject.publishingFeeStatus !== 'Verified' && (
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 space-y-3">
+                    <label className="text-xs font-bold text-amber-300 block">
+                      Unggah Foto / PDF Bukti Transfer Bank
+                    </label>
+                    
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                      <input
+                        type="file"
+                        accept="image/*,application/pdf"
+                        onChange={(e) => setPubFeeFile(e.target.files?.[0] || null)}
+                        className="text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-sky-300 hover:file:bg-slate-700 cursor-pointer"
+                      />
+
+                      <button
+                        onClick={handleUploadPubFeeReceipt}
+                        disabled={isUploadingPubFee || !pubFeeFile}
+                        className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition shadow shrink-0 disabled:opacity-50"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{isUploadingPubFee ? 'Mengunggah...' : 'Kirim Bukti Pembayaran Paket'}</span>
+                      </button>
+                    </div>
+
+                    {activeProject.publishingFeeReceiptUrl && (
+                      <div className="pt-2 text-[11px] text-slate-400 flex items-center gap-2">
+                        <span>Bukti saat ini:</span>
+                        <a href={activeProject.publishingFeeReceiptUrl} target="_blank" rel="noreferrer" className="text-sky-400 font-bold underline flex items-center gap-1">
+                          <Paperclip className="w-3 h-3" /> Lihat Bukti Transfer Terunggah
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+
+              {/* CARD 2: EKSKLUSIF ORDER CETAK SPESIAL PENULIS (HARGA KHUSUS APLIKASI) */}
+              <div className="p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-sky-500/30 shadow-xl space-y-6 relative overflow-hidden">
+                <div className="absolute top-0 right-0 px-4 py-1.5 bg-sky-500 text-slate-950 font-black text-[10px] rounded-bl-2xl uppercase tracking-wider flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" /> Eksklusif Portal Aplikasi
+                </div>
+
+                <div className="border-b border-slate-800 pb-4 space-y-1">
+                  <span className="text-xs font-extrabold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Printer className="w-4 h-4" /> Pembelian Harga Khusus Penulis
+                  </span>
+                  <h3 className="font-serif text-2xl font-bold text-white">
+                    Order Cetak Eksemplar Tambahan (Harga Penulis)
+                  </h3>
+                  <p className="text-xs text-slate-400 leading-relaxed max-w-2xl">
+                    Sebagai penulis terdaftar di CV Faqih Karya Publishing, Anda mendapatkan <span className="text-sky-300 font-bold">Harga Cetak Spesial Per Eksemplar</span> yang disubsidi khusus untuk penulis. Pembelian harga khusus ini <span className="text-amber-300 font-bold underline">hanya bisa dilakukan langsung melalui aplikasi portal ini</span>.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Harga Khusus Banner */}
+                  <div className="p-4 rounded-2xl bg-sky-950/40 border border-sky-500/30 space-y-1">
+                    <span className="text-[10px] text-sky-300 uppercase font-bold block">Harga Cetak Khusus Penulis</span>
+                    <p className="font-mono text-2xl font-black text-sky-400">
+                      Rp {(activeProject.authorPrintPricePerCopy || 25000).toLocaleString('id-ID')} <span className="text-xs font-sans text-slate-400 font-normal">/ eksemplar</span>
+                    </p>
+                    <span className="text-[10px] text-slate-400 block">Kualitas Softcover Doff/Glossy, Kertas Bookpaper 72gsm</span>
+                  </div>
+
+                  {/* Input Eksemplar */}
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+                    <label className="text-[11px] text-slate-400 font-bold block">
+                      Jumlah Eksemplar Yang Ingin Dicetak
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000"
+                      value={authorCopiesInput}
+                      onChange={(e) => setAuthorCopiesInput(parseInt(e.target.value) || 0)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-bold text-base focus:outline-none focus:border-sky-500"
+                    />
+                    <span className="text-[10px] text-slate-500 block">Contoh: 20, 50, atau 100 eksemplar</span>
+                  </div>
+
+                  {/* Total Tagihan Otomatis */}
+                  <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-1">
+                    <span className="text-[10px] text-emerald-300 uppercase font-bold block">Total Tagihan Otomatis</span>
+                    <p className="font-mono text-2xl font-black text-emerald-400">
+                      Rp {(authorCopiesInput * (activeProject.authorPrintPricePerCopy || 25000)).toLocaleString('id-ID')}
+                    </p>
+                    <span className="text-[10px] text-slate-400 block">Kalkulasi Otomatis Sesuai Eksemplar</span>
+                  </div>
+                </div>
+
+                {/* Form Alamat & Bukti Transfer Cetak */}
+                <div className="space-y-4 pt-2 border-t border-slate-800">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-300 block">
+                      Alamat Lengkap Pengiriman Buku Cetak
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={authorPrintAddressInput}
+                      onChange={(e) => setAuthorPrintAddressInput(e.target.value)}
+                      placeholder="Masukkan alamat lengkap penerima, RT/RW, Kecamatan, Kota, Kode Pos & No. HP Penerima..."
+                      className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-sky-300 block">
+                      Unggah Bukti Transfer Pembayaran Order Cetak Penulis
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={(e) => setPrintFeeFile(e.target.files?.[0] || null)}
+                      className="text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-sky-300 hover:file:bg-slate-700 cursor-pointer"
+                    />
+                  </div>
+
+                  <button
+                    onClick={handleSubmitAuthorPrintOrder}
+                    disabled={isUploadingPrintFee}
+                    className="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-sky-400 hover:from-sky-400 hover:to-sky-300 text-slate-950 font-extrabold text-xs shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>{isUploadingPrintFee ? 'Proses Mengirim Order...' : 'Kirim Order Cetak & Bukti Transfer Penulis'}</span>
+                  </button>
+                </div>
+
+                {/* Status Existing Order */}
+                {activeProject.authorPrintOrderStatus && activeProject.authorPrintOrderStatus !== 'None' && (
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-300">Status Order Cetak Penulis Terakhir:</span>
+                      <span className="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30">
+                        {activeProject.authorPrintOrderStatus === 'PendingPayment' ? 'Menunggu Verifikasi Redaksi' : activeProject.authorPrintOrderStatus === 'Paid' ? 'Pembayaran Terverifikasi' : activeProject.authorPrintOrderStatus === 'InProduction' ? 'Sedang Dicetak di Percetakan' : 'Selesai & Dikirim'}
+                      </span>
+                    </div>
+                    <p className="text-slate-400 text-[11px]">
+                      Order: {activeProject.authorPrintOrderCopies} Eksemplar • Total: Rp {(activeProject.authorPrintOrderTotalAmount || 0).toLocaleString('id-ID')}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+            </div>
+          )}
+
+          {/* TAB 3: CHAT DISKUSI NASKAH */}
+          {activePortalTab === 'chat' && (
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4 h-[600px] flex flex-col">
+              <div className="border-b border-slate-800 pb-3 shrink-0">
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Diskusi Langsung Penulis & Redaksi</span>
+                <h3 className="font-serif text-xl font-bold text-white mt-0.5">Ruang Chat Naskah "{activeProject.title}"</h3>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-950 rounded-2xl border border-slate-800">
+                {(!activeProject.chatMessages || activeProject.chatMessages.length === 0) ? (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-500 text-xs space-y-2">
+                    <MessageSquare className="w-8 h-8 text-slate-600" />
+                    <p>Belum ada percakapan. Kirim pesan ke tim redaksi di bawah ini!</p>
+                  </div>
+                ) : (
+                  activeProject.chatMessages.map(msg => {
+                    const isMe = msg.senderRole === 'author';
+
+                    return (
+                      <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                        <div className="flex items-center gap-1.5 mb-1 text-[10px] text-slate-400">
+                          <span className="font-bold text-slate-300">{msg.senderName}</span>
+                          <span>•</span>
+                          <span>{msg.timestamp}</span>
+                        </div>
+                        <div className={`p-3.5 rounded-2xl max-w-md text-xs leading-relaxed space-y-2 ${
+                          isMe
+                            ? 'bg-emerald-600 text-white rounded-tr-none'
+                            : 'bg-slate-800 text-slate-200 border border-slate-700 rounded-tl-none'
+                        }`}>
+                          <p>{msg.text}</p>
+                          {msg.attachmentUrl && (
+                            <a
+                              href={msg.attachmentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-2 rounded-xl bg-slate-950/50 hover:bg-slate-950 text-amber-300 text-[11px] font-bold flex items-center gap-1.5 border border-amber-500/30"
+                            >
+                              <Paperclip className="w-3.5 h-3.5" />
+                              <span className="truncate">{msg.attachmentName || 'Unduh Lampiran File'}</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Chat Input */}
+              <div className="shrink-0 space-y-2 pt-2 border-t border-slate-800">
+                {chatFile && (
+                  <div className="flex items-center justify-between bg-slate-950 px-3 py-1.5 rounded-xl text-xs text-amber-300 border border-amber-500/30">
+                    <span className="truncate font-mono">Terlampir: {chatFile.name}</span>
+                    <button onClick={() => setChatFile(null)} className="text-slate-400 hover:text-white">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <label className="cursor-pointer p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0" title="Lampirkan File">
+                    <Paperclip className="w-4 h-4" />
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setChatFile(f);
+                      }}
+                    />
+                  </label>
+
+                  <input
+                    type="text"
+                    value={chatInputText}
+                    onChange={(e) => setChatInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSendAuthorChat();
+                    }}
+                    placeholder="Tuliskan pertanyaan atau diskusi untuk redaksi..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+
+                  <button
+                    onClick={handleSendAuthorChat}
+                    disabled={isUploadingChatFile}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow shrink-0"
+                  >
+                    <span>Kirim</span>
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: HISTORY TANGGAL PROCESS LOG */}
+          {activePortalTab === 'history' && (
+            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+              <div className="border-b border-slate-800 pb-3">
+                <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wider block">Jejak Waktu Pengerjaan Naskah</span>
+                <h3 className="font-serif text-xl font-bold text-white mt-0.5">Riwayat Tanggal Perubahan Status</h3>
+              </div>
+
+              <div className="space-y-3">
+                {(!activeProject.statusHistory || activeProject.statusHistory.length === 0) ? (
+                  <p className="text-xs text-slate-500 italic p-4 bg-slate-950 rounded-xl border border-slate-800">
+                    Belum ada tanggal history yang terekam.
+                  </p>
+                ) : (
+                  activeProject.statusHistory.map(hist => (
+                    <div key={hist.id} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-sky-400 font-mono px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/20">
+                          {hist.status}
+                        </span>
+                        <span className="text-[11px] text-amber-300 font-mono font-bold flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> {hist.timestamp}
+                        </span>
+                      </div>
+                      <p className="text-slate-300 leading-relaxed">{hist.note}</p>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-800/60 text-[10px] text-slate-500">
+                        <span>Diperbarui oleh: {hist.updatedBy}</span>
+                        {hist.documentUrl && (
+                          <a href={hist.documentUrl} target="_blank" rel="noreferrer" className="text-amber-400 hover:underline flex items-center gap-1 font-bold">
+                            <Paperclip className="w-3 h-3" /> {hist.documentName || 'Lihat Dokumen'}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
         </div>
 
@@ -332,42 +1108,54 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
             </p>
           </div>
 
-          {/* Marketplace Links if published */}
-          {(activeProject.shopeeLink || activeProject.tokopediaLink) && (
-            <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-3">
-              <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                Etalase Marketplace Resmi
-              </h4>
-              <div className="grid grid-cols-2 gap-2">
-                {activeProject.shopeeLink && (
-                  <a
-                    href={activeProject.shopeeLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="p-2.5 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 text-orange-300 font-bold text-xs text-center flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span>Shopee Store</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {activeProject.tokopediaLink && (
-                  <a
-                    href={activeProject.tokopediaLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-xs text-center flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span>Tokopedia</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
         </div>
 
       </div>
+
+      {/* REVISION REQUEST MODAL */}
+      {showRevisionModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-rose-400" />
+                Minta Revisi Draf {showRevisionModal === 'cover' ? 'Desain Cover' : 'Layout Isi'}
+              </h3>
+              <button onClick={() => setShowRevisionModal(null)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-300 leading-relaxed">
+                Tuliskan bagian atau elemen yang perlu diperbaiki oleh tim redaksi/desainer:
+              </p>
+              <textarea
+                rows={4}
+                value={revisionNote}
+                onChange={(e) => setRevisionNote(e.target.value)}
+                placeholder="Contoh: Warna cover mohon dibuat sedikit lebih tua, dan nama gelar di halaman utama tolong ditambahkan M.Si..."
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+              <button
+                onClick={() => setShowRevisionModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+              >
+                Batal
+              </button>
+              <button
+                onClick={() => handleRequestRevision(showRevisionModal)}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow"
+              >
+                Kirim Catatan Revisi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -119,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="hidden lg:flex items-center gap-3">
             
             {/* User Session Status & Portal Button */}
-            {userSession.role === 'admin' ? (
+            {userSession.role === 'admin' || userSession.role === 'superadmin' ? (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onNavigate('admin-dashboard')}
@@ -131,7 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   id="btn-admin-portal"
                 >
                   <ShieldCheck className="w-4 h-4 text-amber-400" />
-                  <span>Panel Admin CMS</span>
+                  <span>{userSession.role === 'superadmin' ? 'Super Admin CMS' : 'Panel Admin Redaksi'}</span>
                 </button>
                 <button
                   onClick={onLogout}
@@ -168,11 +168,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               <button
                 onClick={() => onOpenAuthModal('author')}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 transition-colors"
                 id="btn-login-modal"
               >
                 <LogIn className="w-3.5 h-3.5 text-sky-400" />
-                <span>Login Penulis / Admin</span>
+                <span>Login Penulis</span>
               </button>
             )}
 
