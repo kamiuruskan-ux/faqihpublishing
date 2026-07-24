@@ -102,12 +102,47 @@ export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>('home');
   const [deepLinkProcessed, setDeepLinkProcessed] = useState(false);
   
-  // Initialize state with central Google Spreadsheet Data Service cache
-  const [books, setBooks] = useState<Book[]>(INITIAL_BOOKS);
-  const [projects, setProjects] = useState<BookProject[]>(INITIAL_PROJECTS);
-  const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(DEFAULT_SITE_CMS);
-  const [packages, setPackages] = useState<PublishingPackage[]>(INITIAL_PACKAGES);
-  const [royalties, setRoyalties] = useState<any[]>([]);
+  // Initialize state with localStorage cache backup and cloud sync
+  const [books, setBooks] = useState<Book[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_books');
+      return saved ? JSON.parse(saved) : INITIAL_BOOKS;
+    } catch (e) {
+      return INITIAL_BOOKS;
+    }
+  });
+  const [projects, setProjects] = useState<BookProject[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_projects');
+      return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
+    } catch (e) {
+      return INITIAL_PROJECTS;
+    }
+  });
+  const [siteCMS, setSiteCMS] = useState<SiteCMSConfig>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_cms');
+      return saved ? JSON.parse(saved) : DEFAULT_SITE_CMS;
+    } catch (e) {
+      return DEFAULT_SITE_CMS;
+    }
+  });
+  const [packages, setPackages] = useState<PublishingPackage[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_packages');
+      return saved ? JSON.parse(saved) : INITIAL_PACKAGES;
+    } catch (e) {
+      return INITIAL_PACKAGES;
+    }
+  });
+  const [royalties, setRoyalties] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_royalties');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
 
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -116,29 +151,47 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(INITIAL_BOOKS[0] || null);
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
 
-  // Initial pull from Central Google Spreadsheet Data Service
-
-  // Sync state to Central Cloud SQL Data Service and Poll for Real-time
+  // Initial pull from Central Cloud Database and Real-time Polling
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
       try {
         const central = await SyncService.pull();
         if (central && isMounted) {
-          if (central.books) {
-            setBooks(prev => JSON.stringify(prev) !== JSON.stringify(central.books) ? central.books : prev);
+          if (central.books && central.books.length > 0) {
+            setBooks(prev => {
+              const updated = central.books;
+              try { localStorage.setItem('faqih_books', JSON.stringify(updated)); } catch (e) {}
+              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
+            });
           }
-          if (central.projects) {
-            setProjects(prev => JSON.stringify(prev) !== JSON.stringify(central.projects) ? central.projects : prev);
+          if (central.projects && central.projects.length > 0) {
+            setProjects(prev => {
+              const updated = central.projects;
+              try { localStorage.setItem('faqih_projects', JSON.stringify(updated)); } catch (e) {}
+              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
+            });
           }
-          if (central.packages) {
-            setPackages(prev => JSON.stringify(prev) !== JSON.stringify(central.packages) ? central.packages : prev);
+          if (central.packages && central.packages.length > 0) {
+            setPackages(prev => {
+              const updated = central.packages;
+              try { localStorage.setItem('faqih_packages', JSON.stringify(updated)); } catch (e) {}
+              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
+            });
           }
           if (central.royalties) {
-            setRoyalties(prev => JSON.stringify(prev) !== JSON.stringify(central.royalties) ? central.royalties : prev);
+            setRoyalties(prev => {
+              const updated = central.royalties;
+              try { localStorage.setItem('faqih_royalties', JSON.stringify(updated)); } catch (e) {}
+              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
+            });
           }
           if (central.cms) {
-            setSiteCMS(prev => JSON.stringify(prev) !== JSON.stringify(central.cms) ? central.cms : prev);
+            setSiteCMS(prev => {
+              const updated = central.cms;
+              try { localStorage.setItem('faqih_cms', JSON.stringify(updated)); } catch (e) {}
+              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
+            });
           }
         }
       } catch (err) {
@@ -157,26 +210,31 @@ export default function App() {
     };
   }, []);
 
-  // Handle local changes and push to server
+  // Handle local changes and push to server & localStorage
   const handleUpdateBooks = async (newBooks: Book[]) => {
     setBooks(newBooks);
-    await SyncService.push({ books: newBooks }, { books });
+    try { localStorage.setItem('faqih_books', JSON.stringify(newBooks)); } catch (e) {}
+    await SyncService.push({ books: newBooks });
   };
   const handleUpdateProjects = async (newProjects: BookProject[]) => {
     setProjects(newProjects);
-    await SyncService.push({ projects: newProjects }, { projects });
+    try { localStorage.setItem('faqih_projects', JSON.stringify(newProjects)); } catch (e) {}
+    await SyncService.push({ projects: newProjects });
   };
   const handleUpdatePackages = async (newPkgs: PublishingPackage[]) => {
     setPackages(newPkgs);
-    await SyncService.push({ packages: newPkgs }, { packages });
+    try { localStorage.setItem('faqih_packages', JSON.stringify(newPkgs)); } catch (e) {}
+    await SyncService.push({ packages: newPkgs });
   };
-    const handleUpdateRoyalties = async (newRoyalties: any[]) => {
+  const handleUpdateRoyalties = async (newRoyalties: any[]) => {
     setRoyalties(newRoyalties);
-    await SyncService.push({ royalties: newRoyalties }, { royalties });
+    try { localStorage.setItem('faqih_royalties', JSON.stringify(newRoyalties)); } catch (e) {}
+    await SyncService.push({ royalties: newRoyalties });
   };
   const handleUpdateSiteCMS = async (newCMS: SiteCMSConfig) => {
     setSiteCMS(newCMS);
-    await SyncService.push({ cms: newCMS }, { cms: siteCMS });
+    try { localStorage.setItem('faqih_cms', JSON.stringify(newCMS)); } catch (e) {}
+    await SyncService.push({ cms: newCMS });
   };
 
 
