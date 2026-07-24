@@ -160,23 +160,23 @@ export default function App() {
   // Handle local changes and push to server
   const handleUpdateBooks = async (newBooks: Book[]) => {
     setBooks(newBooks);
-    await SyncService.push({ books: newBooks });
+    await SyncService.push({ books: newBooks }, { books });
   };
   const handleUpdateProjects = async (newProjects: BookProject[]) => {
     setProjects(newProjects);
-    await SyncService.push({ projects: newProjects });
+    await SyncService.push({ projects: newProjects }, { projects });
   };
   const handleUpdatePackages = async (newPkgs: PublishingPackage[]) => {
     setPackages(newPkgs);
-    await SyncService.push({ packages: newPkgs });
+    await SyncService.push({ packages: newPkgs }, { packages });
   };
     const handleUpdateRoyalties = async (newRoyalties: any[]) => {
     setRoyalties(newRoyalties);
-    await SyncService.push({ royalties: newRoyalties });
+    await SyncService.push({ royalties: newRoyalties }, { royalties });
   };
   const handleUpdateSiteCMS = async (newCMS: SiteCMSConfig) => {
     setSiteCMS(newCMS);
-    await SyncService.push({ cms: newCMS });
+    await SyncService.push({ cms: newCMS }, { cms: siteCMS });
   };
 
 
@@ -287,9 +287,7 @@ export default function App() {
   const handleProjectCreated = (newProject: BookProject) => {
     setProjects(prev => {
       const updated = [newProject, ...prev];
-      SyncService.push({
-        projects: updated
-      });
+      SyncService.push({ projects: updated }, { projects: prev });
       return updated;
     });
 
@@ -305,7 +303,7 @@ export default function App() {
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {
     setProjects(prev => {
       const next = prev.map(p => p.id === projectId ? { ...p, status: newStatus } : p);
-      SyncService.push({ projects: next });
+      SyncService.push({ projects: next }, { projects: prev });
       return next;
     });
   };
@@ -313,7 +311,7 @@ export default function App() {
   const handleUpdateProjectDetails = (updatedProject: BookProject) => {
     setProjects(prev => {
       const next = prev.map(p => p.id === updatedProject.id ? updatedProject : p);
-      SyncService.push({ projects: next });
+      SyncService.push({ projects: next }, { projects: prev });
       return next;
     });
   };
