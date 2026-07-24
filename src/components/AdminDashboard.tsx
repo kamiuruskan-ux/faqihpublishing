@@ -3,6 +3,7 @@ import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, 
 import { DEFAULT_SITE_CMS } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
+import { uploadToStorage } from '../lib/storageService';
 import { 
   Image,
   LayoutDashboard, 
@@ -674,20 +675,69 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="col-span-1 md:col-span-2 pt-4 border-t border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4">
                     
                     <div className="space-y-1.5">
-                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
-                        <Image className="w-4 h-4 text-amber-400" /> URL Logo Website
+                      <label className="font-bold text-amber-300 block text-xs flex items-center justify-between">
+                        <span className="flex items-center gap-1.5"><Image className="w-4 h-4 text-amber-400" /> URL Logo Website</span>
+                        <label className="cursor-pointer text-sky-400 hover:text-sky-300 text-[11px] underline flex items-center gap-1">
+                          <span>Upload File Logo</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                alert("Mengunggah logo baru...");
+                                const url = await uploadToStorage(file, `logos/${Date.now()}_${file.name}`);
+                                setCmsForm({ ...cmsForm, logoUrl: url });
+                                alert("Logo berhasil diunggah! Klik Simpan Perubahan CMS untuk menerapkan ke seluruh halaman.");
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah logo.");
+                              }
+                            }}
+                          />
+                        </label>
                       </label>
-                      <input
-                        type="url"
-                        value={cmsForm.logoUrl || ''}
-                        onChange={(e) => setCmsForm({ ...cmsForm, logoUrl: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
-                        placeholder="Contoh: /logo.png atau https://..."
-                      />
+                      <div className="flex gap-2 items-center">
+                        <input
+                          type="url"
+                          value={cmsForm.logoUrl || ''}
+                          onChange={(e) => setCmsForm({ ...cmsForm, logoUrl: e.target.value })}
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-200 text-xs font-mono focus:outline-none"
+                          placeholder="Contoh: /logo.png atau https://..."
+                        />
+                        {cmsForm.logoUrl && (
+                          <div className="w-10 h-10 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center p-1 shrink-0">
+                            <img src={cmsForm.logoUrl} alt="Logo" className="max-h-full max-w-full object-contain" />
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="font-bold text-amber-300 block text-xs flex items-center gap-1.5">
-                        <Image className="w-4 h-4 text-amber-400" /> URL Favicon
+                      <label className="font-bold text-amber-300 block text-xs flex items-center justify-between">
+                        <span className="flex items-center gap-1.5"><Image className="w-4 h-4 text-amber-400" /> URL Favicon</span>
+                        <label className="cursor-pointer text-sky-400 hover:text-sky-300 text-[11px] underline flex items-center gap-1">
+                          <span>Upload File Favicon</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                alert("Mengunggah favicon...");
+                                const url = await uploadToStorage(file, `favicons/${Date.now()}_${file.name}`);
+                                setCmsForm({ ...cmsForm, faviconUrl: url });
+                                alert("Favicon berhasil diunggah!");
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah favicon.");
+                              }
+                            }}
+                          />
+                        </label>
                       </label>
                       <input
                         type="url"

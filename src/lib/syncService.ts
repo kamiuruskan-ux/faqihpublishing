@@ -1,5 +1,6 @@
 import { db } from './firebaseClient';
 import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, DEFAULT_SITE_CMS } from '../data/mockData';
 
 export class SyncService {
   static async pull() {
@@ -12,12 +13,18 @@ export class SyncService {
         getDocs(collection(db, 'site_cms_config'))
       ]);
 
+      // If database is completely empty, seed initial data
+      if (booksSnap.empty && projectsSnap.empty && packagesSnap.empty) {
+        await this.seedInitialData();
+        return await this.pull();
+      }
+
       return {
         books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
         projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
         packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
         royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-        cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : null) as any
+        cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : DEFAULT_SITE_CMS) as any
       };
     } catch (e) {
       console.error('Firebase pull error:', e);
@@ -25,24 +32,45 @@ export class SyncService {
     }
   }
 
-  static async push(newData: any, oldData: any) {
+  static async seedInitialData() {
     try {
-      if (newData.books && oldData?.books) {
-        await this.syncTable('books', newData.books, oldData.books);
+      const promises = [];
+      for (const book of INITIAL_BOOKS) {
+        promises.push(setDoc(doc(db, 'books', String(book.id)), book));
       }
-      if (newData.projects && oldData?.projects) {
-        await this.syncTable('book_projects', newData.projects, oldData.projects);
+      for (const proj of INITIAL_PROJECTS) {
+        promises.push(setDoc(doc(db, 'book_projects', String(proj.id)), proj));
       }
-      if (newData.packages && oldData?.packages) {
-        await this.syncTable('publishing_packages', newData.packages, oldData.packages);
+      for (const pkg of INITIAL_PACKAGES) {
+        promises.push(setDoc(doc(db, 'publishing_packages', String(pkg.id)), pkg));
       }
-      if (newData.royalties && oldData?.royalties) {
-        await this.syncTable('royalty_records', newData.royalties, oldData.royalties);
+      promises.push(setDoc(doc(db, 'site_cms_config', 'default'), DEFAULT_SITE_CMS));
+      await Promise.all(promises);
+    } catch (e) {
+      console.error('Error seeding initial data:', e);
+    }
+  }
+
+  static async push(newData: any, _oldData?: any) {
+    try {
+      const promises = [];
+      if (newData.books) {
+        promises.push(this.syncTable('books', newData.books));
+      }
+      if (newData.projects) {
+        promises.push(this.syncTable('book_projects', newData.projects));
+      }
+      if (newData.packages) {
+        promises.push(this.syncTable('publishing_packages', newData.packages));
+      }
+      if (newData.royalties) {
+        promises.push(this.syncTable('royalty_records', newData.royalties));
       }
       if (newData.cms) {
-        const docRef = doc(db, 'site_cms_config', newData.cms.id || 'default');
-        await setDoc(docRef, newData.cms, { merge: true });
+        const cmsData = { id: 'default', ...newData.cms };
+        promises.push(setDoc(doc(db, 'site_cms_config', cmsData.id), cmsData, { merge: true }));
       }
+      await Promise.all(promises);
       return true;
     } catch (e) {
       console.error('Firebase push error:', e);
@@ -50,28 +78,27 @@ export class SyncService {
     }
   }
 
-  private static async syncTable(tableName: string, newItems: any[], oldItems: any[]) {
-    const oldItemsMap = new Map(oldItems.map(item => [item.id, item]));
-    const itemsToUpsert = newItems.filter(newItem => {
-      const oldItem = oldItemsMap.get(newItem.id);
-      return !oldItem || JSON.stringify(oldItem) !== JSON.stringify(newItem);
-    });
+  private static async syncTable(tableName: string, newItems: any[]) {
+    try {
+      const snapshot = await getDocs(collection(db, tableName));
+      const existingIds = new Set(snapshot.docs.map(d => d.id));
+      const newItemsMap = new Map(newItems.map(item => [String(item.id), item]));
 
-    const newItemsIds = new Set(newItems.map(item => item.id));
-    const itemsToDelete = oldItems.filter(oldItem => !newItemsIds.has(oldItem.id));
+      const promises = [];
+      for (const [id, item] of newItemsMap) {
+        promises.push(setDoc(doc(db, tableName, id), { ...item }));
+      }
 
-    const promises = [];
-    for (const item of itemsToUpsert) {
-      const itemToSave = { ...item };
-      const docId = itemToSave.id;
-      // Make sure id isn't saved unnecessarily in data, or it's fine.
-      promises.push(setDoc(doc(db, tableName, String(docId)), itemToSave));
+      for (const existingId of existingIds) {
+        if (!newItemsMap.has(existingId)) {
+          promises.push(deleteDoc(doc(db, tableName, existingId)));
+        }
+      }
+
+      await Promise.all(promises);
+    } catch (e) {
+      console.error(`Error syncing table ${tableName}:`, e);
     }
-
-    for (const item of itemsToDelete) {
-      promises.push(deleteDoc(doc(db, tableName, String(item.id))));
-    }
-
-    await Promise.all(promises);
   }
 }
+
