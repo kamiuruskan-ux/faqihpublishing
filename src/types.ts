@@ -181,6 +181,7 @@ export interface BookProject {
   authorPassword?: string;
   status: BookProjectStatus;
   selectedPackage: string;
+  publishingType?: 'ISBN' | 'QRCBN';
   estimatedPageCount: number;
   actualPageCount?: number;
   isbnNumber?: string;

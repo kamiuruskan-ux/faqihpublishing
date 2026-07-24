@@ -272,16 +272,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span>Masuk ke Panel Admin CMS</span>
               </button>
 
-              {/* Informational Credential Box */}
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-amber-500/20 space-y-1 text-xs">
-                <p className="font-bold text-amber-400 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" /> Kredensial Akses Admin Redaksi:
-                </p>
-                <div className="text-slate-300 font-mono space-y-0.5 text-[11px] pt-1">
-                  <p><span className="text-slate-400 font-sans">Username / Email:</span> <strong className="text-white">admin</strong> atau <strong className="text-white">admin@faqihpublishing.com</strong></p>
-                  <p><span className="text-slate-400 font-sans">Password:</span> <strong className="text-amber-300">admin</strong> (atau <strong className="text-amber-300">admin123</strong>)</p>
-                </div>
-              </div>
             </form>
           )}
         </div>

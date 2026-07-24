@@ -3,6 +3,8 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import { db } from "./src/db/index.js";
+import { books, bookProjects, publishingPackages, royaltyRecords, siteCmsConfig } from "./src/db/schema.js";
 
 dotenv.config();
 
@@ -10,6 +12,85 @@ const app = express();
 const PORT = 3000;
 
 app.use(express.json());
+
+// Get all data
+app.get("/api/data", async (req, res) => {
+  try {
+    const [
+      booksData,
+      projectsData,
+      packagesData,
+      royaltiesData,
+      cmsData
+    ] = await Promise.all([
+      db.select().from(books),
+      db.select().from(bookProjects),
+      db.select().from(publishingPackages),
+      db.select().from(royaltyRecords),
+      db.select().from(siteCmsConfig)
+    ]);
+    
+    res.json({
+      books: booksData,
+      projects: projectsData,
+      packages: packagesData,
+      royalties: royaltiesData,
+      cms: cmsData[0] || null
+    });
+  } catch (error: any) {
+    console.error("Error fetching data:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/data", async (req, res) => {
+  try {
+    const { books: newBooks, projects, packages, royalties, cms } = req.body;
+    
+    // In a real app we'd want to run these in a transaction
+    await db.transaction(async (tx) => {
+      // Very naive full sync: delete all and re-insert or use upserts
+      // But given the Drizzle limitations and since this is a small admin CMS sync:
+      if (newBooks) {
+        await tx.delete(books);
+        if (newBooks.length > 0) {
+          await tx.insert(books).values(newBooks);
+        }
+      }
+      
+      if (projects) {
+        await tx.delete(bookProjects);
+        if (projects.length > 0) {
+          await tx.insert(bookProjects).values(projects);
+        }
+      }
+      
+      if (packages) {
+        await tx.delete(publishingPackages);
+        if (packages.length > 0) {
+          await tx.insert(publishingPackages).values(packages);
+        }
+      }
+      
+      if (royalties) {
+        await tx.delete(royaltyRecords);
+        if (royalties.length > 0) {
+          await tx.insert(royaltyRecords).values(royalties);
+        }
+      }
+      
+      if (cms) {
+        await tx.delete(siteCmsConfig);
+        await tx.insert(siteCmsConfig).values(cms);
+      }
+    });
+
+    res.json({ success: true, message: "Data tersimpan online (Cloud SQL)" });
+  } catch (error: any) {
+    console.error("Error saving data:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
 
 // Initialize Gemini API lazily
 function getGeminiClient() {

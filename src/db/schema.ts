@@ -1,0 +1,143 @@
+import { relations } from 'drizzle-orm';
+import { integer, pgTable, serial, text, timestamp, boolean, jsonb, real } from 'drizzle-orm/pg-core';
+
+// users
+export const users = pgTable('users', {
+  id: serial('id').primaryKey(),
+  uid: text('uid').notNull().unique(), // Firebase Auth UID
+  email: text('email').notNull(),
+  role: text('role').default('guest').notNull(),
+  authorName: text('author_name'),
+  projectNumber: text('project_number'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// site_cms_config (single row typically)
+export const siteCmsConfig = pgTable('site_cms_config', {
+  id: serial('id').primaryKey(),
+  brandName: text('brand_name').notNull().default('Faqih Publishing'),
+  companyLegalName: text('company_legal_name').notNull().default('CV. Faqih Karya Publishing'),
+  tagline: text('tagline').notNull().default('Penerbit Buku Berkualitas'),
+  heroHeadline: text('hero_headline').notNull().default('Mewujudkan Karyamu'),
+  heroSubheadline: text('hero_subheadline').notNull().default('Bersama kami'),
+  ctaHeadline: text('cta_headline').notNull().default('Siap Menerbitkan?'),
+  ctaSubheadline: text('cta_subheadline').notNull().default('Hubungi kami'),
+  phone: text('phone').notNull().default('08123456789'),
+  whatsappNumber: text('whatsapp_number').notNull().default('08123456789'),
+  email: text('email').notNull().default('admin@faqihpublishing.com'),
+  address: text('address').notNull().default('Indonesia'),
+  footerDescription: text('footer_description'),
+  footerAddress: text('footer_address'),
+  footerPhone: text('footer_phone'),
+  footerEmail: text('footer_email'),
+  footerCopyright: text('footer_copyright'),
+  templateStatementUrl: text('template_statement_url'),
+  templateManuscriptUrl: text('template_manuscript_url'),
+  enablePRDMenu: boolean('enable_prd_menu').default(false),
+  navMenuVisibility: jsonb('nav_menu_visibility').default({}),
+  navMenuItems: jsonb('nav_menu_items').default([]),
+  featuresList: jsonb('features_list').default([]),
+});
+
+// book_projects
+export const bookProjects = pgTable('book_projects', {
+  id: text('id').primaryKey(),
+  projectNumber: text('project_number').notNull(),
+  title: text('title').notNull(),
+  genre: text('genre').notNull(),
+  authorName: text('author_name').notNull(),
+  authorEmail: text('author_email').notNull(),
+  authorPhone: text('author_phone').notNull(),
+  status: text('status').notNull(),
+  selectedPackage: text('selected_package').notNull(),
+  publishingType: text('publishing_type'),
+  estimatedPageCount: integer('estimated_page_count').notNull(),
+  actualPageCount: integer('actual_page_count'),
+  isbnNumber: text('isbn_number'),
+  targetCopies: integer('target_copies').notNull(),
+  editorAssigned: text('editor_assigned'),
+  designerAssigned: text('designer_assigned'),
+  progressPercent: integer('progress_percent').notNull(),
+  manuscriptFileUrl: text('manuscript_file_url'),
+  coverDraftUrl: text('cover_draft_url'),
+  layoutDraftUrl: text('layout_draft_url'),
+  startDate: text('start_date').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  estimatedCompletionDate: text('estimated_completion_date').notNull(),
+  shopeeLink: text('shopee_link'),
+  tokopediaLink: text('tokopedia_link'),
+  vendorName: text('vendor_name'),
+  notes: text('notes'),
+});
+
+// books
+export const books = pgTable('books', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  subtitle: text('subtitle'),
+  slug: text('slug').notNull(),
+  authorId: text('author_id').notNull(),
+  authorName: text('author_name').notNull(),
+  authorAvatar: text('author_avatar'),
+  coverImage: text('cover_image').notNull(),
+  galleryImages: jsonb('gallery_images').default([]),
+  synopsis: text('synopsis').notNull(),
+  tableOfContents: jsonb('table_of_contents').default([]),
+  sampleChapterText: text('sample_chapter_text'),
+  isbn: text('isbn').notNull(),
+  publishingType: text('publishing_type'),
+  categories: jsonb('categories').default([]),
+  pageCount: integer('page_count').notNull(),
+  bookSize: text('book_size').notNull(),
+  paperType: text('paper_type'),
+  coverType: text('cover_type'),
+  publishYear: integer('publish_year').notNull(),
+  price: real('price').notNull(),
+  discountPrice: real('discount_price'),
+  rating: real('rating').notNull(),
+  reviewCount: integer('review_count').notNull(),
+  isBestSeller: boolean('is_best_seller').default(false),
+  isNewRelease: boolean('is_new_release').default(false),
+  shopeeUrl: text('shopee_url'),
+  tokopediaUrl: text('tokopedia_url'),
+  whatsappBuyUrl: text('whatsapp_buy_url'),
+  googlePlayBooksUrl: text('google_play_books_url'),
+  officialWebsiteBuyUrl: text('official_website_buy_url'),
+  salesChannels: jsonb('sales_channels').default([]),
+  directBuyAvailable: boolean('direct_buy_available').default(false),
+  stockCount: integer('stock_count').notNull(),
+  soldCount: integer('sold_count').notNull(),
+});
+
+// publishing_packages
+export const publishingPackages = pgTable('publishing_packages', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  tagline: text('tagline').notNull(),
+  price: real('price').notNull(),
+  originalPrice: real('original_price'),
+  popular: boolean('popular').default(false),
+  targetAuthor: text('target_author').notNull(),
+  features: jsonb('features').default([]),
+  includedCopies: integer('included_copies').notNull(),
+  royaltyPercentage: text('royalty_percentage').notNull(),
+  turnaroundTime: text('turnaround_time').notNull(),
+});
+
+// royalty_records
+export const royaltyRecords = pgTable('royalty_records', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id'),
+  authorName: text('author_name').notNull(),
+  authorEmail: text('author_email').notNull(),
+  bookTitle: text('book_title').notNull(),
+  channel: text('channel').notNull(),
+  copiesSold: integer('copies_sold').notNull(),
+  unitPrice: real('unit_price').notNull(),
+  totalGrossRevenue: real('total_gross_revenue').notNull(),
+  authorRoyaltyAmount: real('author_royalty_amount').notNull(),
+  publisherNetProfit: real('publisher_net_profit').notNull(),
+  payoutStatus: text('payout_status').notNull(),
+  payoutDate: text('payout_date'),
+  bankAccountDetails: text('bank_account_details'),
+});
