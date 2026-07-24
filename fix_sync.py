@@ -1,51 +1,13 @@
-import os
 import re
 
-with open('src/App.tsx', 'r') as f:
+with open('src/lib/syncService.ts', 'r') as f:
     content = f.read()
 
-pattern = r"  // Sync state to Central Cloud SQL Data Service and Poll for Real-time.*?\}, \[books, projects, packages, royalties, siteCMS\]\);"
+content = content.replace("books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })),", "books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,")
+content = content.replace("projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })),", "projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,")
+content = content.replace("packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })),", "packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,")
+content = content.replace("royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })),", "royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,")
+content = content.replace("cms: cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : null", "cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : null) as any")
 
-replacement = """  // Sync state to Central Cloud SQL Data Service and Poll for Real-time
-  useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        const central = await SyncService.pull();
-        if (central && isMounted) {
-          if (central.books) {
-            setBooks(prev => JSON.stringify(prev) !== JSON.stringify(central.books) ? central.books : prev);
-          }
-          if (central.projects) {
-            setProjects(prev => JSON.stringify(prev) !== JSON.stringify(central.projects) ? central.projects : prev);
-          }
-          if (central.packages) {
-            setPackages(prev => JSON.stringify(prev) !== JSON.stringify(central.packages) ? central.packages : prev);
-          }
-          if (central.royalties) {
-            setRoyalties(prev => JSON.stringify(prev) !== JSON.stringify(central.royalties) ? central.royalties : prev);
-          }
-          if (central.cms) {
-            setSiteCMS(prev => JSON.stringify(prev) !== JSON.stringify(central.cms) ? central.cms : prev);
-          }
-        }
-      } catch (err) {
-        console.error('Central data sync error:', err);
-      }
-    }
-    
-    // Initial Load
-    loadData();
-
-    // Real-time Polling
-    const interval = setInterval(loadData, 5000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, []);"""
-
-content = re.sub(pattern, replacement, content, flags=re.DOTALL)
-
-with open('src/App.tsx', 'w') as f:
+with open('src/lib/syncService.ts', 'w') as f:
     f.write(content)

@@ -1,39 +1,31 @@
-import { supabase } from './supabaseClient';
+import { db } from './firebaseClient';
+import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 export class SyncService {
   static async pull() {
-    if (import.meta.env.VITE_SUPABASE_URL === undefined) {
-      console.warn("Supabase credentials not found. Returning null.");
-      return null;
-    }
-
     try {
-      const [booksRes, projectsRes, packagesRes, royaltiesRes, cmsRes] = await Promise.all([
-        supabase.from('books').select('*'),
-        supabase.from('book_projects').select('*'),
-        supabase.from('publishing_packages').select('*'),
-        supabase.from('royalty_records').select('*'),
-        supabase.from('site_cms_config').select('*').limit(1).single()
+      const [booksSnap, projectsSnap, packagesSnap, royaltiesSnap, cmsSnap] = await Promise.all([
+        getDocs(collection(db, 'books')),
+        getDocs(collection(db, 'book_projects')),
+        getDocs(collection(db, 'publishing_packages')),
+        getDocs(collection(db, 'royalty_records')),
+        getDocs(collection(db, 'site_cms_config'))
       ]);
 
       return {
-        books: booksRes.data || [],
-        projects: projectsRes.data || [],
-        packages: packagesRes.data || [],
-        royalties: royaltiesRes.data || [],
-        cms: cmsRes.data || null
+        books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+        projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+        packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+        royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+        cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : null) as any
       };
     } catch (e) {
-      console.error('Supabase pull error:', e);
+      console.error('Firebase pull error:', e);
       return null;
     }
   }
 
   static async push(newData: any, oldData: any) {
-    if (import.meta.env.VITE_SUPABASE_URL === undefined) {
-      return false;
-    }
-
     try {
       if (newData.books && oldData?.books) {
         await this.syncTable('books', newData.books, oldData.books);
@@ -48,38 +40,38 @@ export class SyncService {
         await this.syncTable('royalty_records', newData.royalties, oldData.royalties);
       }
       if (newData.cms) {
-        // CMS is a single record, just upsert
-        const cmsPayload = { id: 1, ...newData.cms };
-        await supabase.from('site_cms_config').upsert(cmsPayload);
+        const docRef = doc(db, 'site_cms_config', newData.cms.id || 'default');
+        await setDoc(docRef, newData.cms, { merge: true });
       }
       return true;
     } catch (e) {
-      console.error('Supabase push error:', e);
+      console.error('Firebase push error:', e);
       return false;
     }
   }
 
   private static async syncTable(tableName: string, newItems: any[], oldItems: any[]) {
-    // Find inserted or updated items
     const oldItemsMap = new Map(oldItems.map(item => [item.id, item]));
     const itemsToUpsert = newItems.filter(newItem => {
       const oldItem = oldItemsMap.get(newItem.id);
       return !oldItem || JSON.stringify(oldItem) !== JSON.stringify(newItem);
     });
 
-    // Find deleted items
     const newItemsIds = new Set(newItems.map(item => item.id));
     const itemsToDelete = oldItems.filter(oldItem => !newItemsIds.has(oldItem.id));
 
-    if (itemsToUpsert.length > 0) {
-      const { error } = await supabase.from(tableName).upsert(itemsToUpsert);
-      if (error) console.error(`Upsert error in ${tableName}:`, error);
+    const promises = [];
+    for (const item of itemsToUpsert) {
+      const itemToSave = { ...item };
+      const docId = itemToSave.id;
+      // Make sure id isn't saved unnecessarily in data, or it's fine.
+      promises.push(setDoc(doc(db, tableName, String(docId)), itemToSave));
     }
 
-    if (itemsToDelete.length > 0) {
-      const deleteIds = itemsToDelete.map(i => i.id);
-      const { error } = await supabase.from(tableName).delete().in('id', deleteIds);
-      if (error) console.error(`Delete error in ${tableName}:`, error);
+    for (const item of itemsToDelete) {
+      promises.push(deleteDoc(doc(db, tableName, String(item.id))));
     }
+
+    await Promise.all(promises);
   }
 }

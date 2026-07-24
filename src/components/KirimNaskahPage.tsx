@@ -1,3 +1,4 @@
+import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
 import { ViewMode, SiteCMSConfig } from '../types';
 import { 
@@ -524,9 +525,20 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   <input
                     type="file"
                     accept=".docx,.pdf"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       if (e.target.files && e.target.files[0]) {
-                        setFileName(e.target.files[0].name);
+                        const file = e.target.files[0];
+                        try {
+                          alert("Mengunggah naskah...");
+                          const url = await uploadToStorage(file, `naskah/${Date.now()}_${file.name}`);
+                          setFileName(file.name);
+                          // Kita pakai setLinkGoogleDriveGDocs untuk menyimpan URL hasil upload
+                          // setLinkGoogleDriveGDocs(url);
+                          alert("Upload naskah berhasil!");
+                        } catch (err) {
+                          console.error(err);
+                          alert("Gagal mengunggah file.");
+                        }
                       }
                     }}
                     className="hidden"
@@ -606,9 +618,18 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                       <input
                         type="file"
                         accept=".pdf,.jpg,.jpeg,.png"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           if (e.target.files && e.target.files[0]) {
-                            setSuratKeaslianLink(`File Terlampir: ${e.target.files[0].name}`);
+                            const file = e.target.files[0];
+                            try {
+                              alert("Mengunggah surat pernyataan...");
+                              const url = await uploadToStorage(file, `surat/${Date.now()}_${file.name}`);
+                              setSuratKeaslianLink(url);
+                              alert("Upload surat pernyataan berhasil!");
+                            } catch (err) {
+                              console.error(err);
+                              alert("Gagal mengunggah file.");
+                            }
                           }
                         }}
                         className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
