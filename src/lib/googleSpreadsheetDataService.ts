@@ -20,37 +20,7 @@ export interface RoyaltyRecord {
   payoutNotes?: string;
 }
 
-export const INITIAL_ROYALTIES: RoyaltyRecord[] = [
-  {
-    id: 'TX-2026-001',
-    bookTitle: 'Pengantar Pemrograman Python Modern',
-    authorName: 'Dr. Ahmad Fauzi, M.Kom.',
-    channel: 'shopee',
-    quantity: 45,
-    unitPrice: 85000,
-    totalGrossSales: 3825000,
-    royaltyPercentage: 15,
-    authorRoyaltyAmount: 573750,
-    status: 'paid',
-    transactionDate: '2026-07-15',
-    payoutReceiptUrl: 'assets/sample_receipt.png',
-    payoutNotes: 'Transfer via BCA Atas Nama Ahmad Fauzi'
-  },
-  {
-    id: 'TX-2026-002',
-    bookTitle: 'Strategi Manajemen Pemasaran Digital 5.0',
-    authorName: 'Siti Rahmawati, S.E., M.M.',
-    channel: 'whatsapp',
-    quantity: 20,
-    unitPrice: 95000,
-    totalGrossSales: 1900000,
-    royaltyPercentage: 20,
-    authorRoyaltyAmount: 380000,
-    status: 'pending',
-    transactionDate: '2026-07-20',
-    payoutNotes: 'Jadwal Pencairan Akhir Bulan'
-  }
-];
+export const INITIAL_ROYALTIES: RoyaltyRecord[] = [];
 
 const STORAGE_KEY_SPREADSHEET_ID = 'faqih_sheets_id_v2';
 const STORAGE_KEY_BOOKS = 'faqih_central_books_v2';
@@ -59,7 +29,15 @@ const STORAGE_KEY_ROYALTIES = 'faqih_central_royalties_v2';
 const STORAGE_KEY_CMS = 'faqih_central_cms_v2';
 
 export class GoogleSpreadsheetDataService {
-  private static spreadsheetId: string = localStorage.getItem(STORAGE_KEY_SPREADSHEET_ID) || '1FaqihPublishing_Central_Database_2026';
+  private static getInitialSpreadsheetId(): string {
+    try {
+      return localStorage.getItem(STORAGE_KEY_SPREADSHEET_ID) || '1FaqihPublishing_Central_Database_2026';
+    } catch {
+      return '1FaqihPublishing_Central_Database_2026';
+    }
+  }
+
+  private static spreadsheetId: string = GoogleSpreadsheetDataService.getInitialSpreadsheetId();
   private static accessToken: string | null = null;
 
   public static setAuthToken(token: string) {
@@ -68,7 +46,11 @@ export class GoogleSpreadsheetDataService {
 
   public static setSpreadsheetId(id: string) {
     this.spreadsheetId = id;
-    localStorage.setItem(STORAGE_KEY_SPREADSHEET_ID, id);
+    try {
+      localStorage.setItem(STORAGE_KEY_SPREADSHEET_ID, id);
+    } catch (e) {
+      console.error('Failed to save spreadsheetId:', e);
+    }
   }
 
   public static getSpreadsheetId(): string {

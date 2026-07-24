@@ -22,7 +22,15 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             {/* Badge & Logo Showcase */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold">
-                <img src="assets/Logo Faqih Publishing.png" alt="Logo" className="h-5 w-auto object-contain" />
+                <img 
+                  src="https://via.placeholder.com/150?text=Logo" 
+                  alt="Logo" 
+                  className="h-5 w-auto object-contain"
+                  onError={(e) => {
+                    return;
+                    
+                  }}
+                />
                 <span>CV Faqih Karya Publishing</span>
               </div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">

@@ -16,7 +16,15 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="flex items-center justify-center gap-3 mb-2">
             <div className="h-16 w-auto bg-white/10 backdrop-blur p-2 rounded-2xl border border-sky-500/20 shadow-xl inline-flex items-center justify-center">
-              <img src="assets/Logo Faqih Publishing.png" alt="Logo Faqih Publishing" className="h-12 w-auto object-contain" />
+              <img 
+                src="/logo.png" 
+                alt="Logo Faqih Publishing" 
+                className="h-12 w-auto object-contain"
+                onError={(e) => {
+                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
+                  (e.target as HTMLImageElement).src = "/logo.png";
+                }}
+              />
             </div>
           </div>
           <span className="text-xs font-bold uppercase tracking-widest text-sky-400 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/20">

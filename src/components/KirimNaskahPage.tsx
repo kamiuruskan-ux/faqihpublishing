@@ -45,6 +45,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [synopsis, setSynopsis] = useState('');
 
   const [selectedPackage, setSelectedPackage] = useState('Paket Reguler');
+  const [publishingType, setPublishingType] = useState<'ISBN' | 'QRCBN'>('ISBN');
   const [fileName, setFileName] = useState('');
   const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
   const [suratKeaslianLink, setSuratKeaslianLink] = useState('');
@@ -102,6 +103,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       authorPassword: authorPassword || '123456',
       status: 'Menunggu Editing',
       selectedPackage,
+      publishingType,
       estimatedPageCount: Number(pageCount),
       targetCopies: selectedPackage === 'Paket Hemat' ? 5 : selectedPackage === 'Paket Reguler' ? 15 : 30,
       progressPercent: 15,
@@ -440,13 +442,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   
                   {/* Option 1: ISBN */}
                   <div
-                    onClick={() => {
-                      const newType = 'ISBN';
-                      setSelectedPackage(prev => prev);
-                      // set state
-                      (window as any)._selectedPubType = newType;
-                    }}
-                    className="p-4 rounded-2xl border bg-slate-950 border-amber-500/40 hover:border-amber-500 transition-all cursor-pointer space-y-2 relative"
+                    onClick={() => setPublishingType('ISBN')}
+                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
+                      publishingType === 'ISBN' ? 'border-amber-500 shadow-lg shadow-amber-500/10' : 'border-slate-800 hover:border-slate-700'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
@@ -465,10 +464,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
                   {/* Option 2: QRCBN */}
                   <div
-                    onClick={() => {
-                      (window as any)._selectedPubType = 'QRCBN';
-                    }}
-                    className="p-4 rounded-2xl border bg-slate-950 border-sky-500/40 hover:border-sky-500 transition-all cursor-pointer space-y-2 relative"
+                    onClick={() => setPublishingType('QRCBN')}
+                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
+                      publishingType === 'QRCBN' ? 'border-sky-500 shadow-lg shadow-sky-500/10' : 'border-slate-800 hover:border-slate-700'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-serif font-bold text-sm text-white flex items-center gap-2">

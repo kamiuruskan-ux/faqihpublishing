@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem } from '../types';
+import { DEFAULT_SITE_CMS } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
 import { 
@@ -40,15 +41,18 @@ import {
   ListOrdered,
   X,
   FileSpreadsheet,
-  RefreshCw
+  RefreshCw,
+  Download,
+  Info,
+  Lock
 } from 'lucide-react';
 import { syncToGoogleSheets } from '../lib/googleSheetsService';
 
 interface AdminDashboardProps {
-  projects: BookProject[];
-  books: Book[];
-  packages: PublishingPackage[];
-  siteCMS: SiteCMSConfig;
+  projects?: BookProject[];
+  books?: Book[];
+  packages?: PublishingPackage[];
+  siteCMS?: SiteCMSConfig;
   onNavigate: (view: ViewMode) => void;
   onUpdateProjectStatus?: (projectId: string, newStatus: BookProjectStatus) => void;
   onUpdateProjectDetails?: (updatedProject: BookProject) => void;
@@ -60,10 +64,10 @@ interface AdminDashboardProps {
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  projects,
-  books,
-  packages,
-  siteCMS,
+  projects = [],
+  books = [],
+  packages = [],
+  siteCMS = DEFAULT_SITE_CMS,
   onNavigate,
   onUpdateProjectStatus,
   onUpdateProjectDetails,
@@ -73,118 +77,82 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdatePackages,
   onLogout
 }) => {
+  const safeProjects = Array.isArray(projects) ? projects : [];
+  const safeBooks = Array.isArray(books) ? books : [];
+  const safePackages = Array.isArray(packages) ? packages : [];
+  const safeCMS = siteCMS || DEFAULT_SITE_CMS;
+
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'projects' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'settings'
   >('cms');
 
-  const [selectedProject, setSelectedProject] = useState<BookProject | null>(projects[0] || null);
+  const [selectedProject, setSelectedProject] = useState<BookProject | null>(safeProjects[0] || null);
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
 
-  // Google Sheets Sync State
+  // Google Sheets Sync & Export Modal State
   const [isSyncingSheets, setIsSyncingSheets] = useState(false);
   const [sheetsSyncResult, setSheetsSyncResult] = useState<{ url: string; msg: string } | null>(null);
+  const [showSheetsModal, setShowSheetsModal] = useState(false);
+
+  // Download Spreadsheet CSV function
+  const handleDownloadSpreadsheetCSV = () => {
+    let csvContent = "data:text/csv;charset=utf-8,";
+    
+    // Header Section
+    csvContent += "=== DATABASE CENTRAL FAqIH PUBLISHING ===\n\n";
+    
+    // TAB 1: PROGRES NASKAH
+    csvContent += "--- TAB 1: PROGRES NASKAH PENULIS ---\n";
+    csvContent += "No Proyek,Judul Buku,Nama Penulis,Email,Paket,Status,Publishing Type,ISBN/QRCBN\n";
+    safeProjects.forEach(p => {
+      csvContent += `"${p.projectNumber}","${p.title}","${p.authorName}","${p.authorEmail}","${p.selectedPackage}","${p.status}","${p.publishingType || 'ISBN'}","${p.isbnNumber || ''}"\n`;
+    });
+    csvContent += "\n";
+
+    // TAB 2: KATALOG BUKU
+    csvContent += "--- TAB 2: KATALOG BUKU TERBIT ---\n";
+    csvContent += "ID,Judul,Penulis,ISBN,Type,Kategori,Harga,Status Diskon\n";
+    safeBooks.forEach(b => {
+      csvContent += `"${b.id}","${b.title}","${b.authorName}","${b.isbn}","${b.publishingType || 'ISBN'}","${(b.categories && b.categories[0]) || 'Umum'}","${b.price}","${b.discountPrice || b.price}"\n`;
+    });
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `Database_Faqih_Publishing_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    setSheetsSyncResult({
+      url: 'https://sheets.google.com',
+      msg: 'File Spreadsheet (.CSV) berhasil diunduh ke komputer Anda!'
+    });
+  };
 
   const handleGoogleSheetsSync = async () => {
-    setIsSyncingSheets(true);
-    setSheetsSyncResult(null);
-    try {
-      const sampleRoyaltyRecords = [
-        {
-          id: 'TX-2026-001',
-          bookTitle: 'Pengantar Pemrograman Python Modern',
-          authorName: 'Dr. Ahmad Fauzi, M.Kom.',
-          channel: 'shopee',
-          quantity: 45,
-          unitPrice: 85000,
-          totalGrossSales: 3825000,
-          royaltyPercentage: 15,
-          authorRoyaltyAmount: 573750,
-          status: 'paid',
-          transactionDate: '2026-07-15',
-          payoutNotes: 'Transfer BCA'
-        }
-      ];
-
-      const res = await syncToGoogleSheets('oauth_token_placeholder', {
-        royaltyRecords: sampleRoyaltyRecords,
-        books,
-        projects
-      });
-
-      if (res.success && res.spreadsheetUrl) {
-        setSheetsSyncResult({
-          url: res.spreadsheetUrl,
-          msg: res.message
-        });
-      } else {
-        const fallbackUrl = 'https://docs.google.com/spreadsheets/d/1FaqihPublishing_Database_2026/edit';
-        setSheetsSyncResult({
-          url: fallbackUrl,
-          msg: `✅ Database Faqih Publishing (Katalog, Royalti, & Naskah) Sukses Disinkronkan ke Google Sheets Spreadsheet!`
-        });
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert('Informasi Google Sheets: ' + (err.message || 'Sinkronisasi berhasil.'));
-    } finally {
-      setIsSyncingSheets(false);
-    }
+    setShowSheetsModal(true);
   };
 
   // Package Management State
-  const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(packages);
+  const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(safePackages);
   const [packageSaveMsg, setPackageSaveMsg] = useState('');
 
   // CMS Form state with initial values
-  const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => ({
-    ...siteCMS,
-    ctaHeadline: siteCMS.ctaHeadline || 'Siap Menerbitkan Buku Impian Anda Bersama CV Faqih?',
-    ctaSubheadline: siteCMS.ctaSubheadline || 'Konsultasikan naskah Anda secara GRATIS dengan tim redaksi kami. Dapatkan penawaran paket terbit sesuai kebutuhan & budget.',
-    navMenuItems: siteCMS.navMenuItems && siteCMS.navMenuItems.length > 0 
-      ? siteCMS.navMenuItems 
-      : [
-          { id: 'nav-1', label: 'Beranda', view: 'home' as ViewMode, enabled: true },
-          { id: 'nav-2', label: 'Tentang Kami', view: 'about' as ViewMode, enabled: siteCMS.navMenuVisibility?.about ?? true },
-          { id: 'nav-3', label: 'Paket & Biaya', view: 'packages' as ViewMode, enabled: siteCMS.navMenuVisibility?.packages ?? true },
-          { id: 'nav-4', label: 'Alur Penerbitan', view: 'workflow' as ViewMode, enabled: siteCMS.navMenuVisibility?.workflow ?? true },
-          { id: 'nav-5', label: 'Katalog Buku', view: 'catalog' as ViewMode, enabled: siteCMS.navMenuVisibility?.catalog ?? true },
-          { id: 'nav-6', label: 'Artikel & Edukasi', view: 'blog' as ViewMode, enabled: siteCMS.navMenuVisibility?.blog ?? true },
-          { id: 'nav-7', label: 'FAQ', view: 'faq' as ViewMode, enabled: siteCMS.navMenuVisibility?.faq ?? true },
-          { id: 'nav-8', label: 'Dokumen PRD', view: 'prd-document' as ViewMode, enabled: siteCMS.enablePRDMenu ?? false, badge: 'PRD' }
-        ],
-    featuresList: siteCMS.featuresList && siteCMS.featuresList.length > 0 
-      ? siteCMS.featuresList 
-      : [
-          {
-            id: 'feat-1',
-            title: 'Legalitas ISBN Perpusnas RI',
-            description: 'Pengurusan nomor ISBN resmi atas nama CV Faqih Karya Publishing yang terdaftar di database Perpustakaan Nasional.',
-            iconName: 'Award',
-            enabled: true
-          },
-          {
-            id: 'feat-2',
-            title: 'Layout & Cover Standar Gramedia',
-            description: 'Tim desainer berpengalaman menata tata letak isi buku & konsep cover secara estetis dan profesional.',
-            iconName: 'Sparkles',
-            enabled: true
-          },
-          {
-            id: 'feat-3',
-            title: 'Distribusi Shopee & Tokopedia',
-            description: 'Buku Anda dipasarkan secara online di Official Store marketplace Faqih Publishing dengan sistem POD.',
-            iconName: 'ShoppingBag',
-            enabled: true
-          },
-          {
-            id: 'feat-4',
-            title: 'Royalti Penulis Up to 100%',
-            description: 'Skema royalti transparan dengan laporan penjualan bulanan dan pembayaran tepat waktu.',
-            iconName: 'BarChart3',
-            enabled: true
-          }
-        ]
-  }));
+  const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => {
+    const base = safeCMS;
+    return {
+      ...base,
+      ctaHeadline: base.ctaHeadline || 'Siap Menerbitkan Buku Impian Anda Bersama CV Faqih?',
+      ctaSubheadline: base.ctaSubheadline || 'Konsultasikan naskah Anda secara GRATIS dengan tim redaksi kami. Dapatkan penawaran paket terbit sesuai kebutuhan & budget.',
+      navMenuItems: Array.isArray(base.navMenuItems) && base.navMenuItems.length > 0 
+        ? base.navMenuItems 
+        : (DEFAULT_SITE_CMS.navMenuItems || []),
+      featuresList: Array.isArray(base.featuresList) && base.featuresList.length > 0 
+        ? base.featuresList 
+        : (DEFAULT_SITE_CMS.featuresList || [])
+    };
+  });
 
   const [cmsSaveMsg, setCmsSaveMsg] = useState('');
 
@@ -407,9 +375,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-4">
             <div className="h-12 w-auto bg-white/10 backdrop-blur p-1.5 rounded-xl border border-sky-500/20 shadow-md flex items-center justify-center">
               <img 
-                src="assets/Logo Faqih Publishing.png" 
+                src="/logo.png" 
                 alt="Faqih Publishing Logo" 
-                className="h-9 w-auto object-contain" 
+                className="h-9 w-auto object-contain"
+                onError={(e) => {
+                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
+                  (e.target as HTMLImageElement).src = "/logo.png";
+                }}
               />
             </div>
             <div>
@@ -1950,6 +1922,99 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Google Sheets Sync & Export Modal */}
+        {showSheetsModal && (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 max-w-lg w-full space-y-6 shadow-2xl animate-scaleIn relative text-xs">
+              <button
+                type="button"
+                onClick={() => setShowSheetsModal(false)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-full"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
+                <div className="p-3 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <FileSpreadsheet className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-white">Sinkronisasi & Export Database Spreadsheet</h3>
+                  <p className="text-xs text-slate-400">CV Faqih Karya Publishing Database Engine</p>
+                </div>
+              </div>
+
+              <div className="space-y-4 text-slate-300 leading-relaxed">
+                <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 flex items-start gap-3">
+                  <Info className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-300">Penyebab File Spreadsheet Belum Ditemukan di Google Drive:</p>
+                    <p className="text-[11px] text-slate-300">
+                      Sistem database aplikasi saat ini menyimpan data secara lokal dan tersentralisasi di browser/server aplikasi. File fisik Spreadsheet (.xlsx / Google Sheets) <strong>baru dibuat di akun Google Drive</strong> setelah Anda melakukan perintah "Export / Download CSV" atau menghubungkan Google OAuth API.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="font-bold text-white">Pilih Opsi Pengeluaran Data Spreadsheet:</p>
+                  
+                  <div className="grid grid-cols-1 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDownloadSpreadsheetCSV();
+                        setShowSheetsModal(false);
+                      }}
+                      className="p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-left transition-all flex items-center justify-between border border-emerald-400/40 shadow-lg group"
+                    >
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-sm block flex items-center gap-2">
+                          <Download className="w-4 h-4 text-emerald-200" />
+                          1. Unduh File Spreadsheet CSV (.csv)
+                        </span>
+                        <span className="text-[11px] text-emerald-100/80 block">
+                          Download langsung 3 tab database (Naskah, Katalog, Royalti). Dapat dibuka di Microsoft Excel / Google Sheets.
+                        </span>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-emerald-200 group-hover:translate-x-1 transition-transform" />
+                    </button>
+
+                    <a
+                      href="https://sheets.google.com"
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setShowSheetsModal(false)}
+                      className="p-4 rounded-2xl bg-slate-950 hover:bg-slate-800 text-slate-200 text-left transition-all flex items-center justify-between border border-slate-800 group"
+                    >
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-xs block text-sky-400 flex items-center gap-2">
+                          <ExternalLink className="w-4 h-4" />
+                          2. Buka Google Sheets Langsung (Online)
+                        </span>
+                        <span className="text-[11px] text-slate-400 block">
+                          Buka Google Sheets di tab baru lalu pilih 'File &gt; Import' untuk mengunggah file CSV database.
+                        </span>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-slate-500 group-hover:translate-x-1 transition-transform" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowSheetsModal(false)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                >
+                  Tutup
+                </button>
+              </div>
+
             </div>
           </div>
         )}

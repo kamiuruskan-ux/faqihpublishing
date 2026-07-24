@@ -220,47 +220,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              {/* Demo Author Fast Login */}
-              <div className="pt-4 border-t border-slate-800/80 space-y-2">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block text-center">
-                  Uji Coba Cepat (Akses Penulis Demo)
-                </span>
-                <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDemoAuthor('FQH-2026-001', 'Rina Kartika, S.Pd.', 'rina.kartika@email.com')}
-                    className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left text-xs transition-colors flex items-center justify-between group"
-                  >
-                    <div>
-                      <p className="font-bold text-white group-hover:text-sky-400">Rina Kartika (FQH-2026-001)</p>
-                      <p className="text-[10px] text-slate-400">Buku: Merawat Harapan di Ujung Senja (Desain Cover)</p>
-                    </div>
-                    <CheckCircle className="w-4 h-4 text-sky-400 shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDemoAuthor('FQH-2026-002', 'Dr. dr. Asep Saifuddin, Sp.OT', 'asep.med@email.com')}
-                    className="p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-left text-xs transition-colors flex items-center justify-between group"
-                  >
-                    <div>
-                      <p className="font-bold text-white group-hover:text-sky-400">Dr. Asep Saifuddin (FQH-2026-002)</p>
-                      <p className="text-[10px] text-slate-400">Buku: Kecerdasan Buatan Diagnosa Medis (Proses ISBN)</p>
-                    </div>
-                    <CheckCircle className="w-4 h-4 text-sky-400 shrink-0" />
-                  </button>
-                </div>
+              {/* Instructions for Author */}
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-sky-500/20 space-y-1 text-xs">
+                <p className="font-bold text-sky-400 flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4" /> Akses Portal Penulis:
+                </p>
+                <p className="text-slate-400 text-[11px] leading-relaxed">
+                  Masukkan Nomor Proyek Naskah yang Anda dapatkan saat mengirim naskah (misal: <span className="text-white font-mono font-bold">AKS-2026-101</span>) atau alamat email Anda beserta password akun penulis.
+                </p>
               </div>
             </form>
           ) : (
             <form onSubmit={handleAdminLogin} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-300">
-                  Email Admin Redaksi
+                  Username ATAU Email Admin Redaksi
                 </label>
                 <input
-                  type="email"
-                  placeholder="admin@faqihpublishing.com"
+                  type="text"
+                  placeholder="admin atau admin@faqihpublishing.com"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 transition-colors"
@@ -269,14 +247,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-300">
-                  Kata Sandi
+                  Kata Sandi (Password)
                 </label>
                 <input
                   type="password"
                   placeholder="••••••••"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 transition-colors"
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500 transition-colors font-mono"
                 />
               </div>
 
@@ -294,18 +272,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <span>Masuk ke Panel Admin CMS</span>
               </button>
 
-              {/* Demo Admin Fast Login */}
-              <div className="pt-4 border-t border-slate-800/80 space-y-2">
-                <span className="text-[11px] font-semibold text-amber-400/90 uppercase tracking-wider block text-center flex items-center justify-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Demo Quick Access Admin
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDemoAdmin}
-                  className="w-full py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold text-xs transition-all flex items-center justify-center gap-2"
-                >
-                  <span>1-Click Login Admin CV Faqih</span>
-                </button>
+              {/* Informational Credential Box */}
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-amber-500/20 space-y-1 text-xs">
+                <p className="font-bold text-amber-400 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" /> Kredensial Akses Admin Redaksi:
+                </p>
+                <div className="text-slate-300 font-mono space-y-0.5 text-[11px] pt-1">
+                  <p><span className="text-slate-400 font-sans">Username / Email:</span> <strong className="text-white">admin</strong> atau <strong className="text-white">admin@faqihpublishing.com</strong></p>
+                  <p><span className="text-slate-400 font-sans">Password:</span> <strong className="text-amber-300">admin</strong> (atau <strong className="text-amber-300">admin123</strong>)</p>
+                </div>
               </div>
             </form>
           )}

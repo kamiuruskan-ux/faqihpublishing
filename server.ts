@@ -21,6 +21,11 @@ function getGeminiClient() {
 }
 
 // API Health
+app.post("/api/log-error", (req, res) => {
+  import("fs").then(fs => fs.appendFileSync("client_errors.log", JSON.stringify(req.body) + "\n"));
+  res.json({ ok: true });
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "Aksara Publisher API" });
 });
@@ -126,7 +131,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*all", (_req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

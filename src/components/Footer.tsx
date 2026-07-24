@@ -28,9 +28,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
             <div className="flex items-center gap-3">
               <div className="h-12 w-auto bg-white/10 backdrop-blur p-1 rounded-xl border border-sky-500/20 shadow-md flex items-center justify-center">
                 <img 
-                  src="assets/Logo Faqih Publishing.png" 
+                  src="/logo.png" 
                   alt="Faqih Publishing Logo" 
-                  className="h-10 w-auto object-contain" 
+                  className="h-10 w-auto object-contain"
+                  onError={(e) => {
+                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
+                    (e.target as HTMLImageElement).src = "/logo.png";
+                  }} 
                 />
               </div>
               <span className="font-serif text-2xl font-bold text-white">

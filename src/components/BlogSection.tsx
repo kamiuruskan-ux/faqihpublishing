@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Article, ViewMode } from '../types';
 import { INITIAL_ARTICLES } from '../data/mockData';
-import { Search, Calendar, Clock, User, ArrowLeft, ArrowRight, Tag } from 'lucide-react';
+import { Search, Calendar, Clock, User, ArrowLeft, ArrowRight, Tag, FileText } from 'lucide-react';
 
 interface BlogSectionProps {
   onNavigate: (view: ViewMode) => void;
@@ -99,43 +99,53 @@ export const BlogSection: React.FC<BlogSectionProps> = ({ onNavigate }) => {
             </div>
 
             {/* Article Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {filteredArticles.map(art => (
-                <div
-                  key={art.id}
-                  onClick={() => setSelectedArticle(art)}
-                  className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:border-amber-500/40 cursor-pointer transition-all hover:shadow-xl group flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="aspect-[16/10] overflow-hidden bg-slate-950">
-                      <img src={art.coverImage} alt={art.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                    </div>
-
-                    <div className="p-6 space-y-3">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="font-bold text-amber-400">{art.category}</span>
-                        <span>{art.readTime}</span>
+            {filteredArticles.length === 0 ? (
+              <div className="text-center py-16 bg-slate-900 rounded-2xl border border-slate-800 space-y-3">
+                <FileText className="w-10 h-10 text-slate-600 mx-auto" />
+                <h3 className="font-serif text-base font-bold text-white">Belum Ada Artikel Published</h3>
+                <p className="text-slate-400 text-xs max-w-sm mx-auto">
+                  Belum ada artikel atau jurnal yang diterbitkan. Anda dapat menambahkan artikel publikasi baru melalui Panel CMS Admin.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {filteredArticles.map(art => (
+                  <div
+                    key={art.id}
+                    onClick={() => setSelectedArticle(art)}
+                    className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:border-amber-500/40 cursor-pointer transition-all hover:shadow-xl group flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="aspect-[16/10] overflow-hidden bg-slate-950">
+                        <img src={art.coverImage} alt={art.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                       </div>
 
-                      <h3 className="font-serif text-lg font-bold text-white group-hover:text-amber-400 transition-colors line-clamp-2">
-                        {art.title}
-                      </h3>
+                      <div className="p-6 space-y-3">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span className="font-bold text-amber-400">{art.category}</span>
+                          <span>{art.readTime}</span>
+                        </div>
 
-                      <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">
-                        {art.excerpt}
-                      </p>
+                        <h3 className="font-serif text-lg font-bold text-white group-hover:text-amber-400 transition-colors line-clamp-2">
+                          {art.title}
+                        </h3>
+
+                        <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">
+                          {art.excerpt}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-6 pt-0 border-t border-slate-800/60 mt-2 flex items-center justify-between text-xs text-slate-400">
+                      <span>{art.date}</span>
+                      <span className="font-semibold text-amber-400 group-hover:underline flex items-center gap-1">
+                        Baca Artikel <ArrowRight className="w-3 h-3" />
+                      </span>
                     </div>
                   </div>
-
-                  <div className="p-6 pt-0 border-t border-slate-800/60 mt-2 flex items-center justify-between text-xs text-slate-400">
-                    <span>{art.date}</span>
-                    <span className="font-semibold text-amber-400 group-hover:underline flex items-center gap-1">
-                      Baca Artikel <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Book, ViewMode } from '../types';
-import { Search, Filter, Star, Eye, ShoppingCart, ArrowUpDown, ChevronLeft, ChevronRight, ShoppingBag, ExternalLink } from 'lucide-react';
+import { Search, Filter, Star, Eye, ShoppingCart, ArrowUpDown, ChevronLeft, ChevronRight, ShoppingBag, ExternalLink, BookOpen } from 'lucide-react';
 
 interface CatalogPageProps {
   books: Book[];
@@ -169,8 +169,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
         {/* Book Grid */}
         {paginatedBooks.length === 0 ? (
-          <div className="text-center py-20 bg-slate-900 rounded-2xl border border-slate-800">
-            <p className="text-slate-400 text-sm">Tidak ada buku yang sesuai dengan kriteria pencarian Anda.</p>
+          <div className="text-center py-20 bg-slate-900 rounded-2xl border border-slate-800 space-y-3">
+            <BookOpen className="w-12 h-12 text-slate-600 mx-auto" />
+            <h3 className="font-serif text-lg font-bold text-white">Katalog Buku Masih Kosong</h3>
+            <p className="text-slate-400 text-sm max-w-md mx-auto leading-relaxed">
+              Belum ada buku terbitan di katalog. Anda dapat menerbitkan naskah baru atau menambahkan buku terbit langsung melalui Panel Admin Redaksi.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
