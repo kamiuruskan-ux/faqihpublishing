@@ -20,10 +20,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
                 src="/logo.png" 
                 alt="Logo Faqih Publishing" 
                 className="h-12 w-auto object-contain"
-                onError={(e) => {
-                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
-                  (e.target as HTMLImageElement).src = "/logo.png";
-                }}
+                
               />
             </div>
           </div>

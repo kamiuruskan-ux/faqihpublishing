@@ -74,6 +74,14 @@ export interface SiteCMSConfig {
   };
   navMenuItems: CMSNavItem[];
   featuresList: CMSFeatureItem[];
+  workflowTitle?: string;
+  workflowDescription?: string;
+  workflowSteps?: {
+    number: string;
+    title: string;
+    role: string;
+    desc: string;
+  }[];
 }
 
 export type BookProjectStatus = 

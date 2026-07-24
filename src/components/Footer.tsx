@@ -31,10 +31,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, siteCMS }) => {
                   src="/logo.png" 
                   alt="Faqih Publishing Logo" 
                   className="h-10 w-auto object-contain"
-                  onError={(e) => {
-                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
-                    (e.target as HTMLImageElement).src = "/logo.png";
-                  }} 
+                   
                 />
               </div>
               <span className="font-serif text-2xl font-bold text-white">

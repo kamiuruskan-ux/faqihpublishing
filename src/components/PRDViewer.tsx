@@ -59,10 +59,7 @@ ${PRD_DATA.apiDesign.map(a => `- **${a.method} ${a.endpoint}**: ${a.description}
                   src="/logo.png" 
                   alt="Faqih Publishing Logo" 
                   className="h-10 w-auto object-contain"
-                  onError={(e) => {
-                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
-                    (e.target as HTMLImageElement).src = "/logo.png";
-                  }}
+                  
                 />
               </div>
               <div className="space-y-1">

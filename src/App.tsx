@@ -272,7 +272,7 @@ export default function App() {
           <>
             <Hero onNavigate={handleNavigate} />
             <WhyChooseUs />
-            <WorkflowSection />
+            <WorkflowSection siteCMS={siteCMS} />
             <PackagesSection onNavigate={handleNavigate} packages={packages} />
             
             {/* Catalog Preview Section */}
@@ -328,7 +328,7 @@ export default function App() {
 
         {/* WORKFLOW VIEW */}
         {currentView === 'workflow' && (
-          <WorkflowSection />
+          <WorkflowSection siteCMS={siteCMS} />
         )}
 
         {/* CATALOG VIEW */}

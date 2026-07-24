@@ -71,10 +71,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 src="/logo.png" 
                 alt="Faqih Publishing Logo" 
                 className="h-10 w-auto object-contain"
-                onError={(e) => {
-                    if ((e.target as HTMLImageElement).src.includes("Logo Faqih")) return;
-                  (e.target as HTMLImageElement).src = "/logo.png";
-                }} 
+                 
               />
             </div>
             <div>
