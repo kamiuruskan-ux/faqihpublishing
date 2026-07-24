@@ -151,7 +151,7 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(INITIAL_BOOKS[0] || null);
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
 
-  // Initial pull from Central Cloud Database and Real-time Polling
+  // Initial pull and real-time subscription to Central Cloud Database
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
@@ -199,14 +199,36 @@ export default function App() {
       }
     }
     
-    // Initial Load
     loadData();
 
-    // Real-time Polling
-    const interval = setInterval(loadData, 5000);
+    // Setup real-time Firestore listener
+    const unsubscribe = SyncService.subscribe((central) => {
+      if (!isMounted || !central) return;
+      if (central.books && central.books.length > 0) {
+        setBooks(central.books);
+        try { localStorage.setItem('faqih_books', JSON.stringify(central.books)); } catch (e) {}
+      }
+      if (central.projects) {
+        setProjects(central.projects);
+        try { localStorage.setItem('faqih_projects', JSON.stringify(central.projects)); } catch (e) {}
+      }
+      if (central.packages && central.packages.length > 0) {
+        setPackages(central.packages);
+        try { localStorage.setItem('faqih_packages', JSON.stringify(central.packages)); } catch (e) {}
+      }
+      if (central.royalties) {
+        setRoyalties(central.royalties);
+        try { localStorage.setItem('faqih_royalties', JSON.stringify(central.royalties)); } catch (e) {}
+      }
+      if (central.cms) {
+        setSiteCMS(central.cms);
+        try { localStorage.setItem('faqih_cms', JSON.stringify(central.cms)); } catch (e) {}
+      }
+    });
+
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, []);
 

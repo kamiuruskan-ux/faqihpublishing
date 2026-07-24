@@ -1,5 +1,5 @@
 import { db } from './firebaseClient';
-import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, DEFAULT_SITE_CMS } from '../data/mockData';
 
 export class SyncService {
@@ -30,6 +30,60 @@ export class SyncService {
       console.error('Firebase pull error:', e);
       return null;
     }
+  }
+
+  static subscribe(onUpdate: (data: { books: any[]; projects: any[]; packages: any[]; royalties: any[]; cms: any }) => void) {
+    let currentBooks: any[] = [];
+    let currentProjects: any[] = [];
+    let currentPackages: any[] = [];
+    let currentRoyalties: any[] = [];
+    let currentCms: any = DEFAULT_SITE_CMS;
+
+    const notify = () => {
+      onUpdate({
+        books: currentBooks,
+        projects: currentProjects,
+        packages: currentPackages,
+        royalties: currentRoyalties,
+        cms: currentCms
+      });
+    };
+
+    const unsubBooks = onSnapshot(collection(db, 'books'), (snap) => {
+      currentBooks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      notify();
+    });
+
+    const unsubProjects = onSnapshot(collection(db, 'book_projects'), (snap) => {
+      currentProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      notify();
+    });
+
+    const unsubPackages = onSnapshot(collection(db, 'publishing_packages'), (snap) => {
+      currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      notify();
+    });
+
+    const unsubRoyalties = onSnapshot(collection(db, 'royalty_records'), (snap) => {
+      currentRoyalties = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      notify();
+    });
+
+    const unsubCms = onSnapshot(collection(db, 'site_cms_config'), (snap) => {
+      if (!snap.empty) {
+        const docSnap = snap.docs[0];
+        currentCms = { id: docSnap.id, ...docSnap.data() };
+        notify();
+      }
+    });
+
+    return () => {
+      unsubBooks();
+      unsubProjects();
+      unsubPackages();
+      unsubRoyalties();
+      unsubCms();
+    };
   }
 
   static async seedInitialData() {
@@ -101,4 +155,3 @@ export class SyncService {
     }
   }
 }
-
