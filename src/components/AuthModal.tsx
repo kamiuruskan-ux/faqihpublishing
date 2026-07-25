@@ -180,31 +180,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               : 'Akses terbatas untuk Pengelola Redaksi & Super Admin'}
           </p>
 
-          {/* Switch Tab Option */}
-          <div className="grid grid-cols-2 gap-1 p-1 mt-4 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold">
-            <button
-              onClick={() => setActiveTab('author')}
-              className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'author'
-                  ? 'bg-sky-500 text-slate-950 shadow font-bold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Login Penulis</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('admin')}
-              className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'admin'
-                  ? 'bg-amber-500 text-slate-950 shadow font-bold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Login Admin Redaksi</span>
-            </button>
-          </div>
+
         </div>
 
         {/* Form Body */}

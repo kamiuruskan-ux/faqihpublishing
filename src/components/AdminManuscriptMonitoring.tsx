@@ -494,6 +494,59 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
                 </div>
 
+                {/* HARGA KHUSUS CETAK PENULIS (Pasca Layout) */}
+                {(() => {
+                  const isLayoutDone = project.layoutApprovalStatus === 'Approved' || 
+                    STAGES.indexOf(project.status) >= STAGES.indexOf('Approval Penulis') || 
+                    !!project.layoutDraftUrl;
+
+                  return (
+                    <div className={`p-3 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isLayoutDone 
+                        ? 'bg-sky-950/30 border-sky-500/40 shadow-sm' 
+                        : 'bg-slate-950/80 border-slate-800'
+                    }`}>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <Printer className={`w-4 h-4 ${isLayoutDone ? 'text-sky-400' : 'text-slate-400'}`} />
+                          <span className="font-bold text-slate-200">
+                            Harga Cetak Khusus Penulis (Per Eksemplar)
+                          </span>
+                          {isLayoutDone ? (
+                            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded font-bold">
+                              ✓ Layout Selesai
+                            </span>
+                          ) : (
+                            <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-medium">
+                              Tahap Layout Berjalan
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          {isLayoutDone 
+                            ? 'Proses layout telah disetujui/selesai. Atur tarif cetak khusus untuk penulis ini.' 
+                            : 'Diatur oleh admin khusus untuk naskah ini setelah proses layout selesai.'}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                        <span className="text-slate-400 font-mono font-bold text-xs">Rp</span>
+                        <input
+                          type="number"
+                          value={project.authorPrintPricePerCopy || siteCMS?.defaultAuthorPrintPrice || 25000}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            const updated = { ...project, authorPrintPricePerCopy: val };
+                            onUpdateProjectDetails(updated);
+                          }}
+                          className="w-28 px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-500/50 text-sky-300 font-mono font-bold text-right text-xs focus:outline-none focus:border-sky-400"
+                        />
+                        <span className="text-[11px] text-slate-400">/ eks</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Latest History Log Snippet */}
                 {historyList.length > 0 && (
                   <div className="text-xs text-slate-400 flex items-center justify-between bg-slate-950/40 p-3 rounded-xl border border-slate-800/60">
@@ -973,27 +1026,55 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                   <Printer className="w-4 h-4" /> Pengaturan Cetak Khusus Penulis (Aplikasi)
                 </h4>
 
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900 p-3 rounded-xl border border-slate-800">
-                  <div className="space-y-0.5">
-                    <span className="text-slate-300 font-bold block">Harga Cetak Khusus Penulis Per Eksemplar:</span>
-                    <span className="text-[10px] text-slate-500 block">Dapat diatur admin setelah pengajuan ISBN/QRCBN selesai</span>
-                  </div>
+                {(() => {
+                  const isLayoutFinished = selectedProjectForDetail.layoutApprovalStatus === 'Approved' || 
+                    STAGES.indexOf(selectedProjectForDetail.status) >= STAGES.indexOf('Approval Penulis') || 
+                    !!selectedProjectForDetail.layoutDraftUrl;
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-400 font-mono font-bold">Rp</span>
-                    <input
-                      type="number"
-                      value={selectedProjectForDetail.authorPrintPricePerCopy || 25000}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        const updated = { ...selectedProjectForDetail, authorPrintPricePerCopy: val };
-                        setSelectedProjectForDetail(updated);
-                        onUpdateProjectDetails(updated);
-                      }}
-                      className="w-28 px-3 py-1 rounded-lg bg-slate-950 border border-sky-500/40 text-sky-300 font-mono font-bold text-right"
-                    />
-                  </div>
-                </div>
+                  return (
+                    <div className={`p-3.5 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isLayoutFinished 
+                        ? 'bg-sky-950/40 border-sky-500/50 shadow-sm' 
+                        : 'bg-slate-900 border-slate-800'
+                    }`}>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-200 font-bold block">Harga Cetak Khusus Penulis Per Eksemplar:</span>
+                          {isLayoutFinished ? (
+                            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded font-bold">
+                              ✓ Pasca Layout
+                            </span>
+                          ) : (
+                            <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-medium">
+                              Layout Belum Selesai
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {isLayoutFinished 
+                            ? 'Proses layout telah disetujui/selesai. Atur tarif cetak khusus untuk naskah ini.' 
+                            : 'Diatur oleh admin per naskah yang diajukan setelah proses layout selesai.'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400 font-mono font-bold">Rp</span>
+                        <input
+                          type="number"
+                          value={selectedProjectForDetail.authorPrintPricePerCopy || 25000}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            const updated = { ...selectedProjectForDetail, authorPrintPricePerCopy: val };
+                            setSelectedProjectForDetail(updated);
+                            onUpdateProjectDetails(updated);
+                          }}
+                          className="w-28 px-3 py-1 rounded-lg bg-slate-950 border border-sky-500/40 text-sky-300 font-mono font-bold text-right"
+                        />
+                        <span className="text-slate-400 font-sans text-xs">/ eks</span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Author Print Order Status if any */}
                 {selectedProjectForDetail.authorPrintOrderCopies && selectedProjectForDetail.authorPrintOrderCopies > 0 && (

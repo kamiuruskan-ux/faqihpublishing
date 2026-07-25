@@ -43,12 +43,26 @@ export interface CMSNavItem {
   badge?: string;
 }
 
+export interface OfficialBankAccount {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+}
+
 export interface SiteCMSConfig {
   brandName: string;
   companyLegalName: string;
   tagline: string;
   heroHeadline: string;
   heroSubheadline: string;
+  heroBullets?: string[];
+  showStats?: boolean;
+  statsMode?: 'manual' | 'auto';
+  statBooksPublished?: string;
+  statAuthorsRegistered?: string;
+  statIsbnIssued?: string;
+  statAuthorRating?: string;
   ctaHeadline: string;
   ctaSubheadline: string;
   phone: string;
@@ -76,6 +90,19 @@ export interface SiteCMSConfig {
   featuresList: CMSFeatureItem[];
   logoUrl?: string;
   faviconUrl?: string;
+
+  // Official Payment Accounts & QRIS Settings
+  officialBankAccounts?: OfficialBankAccount[];
+  bankBcaNumber?: string;
+  bankBcaHolder?: string;
+  bankMandiriNumber?: string;
+  bankMandiriHolder?: string;
+  bankBriNumber?: string;
+  bankBriHolder?: string;
+  qrisImageUrl?: string;
+  qrisAccountName?: string;
+  // Author Special Print Price
+  defaultAuthorPrintPrice?: number;
   workflowTitle?: string;
   workflowDescription?: string;
   workflowSteps?: {
@@ -121,10 +148,12 @@ export interface Book {
   galleryImages?: string[];
   synopsis: string;
   tableOfContents?: string[];
+  tableOfContentsText?: string;
   sampleChapterText?: string;
   isbn: string;
   publishingType?: 'ISBN' | 'QRCBN' | 'ISBN_QRCBN' | 'ISBN & QRCBN' | string;
   categories: string[];
+  category?: string;
   pageCount: number;
   bookSize: string; // e.g. "14 x 20 cm", "15.5 x 23 cm"
   paperType?: string; // e.g. "Bookpaper 57gr", "HVS 70gr"
@@ -153,6 +182,7 @@ export interface RoyaltyRecord {
   authorName: string;
   authorEmail: string;
   bookTitle: string;
+  periodMonth?: string;
   channel: 'whatsapp' | 'shopee' | 'google_play' | 'website';
   copiesSold: number;
   unitPrice: number;
@@ -384,6 +414,7 @@ export interface BookOrder {
   customerEmail: string;
   customerPhone: string;
   shippingAddress: string;
+  kelurahan?: string;
   province: string;
   city: string;
   postalCode: string;

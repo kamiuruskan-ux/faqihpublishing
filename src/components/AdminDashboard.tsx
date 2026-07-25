@@ -23,6 +23,8 @@ import {
   Search, 
   CheckCircle2, 
   Clock, 
+  Building2,
+  CreditCard, 
   ChevronRight, 
   Edit, 
   Trash2,
@@ -48,7 +50,9 @@ import {
   Download,
   Info,
   Lock,
-  TrendingUp
+  TrendingUp,
+  QrCode,
+  Upload
 } from 'lucide-react';
 import { syncToGoogleSheets } from '../lib/googleSheetsService';
 
@@ -147,6 +151,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Package Management State
   const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(safePackages);
   const [packageSaveMsg, setPackageSaveMsg] = useState('');
+
+  React.useEffect(() => {
+    if (Array.isArray(packages) && packages.length > 0) {
+      setLocalPackages(packages);
+    }
+  }, [packages]);
 
   // CMS Form state with initial values
   const [cmsForm, setCmsForm] = useState<SiteCMSConfig>(() => {
@@ -326,12 +336,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (onUpdatePackages) {
       onUpdatePackages(localPackages);
     }
-    setPackageSaveMsg('Manajemen paket & tarif penerbitan berhasil disimpan!');
+    setPackageSaveMsg('Manajemen paket & tarif penerbitan berhasil disimpan & tersinkronkan!');
     setTimeout(() => setPackageSaveMsg(''), 3500);
   };
 
   const handleUpdatePackage = (pkgId: string, fields: Partial<PublishingPackage>) => {
-    setLocalPackages(prev => prev.map(p => p.id === pkgId ? { ...p, ...fields } : p));
+    setLocalPackages(prev => {
+      const updated = prev.map(p => p.id === pkgId ? { ...p, ...fields } : p);
+      if (onUpdatePackages) onUpdatePackages(updated);
+      return updated;
+    });
   };
 
   const handleAddPackage = () => {
@@ -352,12 +366,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         'Distribusi 4 Channel (WA, Shopee, Play Books, Web)'
       ]
     };
-    setLocalPackages(prev => [...prev, newPkg]);
+    setLocalPackages(prev => {
+      const updated = [...prev, newPkg];
+      if (onUpdatePackages) onUpdatePackages(updated);
+      return updated;
+    });
+    setPackageSaveMsg('Paket baru berhasil ditambahkan dan langsung tersinkron di website!');
+    setTimeout(() => setPackageSaveMsg(''), 3500);
   };
 
   const handleDeletePackage = (pkgId: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus paket penerbitan ini?')) {
-      setLocalPackages(prev => prev.filter(p => p.id !== pkgId));
+      setLocalPackages(prev => {
+        const updated = prev.filter(p => p.id !== pkgId);
+        if (onUpdatePackages) onUpdatePackages(updated);
+        return updated;
+      });
+      setPackageSaveMsg('Paket berhasil dihapus dan langsung tersinkron!');
+      setTimeout(() => setPackageSaveMsg(''), 3500);
     }
   };
 
@@ -656,6 +682,119 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     />
                   </div>
 
+                  <div className="col-span-1 md:col-span-2 space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Poin Keunggulan Hero (4 Poin Utama, 1 Poin Per Baris)</label>
+                    <textarea
+                      rows={4}
+                      value={(cmsForm.heroBullets || [
+                        '100% Hak Cipta Tetap Milik Penulis',
+                        'ISBN Resmi Perpusnas RI',
+                        'Didampingi Editor Senior & Layouter Pro',
+                        'Distribusi Shopee & Tokopedia'
+                      ]).join('\n')}
+                      onChange={(e) => setCmsForm({
+                        ...cmsForm,
+                        heroBullets: e.target.value.split('\n').filter(b => b.trim().length > 0)
+                      })}
+                      placeholder={'100% Hak Cipta Tetap Milik Penulis\nISBN Resmi Perpusnas RI\nDidampingi Editor Senior & Layouter Pro\nDistribusi Shopee & Tokopedia'}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 focus:outline-none focus:border-amber-500 font-mono text-xs leading-relaxed"
+                    />
+                  </div>
+
+                  {/* Hero Statistics Settings */}
+                  <div className="col-span-1 md:col-span-2 p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <label className="font-semibold text-slate-200 text-sm">Bagian Statistik (Counter Bar) Hero</label>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${cmsForm.showStats ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
+                            {cmsForm.showStats ? 'Ditampilkan' : 'Disembunyikan'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">Kontrol tampilkan/sembunyikan counter angka di bawah tombol CTA Hero</p>
+                      </div>
+
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={cmsForm.showStats ?? false}
+                          onChange={(e) => setCmsForm({ ...cmsForm, showStats: e.target.checked })}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                      </label>
+                    </div>
+
+                    {cmsForm.showStats && (
+                      <div className="space-y-4 pt-1 animate-fadeIn">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-slate-300">Sumber Data Angka Statistik:</label>
+                          <div className="inline-flex rounded-lg bg-slate-900 p-1 border border-slate-800 text-xs font-medium">
+                            <button
+                              type="button"
+                              onClick={() => setCmsForm({ ...cmsForm, statsMode: 'manual' })}
+                              className={`px-3 py-1 rounded-md transition-all ${(!cmsForm.statsMode || cmsForm.statsMode === 'manual') ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'}`}
+                            >
+                              Manual (Custom Teks)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCmsForm({ ...cmsForm, statsMode: 'auto' })}
+                              className={`px-3 py-1 rounded-md transition-all ${cmsForm.statsMode === 'auto' ? 'bg-amber-500 text-slate-950 font-bold shadow' : 'text-slate-400 hover:text-white'}`}
+                            >
+                              Otomatis (System Database)
+                            </button>
+                          </div>
+                        </div>
+
+                        {cmsForm.statsMode === 'auto' ? (
+                          <div className="p-3.5 rounded-lg bg-sky-950/40 border border-sky-800/40 text-xs text-sky-200">
+                            💡 <strong>Mode Otomatis Aktif:</strong> Angka statistik (Buku Terbit, Penulis Terdaftar, ISBN Resmi) akan dihitung secara real-time secara dinamis berdasarkan total data naskah & buku di sistem.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="space-y-1">
+                              <label className="text-xs text-slate-400 font-medium block">Buku Terbit</label>
+                              <input
+                                type="text"
+                                value={cmsForm.statBooksPublished || '250+'}
+                                onChange={(e) => setCmsForm({ ...cmsForm, statBooksPublished: e.target.value })}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-400 font-bold text-sm focus:outline-none focus:border-amber-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-xs text-slate-400 font-medium block">Penulis Terdaftar</label>
+                              <input
+                                type="text"
+                                value={cmsForm.statAuthorsRegistered || '180+'}
+                                onChange={(e) => setCmsForm({ ...cmsForm, statAuthorsRegistered: e.target.value })}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-sm focus:outline-none focus:border-amber-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-xs text-slate-400 font-medium block">ISBN Resmi</label>
+                              <input
+                                type="text"
+                                value={cmsForm.statIsbnIssued || '240+'}
+                                onChange={(e) => setCmsForm({ ...cmsForm, statIsbnIssued: e.target.value })}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-400 font-bold text-sm focus:outline-none focus:border-amber-500"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-xs text-slate-400 font-medium block">Rating Penulis</label>
+                              <input
+                                type="text"
+                                value={cmsForm.statAuthorRating || '4.9'}
+                                onChange={(e) => setCmsForm({ ...cmsForm, statAuthorRating: e.target.value })}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-400 font-bold text-sm focus:outline-none focus:border-amber-500"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="space-y-1.5">
                     <label className="font-semibold text-slate-300 block">Judul Banner CTA Bottom</label>
                     <input
@@ -757,6 +896,203 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold focus:outline-none"
                       placeholder="admin"
                     />
+                  </div>
+
+                  {/* INFORMASI REKENING RESMI & QRIS PEMBAYARAN */}
+                  <div className="col-span-1 sm:col-span-2 pt-6 border-t border-slate-800 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h4 className="font-bold text-emerald-400 text-sm uppercase tracking-wider flex items-center gap-2">
+                          <CreditCard className="w-4 h-4 text-emerald-400" /> Pengaturan Rekening Resmi & QRIS Pembayaran
+                        </h4>
+                        <p className="text-xs text-slate-400 leading-relaxed mt-0.5">
+                          Atur rekening bank resmi penerbit (bisa bebas ketik nama bank, tambah, atau hapus rekening). Otomatis tampil di Checkout Pembelian, Tagihan Paket, & Order Cetak Penulis.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newAcc = {
+                            id: `bank-${Date.now()}`,
+                            bankName: '',
+                            accountNumber: '',
+                            accountHolder: cmsForm.companyLegalName || 'CV Faqih Karya Publishing'
+                          };
+                          const currentList = Array.isArray(cmsForm.officialBankAccounts) && cmsForm.officialBankAccounts.length > 0
+                            ? cmsForm.officialBankAccounts
+                            : [
+                                { id: 'bank-bca', bankName: 'Bank BCA', accountNumber: cmsForm.bankBcaNumber || '783-091-8899', accountHolder: cmsForm.bankBcaHolder || 'CV Faqih Karya Publishing' },
+                                { id: 'bank-mandiri', bankName: 'Bank Mandiri', accountNumber: cmsForm.bankMandiriNumber || '137-00-1928-0012', accountHolder: cmsForm.bankMandiriHolder || 'CV Faqih Karya Publishing' },
+                                { id: 'bank-bri', bankName: 'Bank BRI', accountNumber: cmsForm.bankBriNumber || '0112-01-002891-50-3', accountHolder: cmsForm.bankBriHolder || 'CV Faqih Karya Publishing' }
+                              ];
+                          setCmsForm({ ...cmsForm, officialBankAccounts: [...currentList, newAcc] });
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow shrink-0 self-start sm:self-auto"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>+ Tambah Rekening Resmi Baru</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {(
+                        Array.isArray(cmsForm.officialBankAccounts) && cmsForm.officialBankAccounts.length > 0
+                          ? cmsForm.officialBankAccounts
+                          : [
+                              { id: 'bank-bca', bankName: 'Bank BCA', accountNumber: cmsForm.bankBcaNumber || '783-091-8899', accountHolder: cmsForm.bankBcaHolder || 'CV Faqih Karya Publishing' },
+                              { id: 'bank-mandiri', bankName: 'Bank Mandiri', accountNumber: cmsForm.bankMandiriNumber || '137-00-1928-0012', accountHolder: cmsForm.bankMandiriHolder || 'CV Faqih Karya Publishing' },
+                              { id: 'bank-bri', bankName: 'Bank BRI', accountNumber: cmsForm.bankBriNumber || '0112-01-002891-50-3', accountHolder: cmsForm.bankBriHolder || 'CV Faqih Karya Publishing' }
+                            ]
+                      ).map((acc, index, arrayList) => (
+                        <div key={acc.id || index} className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-2.5 relative">
+                          <div className="flex items-center justify-between pb-1 border-b border-slate-800/80">
+                            <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                              <Building2 className="w-3.5 h-3.5" /> Rekening #{index + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updatedList = arrayList.filter((_, i) => i !== index);
+                                setCmsForm({ ...cmsForm, officialBankAccounts: updatedList });
+                              }}
+                              className="text-red-400 hover:text-red-300 p-1 rounded hover:bg-red-950/50 text-[11px] font-bold flex items-center gap-1 transition"
+                              title="Hapus Rekening Ini"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Hapus
+                            </button>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold text-slate-300 block">
+                              Nama Bank (Bisa Ketik Sendiri)
+                            </label>
+                            <input
+                              type="text"
+                              value={acc.bankName}
+                              onChange={(e) => {
+                                const list = [...arrayList];
+                                list[index] = { ...list[index], bankName: e.target.value };
+                                setCmsForm({ ...cmsForm, officialBankAccounts: list });
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold text-xs focus:outline-none focus:border-emerald-500"
+                              placeholder="Contoh: Bank BCA, Bank Syariah Indonesia (BSI), Bank DKI, Danamon..."
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold text-slate-300 block">
+                              Nomor Rekening
+                            </label>
+                            <input
+                              type="text"
+                              value={acc.accountNumber}
+                              onChange={(e) => {
+                                const list = [...arrayList];
+                                list[index] = { ...list[index], accountNumber: e.target.value };
+                                setCmsForm({ ...cmsForm, officialBankAccounts: list });
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-300 font-mono font-bold text-xs focus:outline-none focus:border-emerald-500"
+                              placeholder="Contoh: 783-091-8899 atau 137-00-1928"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold text-slate-400 block">
+                              Atas Nama (a.n.)
+                            </label>
+                            <input
+                              type="text"
+                              value={acc.accountHolder}
+                              onChange={(e) => {
+                                const list = [...arrayList];
+                                list[index] = { ...list[index], accountHolder: e.target.value };
+                                setCmsForm({ ...cmsForm, officialBankAccounts: list });
+                              }}
+                              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+                              placeholder="Contoh: CV Faqih Karya Publishing"
+                            />
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* Default Author Print Price */}
+                      <div className="space-y-1.5 p-4 bg-slate-950 rounded-2xl border border-sky-500/30 sm:col-span-2">
+                        <label className="font-bold text-sky-400 text-xs block">Harga Cetak Khusus Penulis (Default Global)</label>
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400 font-mono text-xs font-bold">Rp</span>
+                          <input
+                            type="number"
+                            value={cmsForm.defaultAuthorPrintPrice || 25000}
+                            onChange={(e) => setCmsForm({ ...cmsForm, defaultAuthorPrintPrice: Number(e.target.value) || 25000 })}
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sky-300 font-mono font-bold text-xs focus:outline-none focus:border-sky-500"
+                          />
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-1">
+                          Berlaku jika proyek naskah belum disetel harga khususnya secara spesifik di Monitoring Naskah.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* QRIS Upload Section */}
+                    <div className="p-4 bg-slate-950 rounded-2xl border border-emerald-500/30 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <label className="font-bold text-emerald-300 text-xs block flex items-center gap-1.5">
+                            <QrCode className="w-4 h-4 text-emerald-400" /> Upload Barcode QRIS Resmi Penerbit
+                          </label>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Unggah foto/gambar QRIS resmi penerbit. Gambar ini akan langsung menggantikan seluruh tampilan QRIS tanpa data dummy.
+                          </p>
+                        </div>
+
+                        <label className="cursor-pointer px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow shrink-0 self-start sm:self-auto">
+                          <Upload className="w-4 h-4" />
+                          <span>Pilih & Upload QRIS</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                alert("Mengunggah gambar QRIS...");
+                                const url = await uploadToStorage(file, `qris/${Date.now()}_${file.name}`);
+                                setCmsForm({ ...cmsForm, qrisImageUrl: url });
+                                alert("Gambar QRIS berhasil diunggah! Klik Simpan Perubahan CMS di bawah untuk menerapkan.");
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah gambar QRIS.");
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {cmsForm.qrisImageUrl ? (
+                        <div className="flex items-center gap-4 bg-slate-900 p-3 rounded-xl border border-emerald-500/40">
+                          <img src={cmsForm.qrisImageUrl} alt="QRIS Resmi" className="w-24 h-24 object-contain rounded-lg bg-white p-1 border border-slate-700 shrink-0" />
+                          <div className="space-y-1 text-xs">
+                            <span className="font-bold text-emerald-400 block">✓ QRIS Resmi Terpasang</span>
+                            <p className="text-slate-300 font-mono text-[11px] truncate max-w-sm">{cmsForm.qrisImageUrl}</p>
+                            <button
+                              type="button"
+                              onClick={() => setCmsForm({ ...cmsForm, qrisImageUrl: '' })}
+                              className="text-rose-400 hover:underline font-bold text-[11px] block pt-1"
+                            >
+                              Hapus QRIS Ini
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-center">
+                          <p className="text-xs text-amber-300 italic">
+                            ⚠️ Belum ada gambar QRIS diunggah. Silakan upload gambar QRIS resmi Anda di atas.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

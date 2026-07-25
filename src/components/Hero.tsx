@@ -1,14 +1,46 @@
 import React from 'react';
-import { ViewMode } from '../types';
-import { Send, MessageCircle, BookOpen, ShieldCheck, Star, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ViewMode, Book, SiteCMSConfig, BookProject } from '../types';
+import { Send, MessageCircle, BookOpen, Star, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
 
-import { SiteCMSConfig } from "../types";
 interface HeroProps {
   onNavigate: (view: ViewMode) => void;
   siteCMS?: SiteCMSConfig;
+  books?: Book[];
+  projects?: BookProject[];
+  featuredBook?: Book;
+  onSelectBook?: (book: Book) => void;
 }
 
-export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
+export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects, featuredBook, onSelectBook }) => {
+  const activeBook = featuredBook || (books && books.length > 0 ? (books.find(b => b.isBestSeller) || books[0]) : null);
+
+  const displayTitle = activeBook?.title || 'Langkah Kecil Memeluk Hari';
+  const displayAuthor = activeBook?.authorName || 'Aradhana Putra, M.Psi.';
+  const displayCategory = activeBook?.category || 'Buku Pengembangan Diri';
+  const displayIsbn = activeBook?.isbn || '978-623-98765-1-2';
+  const displayCover = activeBook?.coverImage || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
+
+  const showStats = siteCMS?.showStats ?? false;
+  const statsMode = siteCMS?.statsMode || 'manual';
+
+  // Calculate stats values
+  const totalBooksCount = books?.length || 0;
+  const totalAuthorsCount = projects ? new Set(projects.map(p => p.authorEmail || p.authorName)).size || projects.length : 0;
+  const totalIsbnCount = books ? books.filter(b => b.isbn && b.isbn.trim() !== '' && b.isbn !== '-').length : 0;
+
+  const statBooks = statsMode === 'auto' ? `${totalBooksCount > 0 ? totalBooksCount : '250'}+` : (siteCMS?.statBooksPublished || '250+');
+  const statAuthors = statsMode === 'auto' ? `${totalAuthorsCount > 0 ? totalAuthorsCount : '180'}+` : (siteCMS?.statAuthorsRegistered || '180+');
+  const statIsbn = statsMode === 'auto' ? `${totalIsbnCount > 0 ? totalIsbnCount : '240'}+` : (siteCMS?.statIsbnIssued || '240+');
+  const statRating = statsMode === 'auto' ? '4.9' : (siteCMS?.statAuthorRating || '4.9');
+
+  const handleBookClick = () => {
+    if (activeBook && onSelectBook) {
+      onSelectBook(activeBook);
+    } else {
+      onNavigate('catalog');
+    }
+  };
+
   return (
     <section className="relative bg-slate-950 text-white overflow-hidden pt-12 pb-20 border-b border-slate-800">
       {/* Background Subtle Gradient Blobs */}
@@ -49,23 +81,18 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
             </p>
 
             {/* Key Value Bullets */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-300 font-medium py-2 max-w-xl mx-auto lg:mx-0">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>100% Hak Cipta Tetap Milik Penulis</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>ISBN Resmi Perpusnas RI</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Didampingi Editor Senior & Layouter Pro</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Distribusi Shopee & Tokopedia</span>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-200 font-medium py-2 max-w-xl mx-auto lg:mx-0">
+              {(siteCMS?.heroBullets && siteCMS.heroBullets.length > 0 ? siteCMS.heroBullets : [
+                '100% Hak Cipta Tetap Milik Penulis',
+                'ISBN Resmi Perpusnas RI',
+                'Didampingi Editor Senior & Layouter Pro',
+                'Distribusi Shopee & Tokopedia'
+              ]).map((bullet, idx) => (
+                <div key={idx} className="flex items-center gap-2 justify-center lg:justify-start">
+                  <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{bullet}</span>
+                </div>
+              ))}
             </div>
 
             {/* CTAs */}
@@ -89,7 +116,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
               </button>
 
               <a
-                href="https://wa.me/6281234567890?text=Halo%20Redaksi%20Faqih%20Publishing,%20saya%20ingin%20konsultasi%20penerbitan%20buku"
+                href={`https://wa.me/${(siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890'}?text=Halo%20Redaksi%20Faqih%20Publishing,%20saya%20ingin%20konsultasi%20penerbitan%20buku`}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-sm font-bold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition-all"
@@ -99,28 +126,30 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
               </a>
             </div>
 
-            {/* Statistics Bar */}
-            <div className="pt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-800/80">
-              <div className="text-center lg:text-left">
-                <p className="font-serif text-2xl sm:text-3xl font-extrabold text-amber-400">250+</p>
-                <p className="text-xs text-slate-400 font-medium">Buku Terbit</p>
-              </div>
-              <div className="text-center lg:text-left">
-                <p className="font-serif text-2xl sm:text-3xl font-extrabold text-white">180+</p>
-                <p className="text-xs text-slate-400 font-medium">Penulis Terdaftar</p>
-              </div>
-              <div className="text-center lg:text-left">
-                <p className="font-serif text-2xl sm:text-3xl font-extrabold text-amber-400">240+</p>
-                <p className="text-xs text-slate-400 font-medium">ISBN Resmi</p>
-              </div>
-              <div className="text-center lg:text-left">
-                <div className="flex items-center justify-center lg:justify-start gap-1 text-amber-400 font-serif text-2xl sm:text-3xl font-extrabold">
-                  <span>4.9</span>
-                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+            {/* Statistics Bar (Hidden by default, configurable in CMS) */}
+            {showStats && (
+              <div className="pt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-800/80 animate-fadeIn">
+                <div className="text-center lg:text-left">
+                  <p className="font-serif text-2xl sm:text-3xl font-extrabold text-amber-400">{statBooks}</p>
+                  <p className="text-xs text-slate-400 font-medium">Buku Terbit</p>
                 </div>
-                <p className="text-xs text-slate-400 font-medium">Rating Penulis</p>
+                <div className="text-center lg:text-left">
+                  <p className="font-serif text-2xl sm:text-3xl font-extrabold text-white">{statAuthors}</p>
+                  <p className="text-xs text-slate-400 font-medium">Penulis Terdaftar</p>
+                </div>
+                <div className="text-center lg:text-left">
+                  <p className="font-serif text-2xl sm:text-3xl font-extrabold text-amber-400">{statIsbn}</p>
+                  <p className="text-xs text-slate-400 font-medium">ISBN Resmi</p>
+                </div>
+                <div className="text-center lg:text-left">
+                  <div className="flex items-center justify-center lg:justify-start gap-1 text-amber-400 font-serif text-2xl sm:text-3xl font-extrabold">
+                    <span>{statRating}</span>
+                    <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                  </div>
+                  <p className="text-xs text-slate-400 font-medium">Rating Penulis</p>
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
 
@@ -133,21 +162,23 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS }) => {
                 <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   Rilisan Bestseller Terbaru
                 </span>
-                <span className="text-xs text-slate-400 font-mono">ISBN: 978-623-98765</span>
+                <span className="text-xs text-slate-400 font-mono">ISBN: {displayIsbn}</span>
               </div>
 
               {/* Book Mockup Frame */}
-              <div className="relative aspect-[3/4] rounded-xl overflow-hidden shadow-2xl border border-slate-700/60 group cursor-pointer"
-                   onClick={() => onNavigate('catalog')}>
+              <div 
+                className="relative aspect-[3/4] rounded-xl overflow-hidden shadow-2xl border border-slate-700/60 group cursor-pointer"
+                onClick={handleBookClick}
+              >
                 <img
-                  src="https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800"
-                  alt="Book Cover Showcase"
+                  src={displayCover}
+                  alt={displayTitle}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent p-6 flex flex-col justify-end">
-                  <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider">Buku Pengembangan Diri</span>
-                  <h3 className="font-serif text-xl font-bold text-white mt-1">Langkah Kecil Memeluk Hari</h3>
-                  <p className="text-xs text-slate-300 mt-0.5">Oleh Aradhana Putra, M.Psi.</p>
+                  <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider">{displayCategory}</span>
+                  <h3 className="font-serif text-xl font-bold text-white mt-1 group-hover:text-amber-300 transition-colors">{displayTitle}</h3>
+                  <p className="text-xs text-slate-300 mt-0.5">Oleh {displayAuthor}</p>
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage } from '../types';
+import React, { useState, useMemo } from 'react';
+import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord } from '../types';
 import { uploadToStorage } from '../lib/storageService';
 import { 
   BookOpen, 
@@ -36,7 +36,8 @@ import {
 interface AuthorDashboardProps {
   session: UserSession;
   projects: BookProject[];
-  royalties?: any[];
+  royalties?: RoyaltyRecord[];
+  siteCMS?: SiteCMSConfig;
   onLogout: () => void;
   onNavigate: (view: any) => void;
   onUpdateProjectDetails?: (updatedProject: BookProject) => void;
@@ -58,18 +59,55 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   session,
   projects,
   royalties,
+  siteCMS,
   onLogout,
   onNavigate,
   onUpdateProjectDetails
 }) => {
-  // Find project matching author's project number or email
+  // Find projects matching author's email or project number
   const authorProjects = projects.filter(
     (p) => 
-      p.projectNumber.toLowerCase() === session.projectNumber?.toLowerCase() ||
-      p.authorEmail.toLowerCase() === session.email?.toLowerCase()
+      (session.email && p.authorEmail.toLowerCase() === session.email.toLowerCase()) ||
+      (session.projectNumber && p.projectNumber.toLowerCase() === session.projectNumber.toLowerCase())
   );
 
-  const activeProject = authorProjects[0] || projects[0]; // Fallback to first demo project if none match
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(
+    authorProjects[0]?.id || projects[0]?.id || ''
+  );
+
+  const activeProject = authorProjects.find(p => p.id === selectedProjectId) || authorProjects[0] || projects[0];
+
+  // Calculate Royalty Statistics for current author matching email, name, or project titles
+  const authorRoyaltyRecords = useMemo(() => {
+    if (!royalties || royalties.length === 0) return [];
+    const authorEmails = new Set<string>();
+    const authorNames = new Set<string>();
+    const projectTitles = new Set<string>();
+    const projectIds = new Set<string>();
+
+    if (session.email) authorEmails.add(session.email.toLowerCase());
+    if (session.authorName) authorNames.add(session.authorName.toLowerCase());
+
+    authorProjects.forEach(p => {
+      if (p.id) projectIds.add(p.id);
+      if (p.authorEmail) authorEmails.add(p.authorEmail.toLowerCase());
+      if (p.authorName) authorNames.add(p.authorName.toLowerCase());
+      if (p.title) projectTitles.add(p.title.toLowerCase());
+    });
+
+    return royalties.filter(r => {
+      if (r.projectId && projectIds.has(r.projectId)) return true;
+      if (r.authorEmail && authorEmails.has(r.authorEmail.toLowerCase())) return true;
+      if (r.authorName && authorNames.has(r.authorName.toLowerCase())) return true;
+      if (r.bookTitle && projectTitles.has(r.bookTitle.toLowerCase())) return true;
+      return false;
+    });
+  }, [royalties, session, authorProjects]);
+
+  const authorTotalCopiesSold = authorRoyaltyRecords.reduce((sum, r) => sum + (r.copiesSold || 0), 0);
+  const authorTotalRoyaltyAmount = authorRoyaltyRecords.reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+  const authorPaidRoyaltyAmount = authorRoyaltyRecords.filter(r => r.payoutStatus === 'Lunas Ditransfer').reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+  const authorPendingRoyaltyAmount = authorRoyaltyRecords.filter(r => r.payoutStatus !== 'Lunas Ditransfer').reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
 
   // State for active view tab inside portal
   const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history'>('progress');
@@ -86,6 +124,14 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   const [authorPrintAddressInput, setAuthorPrintAddressInput] = useState<string>(activeProject?.authorPrintOrderAddress || '');
   const [printFeeFile, setPrintFeeFile] = useState<File | null>(null);
   const [isUploadingPrintFee, setIsUploadingPrintFee] = useState(false);
+
+  // Keep inputs synced when activeProject switches
+  React.useEffect(() => {
+    if (activeProject) {
+      setAuthorCopiesInput(activeProject.authorPrintOrderCopies || 20);
+      setAuthorPrintAddressInput(activeProject.authorPrintOrderAddress || '');
+    }
+  }, [activeProject?.id]);
 
   // Author Chat state
   const [chatInputText, setChatInputText] = useState('');
@@ -294,7 +340,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
         receiptUrl = await uploadToStorage(printFeeFile, `payments/print_${Date.now()}_${printFeeFile.name}`);
       }
 
-      const unitPrice = activeProject.authorPrintPricePerCopy || 25000;
+      const unitPrice = activeProject.authorPrintPricePerCopy || siteCMS?.defaultAuthorPrintPrice || 25000;
       const totalAmount = authorCopiesInput * unitPrice;
       const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
@@ -382,6 +428,82 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
               <span>Keluar</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Multi-Manuscript Switcher Section */}
+      <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-800">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-amber-400" />
+                Portofolio Naskah Penulis
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold border border-amber-500/30">
+                {authorProjects.length} Judul Terdaftar
+              </span>
+            </div>
+            <h2 className="text-lg font-serif font-bold text-white mt-1">
+              Daftar Naskah Buku Dalam Akun Ini
+            </h2>
+            <p className="text-xs text-slate-400">
+              Satu akun Anda dapat mengelola banyak judul naskah sekaligus. Klik naskah di bawah untuk berpindah tampilan.
+            </p>
+          </div>
+
+          <button
+            onClick={() => onNavigate('submit-manuscript')}
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition-all flex items-center gap-2 shadow-lg shadow-amber-500/20 shrink-0"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>➕ Kirim Naskah Baru (Gunakan Akun Ini)</span>
+          </button>
+        </div>
+
+        {/* Manuscript Cards Carousel / Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {authorProjects.map((p) => {
+            const isSelected = p.id === activeProject.id;
+            return (
+              <div
+                key={p.id}
+                onClick={() => setSelectedProjectId(p.id)}
+                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 relative ${
+                  isSelected
+                    ? 'bg-amber-950/20 border-amber-500 shadow-xl ring-1 ring-amber-500/40'
+                    : 'bg-slate-950/70 border-slate-800/80 hover:border-slate-700 hover:bg-slate-950'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-bold text-amber-400">
+                    {p.projectNumber}
+                  </span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                    isSelected ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {isSelected ? '✓ Sedang Ditinjau' : 'Pilih Naskah'}
+                  </span>
+                </div>
+
+                <h3 className="font-serif font-bold text-sm text-white line-clamp-1">
+                  "{p.title}"
+                </h3>
+
+                <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-slate-800/60">
+                  <span className="text-[11px] text-slate-400">{p.genre}</span>
+                  <span className="text-[11px] font-semibold text-emerald-400">{p.status}</span>
+                </div>
+
+                <div className="w-full h-1.5 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-amber-400 rounded-full transition-all duration-300"
+                    style={{ width: `${p.progressPercent}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -734,14 +856,26 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                     <span className="text-[10px] text-slate-500">Termasuk pengurusan ISBN Perpusnas & sertifikat terbit</span>
                   </div>
 
-                  {/* Bank Accounts Info */}
+                  {/* Bank Accounts & QRIS Info */}
                   <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
                     <p className="font-bold text-sky-400 flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5" /> Rekening Resmi Pembayaran:
+                      <Building2 className="w-3.5 h-3.5" /> Rekening Resmi Pembayaran Penerbit:
                     </p>
-                    <div className="space-y-1 text-slate-300 font-mono text-[11px]">
-                      <p><span className="text-slate-500">Mandiri:</span> <strong className="text-white">137-00-1882991-0</strong> a.n. CV Faqih Karya Publishing</p>
-                      <p><span className="text-slate-500">BCA:</span> <strong className="text-white">829-0192-881</strong> a.n. CV Faqih Karya Publishing</p>
+                    <div className="space-y-1.5 text-slate-300 font-mono text-[11px]">
+                      {(
+                        Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
+                          ? siteCMS.officialBankAccounts
+                          : [
+                              { id: 'bca', bankName: 'Bank BCA', accountNumber: siteCMS?.bankBcaNumber || '783-091-8899', accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                              { id: 'mandiri', bankName: 'Bank Mandiri', accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012', accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                              { id: 'bri', bankName: 'Bank BRI', accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3', accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' }
+                            ]
+                      ).map((acc) => (
+                        <p key={acc.id} className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-900 pb-1 last:border-0 last:pb-0">
+                          <span className="text-slate-400 font-sans font-bold">{acc.bankName}:</span>
+                          <span className="font-bold text-white">{acc.accountNumber} <span className="text-slate-400 font-normal font-sans">(a.n. {acc.accountHolder})</span></span>
+                        </p>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -807,7 +941,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                   <div className="p-4 rounded-2xl bg-sky-950/40 border border-sky-500/30 space-y-1">
                     <span className="text-[10px] text-sky-300 uppercase font-bold block">Harga Cetak Khusus Penulis</span>
                     <p className="font-mono text-2xl font-black text-sky-400">
-                      Rp {(activeProject.authorPrintPricePerCopy || 25000).toLocaleString('id-ID')} <span className="text-xs font-sans text-slate-400 font-normal">/ eksemplar</span>
+                      Rp {(activeProject.authorPrintPricePerCopy || siteCMS?.defaultAuthorPrintPrice || 25000).toLocaleString('id-ID')} <span className="text-xs font-sans text-slate-400 font-normal">/ eksemplar</span>
                     </p>
                     <span className="text-[10px] text-slate-400 block">Kualitas Softcover Doff/Glossy, Kertas Bookpaper 72gsm</span>
                   </div>
@@ -832,7 +966,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                   <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-1">
                     <span className="text-[10px] text-emerald-300 uppercase font-bold block">Total Tagihan Otomatis</span>
                     <p className="font-mono text-2xl font-black text-emerald-400">
-                      Rp {(authorCopiesInput * (activeProject.authorPrintPricePerCopy || 25000)).toLocaleString('id-ID')}
+                      Rp {(authorCopiesInput * (activeProject.authorPrintPricePerCopy || siteCMS?.defaultAuthorPrintPrice || 25000)).toLocaleString('id-ID')}
                     </p>
                     <span className="text-[10px] text-slate-400 block">Kalkulasi Otomatis Sesuai Eksemplar</span>
                   </div>
@@ -848,7 +982,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                       rows={2}
                       value={authorPrintAddressInput}
                       onChange={(e) => setAuthorPrintAddressInput(e.target.value)}
-                      placeholder="Masukkan alamat lengkap penerima, RT/RW, Kecamatan, Kota, Kode Pos & No. HP Penerima..."
+                      placeholder="Alamat Lengkap (Jalan, RT/RW, Kelurahan/Desa, Kecamatan, Kota/Kabupaten, Provinsi, Kode Pos) & No. HP Penerima..."
                       className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs placeholder-slate-500 focus:outline-none focus:border-sky-500"
                     />
                   </div>
@@ -1084,24 +1218,70 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
                 <BarChart3 className="w-4 h-4 text-emerald-400" />
-                Laporan Royalti Penulis
+                Laporan Royalti Penulis Real
               </h3>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                Update Bulanan
+                Data Database
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex justify-between items-end border-b border-slate-800/80 pb-2">
-                <span className="text-xs text-slate-400">Buku Terjual (Marketplace & Direct):</span>
-                <span className="font-mono font-bold text-white text-sm">48 Eksemplar</span>
+                <span className="text-xs text-slate-400">Total Buku Terjual:</span>
+                <span className="font-mono font-bold text-white text-sm">
+                  {authorTotalCopiesSold} Eksemplar
+                </span>
               </div>
 
-              <div className="flex justify-between items-end">
-                <span className="text-xs text-slate-400">Akumulasi Royalti Anda:</span>
-                <span className="font-mono font-extrabold text-emerald-400 text-base">Rp 1.440.000</span>
+              <div className="flex justify-between items-end border-b border-slate-800/80 pb-2">
+                <span className="text-xs text-slate-400">Total Hak Royalti Anda:</span>
+                <span className="font-mono font-extrabold text-emerald-400 text-base">
+                  Rp {authorTotalRoyaltyAmount.toLocaleString('id-ID')}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-emerald-400 flex items-center gap-1 font-semibold">
+                  <CheckCircle2 className="w-3 h-3" /> Lunas Ditransfer:
+                </span>
+                <span className="font-mono font-bold text-emerald-300">
+                  Rp {authorPaidRoyaltyAmount.toLocaleString('id-ID')}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-amber-400 flex items-center gap-1 font-semibold">
+                  <Clock className="w-3 h-3" /> Menunggu Transfer:
+                </span>
+                <span className="font-mono font-bold text-amber-300">
+                  Rp {authorPendingRoyaltyAmount.toLocaleString('id-ID')}
+                </span>
               </div>
             </div>
+
+            {authorRoyaltyRecords.length > 0 && (
+              <div className="space-y-2 pt-1 border-t border-slate-800/60">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Rincian Per Periode Penjualan:
+                </p>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {authorRoyaltyRecords.map((r) => (
+                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
+                      <div className="flex justify-between text-slate-300">
+                        <span className="font-bold">{r.periodMonth || `Kanal ${r.channel.toUpperCase()}`}</span>
+                        <span className="font-mono font-bold text-emerald-400">Rp {r.authorRoyaltyAmount.toLocaleString('id-ID')}</span>
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-400">
+                        <span>{r.copiesSold} eksemplar terjual</span>
+                        <span className={r.payoutStatus === 'Lunas Ditransfer' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                          {r.payoutStatus}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <p className="text-[11px] text-slate-500 leading-normal">
               * Royalty dikirimkan langsung ke rekening penulis setiap tanggal 25 bulan berjalan.

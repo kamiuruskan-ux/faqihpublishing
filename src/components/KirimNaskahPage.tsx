@@ -1,6 +1,7 @@
 import { uploadToStorage } from '../lib/storageService';
-import React, { useState } from 'react';
-import { ViewMode, SiteCMSConfig } from '../types';
+import React, { useState, useEffect } from 'react';
+import { ViewMode, SiteCMSConfig, UserSession, BookProject, PublishingPackage } from '../types';
+import { INITIAL_PACKAGES } from '../data/mockData';
 import { 
   Send, 
   Sparkles, 
@@ -24,13 +25,21 @@ interface KirimNaskahPageProps {
   onNavigate: (view: ViewMode) => void;
   onProjectCreated?: (newProject: any) => void;
   siteCMS?: SiteCMSConfig;
+  userSession?: UserSession;
+  projects?: BookProject[];
+  packages?: PublishingPackage[];
 }
 
 export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   onNavigate,
   onProjectCreated,
-  siteCMS
+  siteCMS,
+  userSession,
+  projects = [],
+  packages = []
 }) => {
+  const availablePackages = packages && packages.length > 0 ? packages : INITIAL_PACKAGES;
+
   const [step, setStep] = useState<number>(1);
 
   // Form state
@@ -40,12 +49,39 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [city, setCity] = useState('');
   const [authorPassword, setAuthorPassword] = useState('');
 
+  // Prefill when logged in as author
+  React.useEffect(() => {
+    if (userSession && userSession.role === 'author') {
+      if (userSession.email && !email) setEmail(userSession.email);
+      if (userSession.authorName && !authorName) setAuthorName(userSession.authorName);
+
+      const existing = projects.find(p => p.authorEmail.toLowerCase() === userSession.email?.toLowerCase());
+      if (existing) {
+        if (existing.authorPhone && !phone) setPhone(existing.authorPhone);
+        if (existing.authorPassword && !authorPassword) setAuthorPassword(existing.authorPassword);
+      }
+    }
+  }, [userSession, projects]);
+
+  const existingAuthorProjects = projects.filter(
+    p => email.trim() && p.authorEmail.toLowerCase() === email.trim().toLowerCase()
+  );
+
   const [bookTitle, setBookTitle] = useState('');
   const [genre, setGenre] = useState('Pengembangan Diri');
   const [pageCount, setPageCount] = useState<number>(180);
   const [synopsis, setSynopsis] = useState('');
 
-  const [selectedPackage, setSelectedPackage] = useState('Paket Reguler');
+  const [selectedPackage, setSelectedPackage] = useState<string>(() => {
+    return availablePackages[0]?.name || 'Paket Reguler';
+  });
+
+  useEffect(() => {
+    if (availablePackages.length > 0 && !availablePackages.some(p => p.name === selectedPackage)) {
+      setSelectedPackage(availablePackages[0].name);
+    }
+  }, [availablePackages]);
+
   const [publishingType, setPublishingType] = useState<string>('ISBN_QRCBN');
   const [fileName, setFileName] = useState('');
   const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
@@ -93,6 +129,9 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
     const projNo = `AKS-2026-${Math.floor(100 + Math.random() * 900)}`;
     setGeneratedProjectNo(projNo);
 
+    const chosenPkgObj = availablePackages.find(p => p.name === selectedPackage);
+    const targetCopies = chosenPkgObj ? chosenPkgObj.includedCopies : 15;
+
     const newProject = {
       id: `prj-${Date.now()}`,
       projectNumber: projNo,
@@ -104,9 +143,9 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       authorPassword: authorPassword || '123456',
       status: 'Menunggu Editing',
       selectedPackage,
-      publishingType,
+      publishingType: publishingType || 'ISBN_QRCBN',
       estimatedPageCount: Number(pageCount),
-      targetCopies: selectedPackage === 'Paket Hemat' ? 5 : selectedPackage === 'Paket Reguler' ? 15 : 30,
+      targetCopies,
       progressPercent: 15,
       startDate: new Date().toISOString().split('T')[0],
       updatedAt: new Date().toISOString().split('T')[0],
@@ -203,10 +242,36 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
           {/* STEP 1: Author Info */}
           {step === 1 && (
             <div className="space-y-6">
-              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
-                <User className="w-5 h-5 text-amber-400" />
-                <span>Langkah 1: Identitas Penulis</span>
-              </h3>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                  <User className="w-5 h-5 text-amber-400" />
+                  <span>Langkah 1: Identitas Penulis</span>
+                </h3>
+
+                {userSession?.role === 'author' && (
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 self-start">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> Sesi Login Penulis Aktif
+                  </span>
+                )}
+              </div>
+
+              {existingAuthorProjects.length > 0 && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-amber-400" />
+                      Akun Penulis Terdeteksi: {existingAuthorProjects[0].authorName}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold border border-emerald-500/30">
+                      {existingAuthorProjects.length} Naskah Terdaftar
+                    </span>
+                  </div>
+                  <p className="text-slate-300 leading-relaxed">
+                    Email <strong className="text-amber-300">{email}</strong> telah memiliki {existingAuthorProjects.length} naskah terdaftar ({existingAuthorProjects.map(p => `"${p.title}"`).join(', ')}).
+                    Naskah baru ini akan otomatis ditambahkan ke akun Anda <strong>tanpa menghapus data naskah terdahulu</strong>.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -428,113 +493,52 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
             </div>
           )}
 
-          {/* STEP 3: Package Selection & Publishing Standard & File Attachment */}
+          {/* STEP 3: Package Selection & File Attachment */}
           {step === 3 && (
             <form onSubmit={handleSubmitManuscript} className="space-y-6">
               <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
                 <Package className="w-5 h-5 text-amber-400" />
-                <span>Langkah 3: Legalitas Terbit, Pilih Paket & Lampirkan Berkas</span>
+                <span>Langkah 3: Pilih Paket Terbit & Lampirkan Berkas</span>
               </h3>
-
-              {/* Legalitas Choice: ISBN vs QRCBN vs Dual */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-300">Pilih Jenis Legalitas Penerbitan Buku *</label>
-                  <span className="text-[11px] text-amber-400 font-medium">Bisa pilih ISBN & QRCBN sekaligus!</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  
-                  {/* Option 1: ISBN & QRCBN Sekaligus (Dual) */}
-                  <div
-                    onClick={() => setPublishingType('ISBN_QRCBN')}
-                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative md:col-span-1 ${
-                      publishingType === 'ISBN_QRCBN' || publishingType === 'ISBN & QRCBN'
-                        ? 'border-emerald-500 bg-emerald-950/20 shadow-lg shadow-emerald-500/10 ring-1 ring-emerald-500/40' 
-                        : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-400" />
-                        <span>ISBN + QRCBN (Keduanya)</span>
-                      </span>
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold uppercase">Rekomendasi Utama</span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-snug">
-                      Dapatkan legalitas terbit komplit! Terdaftar resmi Perpusnas RI sekaligus QR Code verifikasi digital instant.
-                    </p>
-                    <p className="text-[10px] text-emerald-400 font-bold">
-                      ✓ Cetak Ber-ISBN + Versi Digital QRCBN
-                    </p>
-                  </div>
-
-                  {/* Option 2: ISBN Only */}
-                  <div
-                    onClick={() => setPublishingType('ISBN')}
-                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
-                      publishingType === 'ISBN' ? 'border-amber-500 shadow-lg shadow-amber-500/10' : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
-                        <Award className="w-4 h-4 text-amber-400" />
-                        <span>Hanya ISBN Perpusnas</span>
-                      </span>
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold">Cetak Resmi</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      Terdaftar di Perpusnas RI. Cocok untuk syarat PAK KUM Dosen, Guru, & Penulis Umum.
-                    </p>
-                    <p className="text-[10px] text-amber-300 font-medium">
-                      *Wajib Surat Pernyataan Keaslian.
-                    </p>
-                  </div>
-
-                  {/* Option 3: QRCBN Only */}
-                  <div
-                    onClick={() => setPublishingType('QRCBN')}
-                    className={`p-4 rounded-2xl border bg-slate-950 transition-all cursor-pointer space-y-2 relative ${
-                      publishingType === 'QRCBN' ? 'border-sky-500 shadow-lg shadow-sky-500/10' : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif font-bold text-sm text-white flex items-center gap-2">
-                        <BrainCircuit className="w-4 h-4 text-sky-400" />
-                        <span>Hanya QRCBN Digital</span>
-                      </span>
-                      <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded font-bold">Terbit 1x24 Jam</span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      Pengodean QR verifikasi digital instant tanpa antrean Perpusnas & tanpa wajib deposit fisik.
-                    </p>
-                    <p className="text-[10px] text-sky-300 font-medium">
-                      *Cocok untuk e-book & terbit cepat.
-                    </p>
-                  </div>
-
-                </div>
-              </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-3">Pilih Paket Terbit yang Diinginkan *</label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {[
-                    { name: 'Paket Hemat', price: 'Rp 950.000', copies: '5 Kopi' },
-                    { name: 'Paket Reguler', price: 'Rp 1.850.000', copies: '15 Kopi (Best Value)' },
-                    { name: 'Paket Premium', price: 'Rp 3.450.000', copies: '30 Kopi VIP' }
-                  ].map((p) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {availablePackages.map((p) => (
                     <div
-                      key={p.name}
+                      key={p.id || p.name}
                       onClick={() => setSelectedPackage(p.name)}
-                      className={`p-4 rounded-2xl border cursor-pointer transition-all ${
+                      className={`p-4 rounded-2xl border cursor-pointer transition-all relative flex flex-col justify-between ${
                         selectedPackage === p.name
-                          ? 'bg-amber-500/20 border-amber-500 text-white shadow-lg'
+                          ? 'bg-amber-500/20 border-amber-500 text-white shadow-lg shadow-amber-500/10 ring-1 ring-amber-500/40'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
                       }`}
                     >
-                      <h4 className="font-bold text-sm text-white">{p.name}</h4>
-                      <p className="text-amber-400 font-serif font-bold text-sm mt-1">{p.price}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{p.copies}</p>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-serif font-bold text-sm text-white">{p.name}</h4>
+                          {p.popular && (
+                            <span className="text-[9px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold uppercase shrink-0">
+                              Populer
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-amber-400 font-serif font-bold text-base mt-1">
+                          Rp {p.price ? p.price.toLocaleString('id-ID') : '0'}
+                        </p>
+                        <p className="text-[11px] text-slate-300 font-medium mt-1">
+                          ✓ {p.includedCopies || 0} Eksemplar • {p.turnaroundTime || 'Proses Cepat'}
+                        </p>
+                        {p.tagline && (
+                          <p className="text-[10px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                            {p.tagline}
+                          </p>
+                        )}
+                      </div>
+                      
+                      <div className="mt-3 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400">
+                        <span className="text-emerald-400 font-bold">•</span> Termasuk ISBN / Legalitas Terbit
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -708,6 +712,18 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                 <p className="text-slate-300 text-xs max-w-md mx-auto leading-relaxed">
                   Terima kasih, <strong>{authorName}</strong>. Naskah berjudul <strong>"{bookTitle}"</strong> telah terdaftar di database penerbitan CV Faqih Karya Publishing.
                 </p>
+
+                {existingAuthorProjects.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 max-w-md mx-auto text-xs text-emerald-300 font-medium space-y-1">
+                    <div className="font-bold text-emerald-300 flex items-center justify-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-emerald-400" />
+                      <span>Naskah Tambahan Berhasil Terhubung Ke Akun Anda!</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px]">
+                      Anda sekarang memiliki <strong>{existingAuthorProjects.length + 1} judul naskah terdaftar</strong> di bawah akun email <strong>{email}</strong>.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Automatic Author Login Credentials Box */}

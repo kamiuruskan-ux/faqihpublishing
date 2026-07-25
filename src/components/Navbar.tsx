@@ -181,16 +181,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <User className="w-3.5 h-3.5 text-sky-400" />
                   <span>Login Penulis</span>
                 </button>
-
-                <button
-                  onClick={() => onOpenAuthModal('admin')}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-colors"
-                  id="btn-login-admin"
-                  title="Panel Login Admin Redaksi"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Login Admin</span>
-                </button>
               </div>
             )}
 
@@ -247,13 +237,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Penulis</span>
             </button>
             <button
-              onClick={() => onOpenAuthModal('admin')}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-amber-500 text-slate-950"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin</span>
-            </button>
-            <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
             >
@@ -290,29 +273,64 @@ export const Navbar: React.FC<NavbarProps> = ({
           ))}
           
           <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
+            {userSession.role === 'admin' || userSession.role === 'superadmin' ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => {
+                    onNavigate('admin-dashboard');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{userSession.role === 'superadmin' ? 'Super Admin CMS' : 'Panel Admin Redaksi'}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onLogout();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Keluar / Logout</span>
+                </button>
+              </div>
+            ) : userSession.role === 'author' ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => {
+                    onNavigate('author-dashboard');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Portal Penulis ({userSession.authorName || 'Aktif'})</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onLogout();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Keluar / Logout</span>
+                </button>
+              </div>
+            ) : (
               <button
                 onClick={() => {
                   onOpenAuthModal('author');
                   setMobileMenuOpen(false);
                 }}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>Login Penulis</span>
               </button>
-
-              <button
-                onClick={() => {
-                  onOpenAuthModal('admin');
-                  setMobileMenuOpen(false);
-                }}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Login Admin</span>
-              </button>
-            </div>
+            )}
 
             <button
               onClick={() => {

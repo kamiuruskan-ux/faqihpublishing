@@ -108,7 +108,11 @@ export default function App() {
   const [books, setBooks] = useState<Book[]>(() => {
     try {
       const saved = localStorage.getItem('faqih_books');
-      return saved ? JSON.parse(saved) : INITIAL_BOOKS;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      return INITIAL_BOOKS;
     } catch (e) {
       return INITIAL_BOOKS;
     }
@@ -426,11 +430,10 @@ export default function App() {
   };
 
   const handleProjectCreated = (newProject: BookProject) => {
-    setProjects(prev => {
-      const updated = [newProject, ...prev];
-      SyncService.push({ projects: updated }, { projects: prev });
-      return updated;
-    });
+    const updated = [newProject, ...projects];
+    setProjects(updated);
+    try { localStorage.setItem('faqih_projects', JSON.stringify(updated)); } catch (e) {}
+    SyncService.push({ projects: updated }).catch(err => console.error('Sync push error:', err));
 
     // Automatically authenticate author session with generated credentials
     setUserSession({
@@ -442,19 +445,17 @@ export default function App() {
   };
 
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {
-    setProjects(prev => {
-      const next = prev.map(p => p.id === projectId ? { ...p, status: newStatus } : p);
-      SyncService.push({ projects: next }, { projects: prev });
-      return next;
-    });
+    const next = projects.map(p => p.id === projectId ? { ...p, status: newStatus } : p);
+    setProjects(next);
+    try { localStorage.setItem('faqih_projects', JSON.stringify(next)); } catch (e) {}
+    SyncService.push({ projects: next }).catch(err => console.error('Sync push error:', err));
   };
 
   const handleUpdateProjectDetails = (updatedProject: BookProject) => {
-    setProjects(prev => {
-      const next = prev.map(p => p.id === updatedProject.id ? updatedProject : p);
-      SyncService.push({ projects: next }, { projects: prev });
-      return next;
-    });
+    const next = projects.map(p => p.id === updatedProject.id ? updatedProject : p);
+    setProjects(next);
+    try { localStorage.setItem('faqih_projects', JSON.stringify(next)); } catch (e) {}
+    SyncService.push({ projects: next }).catch(err => console.error('Sync push error:', err));
   };
 
   return (
@@ -480,7 +481,7 @@ export default function App() {
         {/* HOME VIEW */}
         {currentView === 'home' && (
           <>
-            <Hero onNavigate={handleNavigate} siteCMS={siteCMS} />
+            <Hero onNavigate={handleNavigate} siteCMS={siteCMS} books={books} projects={projects} onSelectBook={handleSelectBook} />
             <WhyChooseUs />
             <WorkflowSection siteCMS={siteCMS} />
             <PackagesSection onNavigate={handleNavigate} packages={packages} />
@@ -571,6 +572,9 @@ export default function App() {
             onNavigate={handleNavigate}
             onProjectCreated={handleProjectCreated}
             siteCMS={siteCMS}
+            userSession={userSession}
+            projects={projects}
+            packages={packages}
           />
         )}
 
@@ -578,6 +582,7 @@ export default function App() {
         {currentView === 'author-dashboard' && userSession.role === 'author' && (
           <AuthorDashboard
             royalties={royalties}
+            siteCMS={siteCMS}
             session={userSession}
             projects={projects}
             onNavigate={handleNavigate}
@@ -671,6 +676,7 @@ export default function App() {
       <CheckoutModal
         isOpen={isCheckoutOpen}
         items={cartItems}
+        siteCMS={siteCMS}
         onClose={() => setIsCheckoutOpen(false)}
         onSuccessOrder={() => {
           setCartItems([]);

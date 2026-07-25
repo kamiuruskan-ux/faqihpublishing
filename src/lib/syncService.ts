@@ -16,7 +16,20 @@ export class SyncService {
       // If database is completely empty, seed initial data
       if (booksSnap.empty && projectsSnap.empty && packagesSnap.empty) {
         await this.seedInitialData();
-        return await this.pull();
+        const [bS, prS, paS, rS, cS] = await Promise.all([
+          getDocs(collection(db, 'books')),
+          getDocs(collection(db, 'book_projects')),
+          getDocs(collection(db, 'publishing_packages')),
+          getDocs(collection(db, 'royalty_records')),
+          getDocs(collection(db, 'site_cms_config'))
+        ]);
+        return {
+          books: bS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+          projects: prS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+          packages: paS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+          royalties: rS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+          cms: (cS.docs.length > 0 ? { id: cS.docs[0].id, ...cS.docs[0].data() } : DEFAULT_SITE_CMS) as any
+        };
       }
 
       return {
@@ -49,33 +62,53 @@ export class SyncService {
       });
     };
 
-    const unsubBooks = onSnapshot(collection(db, 'books'), (snap) => {
-      currentBooks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      notify();
-    });
-
-    const unsubProjects = onSnapshot(collection(db, 'book_projects'), (snap) => {
-      currentProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      notify();
-    });
-
-    const unsubPackages = onSnapshot(collection(db, 'publishing_packages'), (snap) => {
-      currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      notify();
-    });
-
-    const unsubRoyalties = onSnapshot(collection(db, 'royalty_records'), (snap) => {
-      currentRoyalties = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      notify();
-    });
-
-    const unsubCms = onSnapshot(collection(db, 'site_cms_config'), (snap) => {
-      if (!snap.empty) {
-        const docSnap = snap.docs[0];
-        currentCms = { id: docSnap.id, ...docSnap.data() };
+    const unsubBooks = onSnapshot(
+      collection(db, 'books'),
+      (snap) => {
+        currentBooks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         notify();
-      }
-    });
+      },
+      (err) => console.warn('Firestore books listener error:', err)
+    );
+
+    const unsubProjects = onSnapshot(
+      collection(db, 'book_projects'),
+      (snap) => {
+        currentProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        notify();
+      },
+      (err) => console.warn('Firestore projects listener error:', err)
+    );
+
+    const unsubPackages = onSnapshot(
+      collection(db, 'publishing_packages'),
+      (snap) => {
+        currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        notify();
+      },
+      (err) => console.warn('Firestore packages listener error:', err)
+    );
+
+    const unsubRoyalties = onSnapshot(
+      collection(db, 'royalty_records'),
+      (snap) => {
+        currentRoyalties = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        notify();
+      },
+      (err) => console.warn('Firestore royalties listener error:', err)
+    );
+
+    const unsubCms = onSnapshot(
+      collection(db, 'site_cms_config'),
+      (snap) => {
+        if (!snap.empty) {
+          const docSnap = snap.docs[0];
+          currentCms = { id: docSnap.id, ...docSnap.data() };
+          notify();
+        }
+      },
+      (err) => console.warn('Firestore CMS listener error:', err)
+    );
 
     return () => {
       unsubBooks();

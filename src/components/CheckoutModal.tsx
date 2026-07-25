@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CartItem, BookOrder } from '../types';
+import { CartItem, BookOrder, SiteCMSConfig } from '../types';
 import { 
   X, 
   CheckCircle2, 
@@ -22,6 +22,7 @@ export interface CheckoutModalProps {
   onClose: () => void;
   cartItems?: CartItem[];
   items?: CartItem[];
+  siteCMS?: SiteCMSConfig;
   onCompleteOrder?: (order: BookOrder) => void;
   onSuccessOrder?: (order?: BookOrder) => void;
 }
@@ -31,6 +32,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onClose,
   cartItems: rawCartItems,
   items: rawItems,
+  siteCMS,
   onCompleteOrder,
   onSuccessOrder
 }) => {
@@ -43,16 +45,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
+  const [kelurahan, setKelurahan] = useState('');
   const [city, setCity] = useState('');
   const [province, setProvince] = useState('');
   const [postalCode, setPostalCode] = useState('');
 
   // Courier State
-  const [courier, setCourier] = useState<'JNE' | 'J&T' | 'POS' | 'SiCepat'>('JNE');
+  const [courier, setCourier] = useState<'JNE' | 'J&T' | 'POS' | 'Lion Parcel'>('JNE');
   const [shippingCost, setShippingCost] = useState<number>(15000);
 
   // Payment Method
-  const [paymentMethod, setPaymentMethod] = useState<'BCA' | 'Mandiri' | 'QRIS' | 'VA_BCA'>('BCA');
+  const [paymentMethod, setPaymentMethod] = useState<string>('BCA');
 
   // Proof of Payment
   const [paymentProofUrl, setPaymentProofUrl] = useState('');
@@ -61,6 +64,67 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [completedOrder, setCompletedOrder] = useState<BookOrder | null>(null);
   const [copiedBank, setCopiedBank] = useState(false);
 
+  // Shipping calculation function based on location & courier
+  const calculateShippingFee = (
+    cName: 'JNE' | 'J&T' | 'POS' | 'Lion Parcel',
+    prov: string,
+    ct: string,
+    kel: string
+  ): number => {
+    const p = prov.trim().toLowerCase();
+    const c = ct.trim().toLowerCase();
+    const k = kel.trim().toLowerCase();
+
+    let baseRate = 15000;
+
+    if (p.includes('jawa tengah') || p.includes('jateng') || p.includes('yogyakarta') || p.includes('diy') || p.includes('surakarta') || p.includes('solo')) {
+      baseRate = 10000;
+    } else if (p.includes('jawa barat') || p.includes('jabar') || p.includes('dki') || p.includes('jakarta') || p.includes('banten') || p.includes('jawa timur') || p.includes('jatim')) {
+      baseRate = 14000;
+    } else if (p.includes('bali') || p.includes('sumatera utara') || p.includes('sumut') || p.includes('sumatera selatan') || p.includes('sumsel') || p.includes('lampung') || p.includes('riau') || p.includes('kalimantan')) {
+      baseRate = 22000;
+    } else if (p.includes('sumatera') || p.includes('aceh') || p.includes('sulawesi') || p.includes('ntb')) {
+      baseRate = 28000;
+    } else if (p.includes('ntt') || p.includes('maluku') || p.includes('papua')) {
+      baseRate = 48000;
+    } else if (p.length > 0) {
+      baseRate = 18000;
+    }
+
+    let cityMod = 0;
+    if (c.includes('kabupaten') || c.includes('kab.')) {
+      cityMod = 3000;
+    } else if (c.length > 0) {
+      cityMod = 1000;
+    }
+
+    let kelMod = 0;
+    if (k.length > 0) {
+      kelMod = 1000;
+    }
+
+    const base = baseRate + cityMod + kelMod;
+
+    switch (cName) {
+      case 'POS':
+        return Math.max(8000, Math.round((base * 0.9) / 1000) * 1000);
+      case 'JNE':
+        return Math.max(10000, Math.round((base * 1.0) / 1000) * 1000);
+      case 'Lion Parcel':
+        return Math.max(12000, Math.round((base * 1.08) / 1000) * 1000);
+      case 'J&T':
+        return Math.max(13000, Math.round((base * 1.15) / 1000) * 1000);
+      default:
+        return base;
+    }
+  };
+
+  // Recalculate shipping cost automatically when address or courier changes
+  React.useEffect(() => {
+    const cost = calculateShippingFee(courier, province, city, kelurahan);
+    setShippingCost(cost);
+  }, [courier, province, city, kelurahan]);
+
   const subtotal = list.reduce((acc, item) => {
     const price = item.book.discountPrice || item.book.price;
     return acc + price * item.quantity;
@@ -68,22 +132,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const grandTotal = subtotal + shippingCost;
 
-  const handleCourierChange = (selectedCourier: 'JNE' | 'J&T' | 'POS' | 'SiCepat') => {
+  const handleCourierChange = (selectedCourier: 'JNE' | 'J&T' | 'POS' | 'Lion Parcel') => {
     setCourier(selectedCourier);
-    switch (selectedCourier) {
-      case 'JNE':
-        setShippingCost(15000);
-        break;
-      case 'J&T':
-        setShippingCost(18000);
-        break;
-      case 'POS':
-        setShippingCost(12000);
-        break;
-      case 'SiCepat':
-        setShippingCost(22000);
-        break;
-    }
+    setShippingCost(calculateShippingFee(selectedCourier, province, city, kelurahan));
   };
 
   const handleCreateOrder = (e: React.FormEvent) => {
@@ -94,13 +145,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
 
     const orderId = `ORD-FAQIH-${Date.now().toString().slice(-6)}`;
+    const fullAddrParts = [shippingAddress, kelurahan ? `Kel/Kec. ${kelurahan}` : '', city, province, postalCode].filter(Boolean);
+    const fullAddr = fullAddrParts.join(', ');
+
     const newOrder: BookOrder = {
       id: orderId,
       invoiceNumber: orderId,
       customerName,
       customerEmail,
       customerPhone,
-      shippingAddress: `${shippingAddress}, ${city}, ${province} ${postalCode}`.trim(),
+      shippingAddress: fullAddr,
+      kelurahan,
       province,
       city,
       postalCode,
@@ -223,13 +278,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-300 mb-1">Alamat Lengkap Pengiriman *</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Alamat Jalan & RT/RW *</label>
                   <textarea
                     rows={2}
                     required
-                    placeholder="Jalan, No. Rumah, RT/RW, Kelurahan, Kecamatan"
+                    placeholder="Nama Jalan, Nomor Rumah, RT/RW, Patokan Alamat"
                     value={shippingAddress}
                     onChange={(e) => setShippingAddress(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Kelurahan / Desa & Kecamatan *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Kel. Purwosari, Kec. Laweyan"
+                    value={kelurahan}
+                    onChange={(e) => setKelurahan(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                   />
                 </div>
@@ -239,31 +306,39 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="Surakarta / Yogyakarta / Jakarta"
+                    placeholder="Contoh: Kota Surakarta / Kab. Boyolali"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Provinsi & Kode Pos</label>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-300 mb-1">Provinsi & Kode Pos *</label>
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="Jawa Tengah"
+                      required
+                      placeholder="Contoh: Jawa Tengah"
                       value={province}
                       onChange={(e) => setProvince(e.target.value)}
                       className="w-2/3 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                     <input
                       type="text"
-                      placeholder="57126"
+                      placeholder="Kode Pos (57126)"
                       value={postalCode}
                       onChange={(e) => setPostalCode(e.target.value)}
                       className="w-1/3 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                   </div>
+                </div>
+
+                <div className="sm:col-span-2 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 flex items-center gap-2 text-amber-300 text-[11px]">
+                  <Truck className="w-4 h-4 shrink-0 text-amber-400" />
+                  <span>
+                    💡 Ongkos kirim dihitung otomatis secara real-time berdasarkan kelurahan/kecamatan, kota, dan provinsi tujuan Anda.
+                  </span>
                 </div>
               </div>
             </div>
@@ -276,30 +351,33 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { name: 'JNE', cost: 15000, desc: 'Reguler (2-3 Hari)' },
-                  { name: 'J&T', cost: 18000, desc: 'Express Speed' },
-                  { name: 'POS', cost: 12000, desc: 'POS Hemat Indonesia' },
-                  { name: 'SiCepat', cost: 22000, desc: 'BEST Next Day' }
-                ].map((c) => (
-                  <button
-                    key={c.name}
-                    type="button"
-                    onClick={() => handleCourierChange(c.name as any)}
-                    className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
-                      courier === c.name 
-                        ? 'bg-amber-500/10 border-amber-500 text-white' 
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <div>
-                      <span className="font-bold text-xs text-white block">{c.name}</span>
-                      <span className="text-[10px] text-slate-400 block">{c.desc}</span>
-                    </div>
-                    <span className="font-mono text-amber-400 font-bold mt-2 text-xs">
-                      Rp {c.cost.toLocaleString('id-ID')}
-                    </span>
-                  </button>
-                ))}
+                  { name: 'JNE' as const, desc: 'JNE Reguler (2-3 Hari)' },
+                  { name: 'J&T' as const, desc: 'J&T EZ Speed (1-2 Hari)' },
+                  { name: 'POS' as const, desc: 'POS Kilat Khusus (2-4 Hari)' },
+                  { name: 'Lion Parcel' as const, desc: 'Lion Parcel REGPACK (1-2 Hari)' }
+                ].map((c) => {
+                  const calculatedCost = calculateShippingFee(c.name, province, city, kelurahan);
+                  return (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => handleCourierChange(c.name)}
+                      className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
+                        courier === c.name 
+                          ? 'bg-amber-500/10 border-amber-500 text-white shadow-lg shadow-amber-500/10' 
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <div>
+                        <span className="font-bold text-xs text-white block">{c.name}</span>
+                        <span className="text-[10px] text-slate-400 block leading-tight mt-0.5">{c.desc}</span>
+                      </div>
+                      <span className="font-mono text-amber-400 font-bold mt-2 text-xs">
+                        Rp {calculatedCost.toLocaleString('id-ID')}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -310,43 +388,35 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('BCA')}
-                  className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all ${
-                    paymentMethod === 'BCA' 
-                      ? 'bg-amber-500/10 border-amber-500 text-white' 
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Building2 className="w-5 h-5 text-sky-400" />
-                    <div>
-                      <span className="font-bold text-xs text-white block">Transfer Bank BCA</span>
-                      <span className="text-[10px] text-slate-400">783-091-8899 a.n. CV Faqih</span>
+                {(
+                  Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
+                    ? siteCMS.officialBankAccounts
+                    : [
+                        { id: 'bca', bankName: 'Bank BCA', accountNumber: siteCMS?.bankBcaNumber || '783-091-8899', accountHolder: siteCMS?.bankBcaHolder || 'CV Faqih Karya Publishing' },
+                        { id: 'mandiri', bankName: 'Bank Mandiri', accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012', accountHolder: siteCMS?.bankMandiriHolder || 'CV Faqih Karya Publishing' },
+                        { id: 'bri', bankName: 'Bank BRI', accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3', accountHolder: siteCMS?.bankBriHolder || 'CV Faqih Karya Publishing' }
+                      ]
+                ).map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(acc.id || acc.bankName)}
+                    className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all ${
+                      paymentMethod === (acc.id || acc.bankName)
+                        ? 'bg-amber-500/10 border-amber-500 text-white' 
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Building2 className="w-5 h-5 text-sky-400 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-bold text-xs text-white block truncate">{acc.bankName}</span>
+                        <span className="text-[10px] text-slate-400 block font-mono truncate">{acc.accountNumber}</span>
+                      </div>
                     </div>
-                  </div>
-                  {paymentMethod === 'BCA' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('Mandiri')}
-                  className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all ${
-                    paymentMethod === 'Mandiri' 
-                      ? 'bg-amber-500/10 border-amber-500 text-white' 
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Building2 className="w-5 h-5 text-amber-400" />
-                    <div>
-                      <span className="font-bold text-xs text-white block">Transfer Bank Mandiri</span>
-                      <span className="text-[10px] text-slate-400">137-00-1928-0012</span>
-                    </div>
-                  </div>
-                  {paymentMethod === 'Mandiri' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
-                </button>
+                    {paymentMethod === (acc.id || acc.bankName) && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
+                  </button>
+                ))}
 
                 <button
                   type="button"
@@ -358,32 +428,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <QrCode className="w-5 h-5 text-emerald-400" />
+                    <QrCode className="w-5 h-5 text-emerald-400 shrink-0" />
                     <div>
                       <span className="font-bold text-xs text-white block">QRIS Instan (GoPay/OVO/ShopeePay)</span>
                       <span className="text-[10px] text-slate-400">Scan QR All Bank & E-Wallet</span>
                     </div>
                   </div>
                   {paymentMethod === 'QRIS' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('VA_BCA')}
-                  className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all ${
-                    paymentMethod === 'VA_BCA' 
-                      ? 'bg-amber-500/10 border-amber-500 text-white' 
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <CreditCard className="w-5 h-5 text-purple-400" />
-                    <div>
-                      <span className="font-bold text-xs text-white block">Virtual Account BCA</span>
-                      <span className="text-[10px] text-slate-400">Otomatis Verifikasi</span>
-                    </div>
-                  </div>
-                  {paymentMethod === 'VA_BCA' && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
                 </button>
               </div>
             </div>
@@ -446,67 +497,63 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Rekening Tujuan Pembayaran Resmi Redaksi:
               </span>
 
-              {paymentMethod === 'BCA' && (
-                <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div>
-                    <p className="font-bold text-white text-xs">Bank BCA</p>
-                    <p className="font-mono text-amber-400 font-bold text-sm">783-091-8899</p>
-                    <p className="text-[10px] text-slate-400">a.n. CV Faqih Karya Publishing</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard('7830918899')}
-                    className="p-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1"
-                  >
-                    {copiedBank ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedBank ? 'Tercopy' : 'Salin'}</span>
-                  </button>
+              {paymentMethod !== 'QRIS' ? (
+                <div className="space-y-2">
+                  {(
+                    Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
+                      ? siteCMS.officialBankAccounts
+                      : [
+                          { id: 'bca', bankName: 'Bank BCA', accountNumber: siteCMS?.bankBcaNumber || '783-091-8899', accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                          { id: 'mandiri', bankName: 'Bank Mandiri', accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012', accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                          { id: 'bri', bankName: 'Bank BRI', accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3', accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' }
+                        ]
+                  ).map((acc) => (
+                    <div key={acc.id} className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
+                      <div>
+                        <p className="font-bold text-white text-xs">{acc.bankName}</p>
+                        <p className="font-mono text-amber-400 font-bold text-sm">
+                          {acc.accountNumber}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          a.n. {acc.accountHolder}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard((acc.accountNumber || '').replace(/\D/g, ''))}
+                        className="p-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1 hover:bg-amber-400 transition"
+                      >
+                        {copiedBank ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        <span>{copiedBank ? 'Tercopy' : 'Salin'}</span>
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              )}
-
-              {paymentMethod === 'Mandiri' && (
-                <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div>
-                    <p className="font-bold text-white text-xs">Bank Mandiri</p>
-                    <p className="font-mono text-amber-400 font-bold text-sm">137-00-1928-0012</p>
-                    <p className="text-[10px] text-slate-400">a.n. CV Faqih Karya Publishing</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard('1370019280012')}
-                    className="p-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1"
-                  >
-                    {copiedBank ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedBank ? 'Tercopy' : 'Salin'}</span>
-                  </button>
-                </div>
-              )}
+              ) : null}
 
               {paymentMethod === 'QRIS' && (
-                <div className="text-center p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2">
+                <div className="text-center p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                   <p className="font-bold text-emerald-400 text-xs">Kode QRIS Resmi Redaksi</p>
-                  <div className="w-40 h-40 bg-white p-2 rounded-xl mx-auto flex items-center justify-center">
-                    <QrCode className="w-32 h-32 text-slate-950" />
-                  </div>
-                  <p className="text-[10px] text-slate-400">Scan via GoPay, OVO, ShopeePay, DANA, BCA, Mandiri, dll.</p>
-                </div>
-              )}
-
-              {paymentMethod === 'VA_BCA' && (
-                <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div>
-                    <p className="font-bold text-white text-xs">Virtual Account BCA</p>
-                    <p className="font-mono text-purple-400 font-bold text-sm">88012-081234567890</p>
-                    <p className="text-[10px] text-slate-400">Virtual Account Pemesanan Buku</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard('88012081234567890')}
-                    className="p-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1"
-                  >
-                    {copiedBank ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedBank ? 'Tercopy' : 'Salin'}</span>
-                  </button>
+                  {siteCMS?.qrisImageUrl ? (
+                    <div className="bg-white p-3 rounded-2xl max-w-[220px] mx-auto border border-slate-700 shadow-lg space-y-2">
+                      <img
+                        src={siteCMS.qrisImageUrl}
+                        alt="QRIS Resmi Redaksi"
+                        className="w-full h-auto object-contain rounded-lg"
+                      />
+                      <p className="text-[10px] text-slate-950 font-bold font-mono">
+                        a.n. {siteCMS.qrisAccountName || siteCMS.companyLegalName || 'CV Faqih Karya Publishing'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-slate-900/80 rounded-xl border border-amber-500/30 text-amber-300 text-xs space-y-1">
+                      <p className="font-bold">⚠️ Gambar QRIS Resmi Belum Diunggah Admin</p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        Silakan selesaikan pembayaran melalui Transfer Bank Resmi di atas.
+                      </p>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-slate-400">Scan via GoPay, OVO, ShopeePay, DANA, BCA, Mandiri, BRI, dll.</p>
                 </div>
               )}
             </div>
