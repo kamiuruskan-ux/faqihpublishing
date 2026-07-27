@@ -64,7 +64,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [completedOrder, setCompletedOrder] = useState<BookOrder | null>(null);
   const [copiedBank, setCopiedBank] = useState(false);
 
-  // Shipping calculation function based on location & courier
+  // Shipping calculation function based on location & courier (origin: Kotagede, Yogyakarta)
   const calculateShippingFee = (
     cName: 'JNE' | 'J&T' | 'POS' | 'Lion Parcel',
     prov: string,
@@ -75,47 +75,67 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const c = ct.trim().toLowerCase();
     const k = kel.trim().toLowerCase();
 
-    let baseRate = 15000;
+    // Calculate item weight (approx 0.35 kg per book)
+    const totalQty = list.reduce((sum, item) => sum + item.quantity, 0) || 1;
+    const weightKg = Math.max(1, Math.ceil(totalQty * 0.35));
 
-    if (p.includes('jawa tengah') || p.includes('jateng') || p.includes('yogyakarta') || p.includes('diy') || p.includes('surakarta') || p.includes('solo')) {
-      baseRate = 10000;
-    } else if (p.includes('jawa barat') || p.includes('jabar') || p.includes('dki') || p.includes('jakarta') || p.includes('banten') || p.includes('jawa timur') || p.includes('jatim')) {
-      baseRate = 14000;
-    } else if (p.includes('bali') || p.includes('sumatera utara') || p.includes('sumut') || p.includes('sumatera selatan') || p.includes('sumsel') || p.includes('lampung') || p.includes('riau') || p.includes('kalimantan')) {
-      baseRate = 22000;
-    } else if (p.includes('sumatera') || p.includes('aceh') || p.includes('sulawesi') || p.includes('ntb')) {
-      baseRate = 28000;
-    } else if (p.includes('ntt') || p.includes('maluku') || p.includes('papua')) {
-      baseRate = 48000;
+    let baseRatePerKg = 15000;
+
+    if (p.includes('yogyakarta') || p.includes('jogja') || p.includes('diy') || p.includes('d.i. yogyakarta')) {
+      if (c.includes('kotagede') || k.includes('kotagede') || c.includes('kota yogyakarta') || c.includes('jogja') || c.includes('yogyakarta')) {
+        baseRatePerKg = 8000; // Intra Kota Yogya / Kotagede
+      } else {
+        baseRatePerKg = 9000; // Sleman, Bantul, Kulon Progo, Gunungkidul
+      }
+    } else if (p.includes('jawa tengah') || p.includes('jateng') || c.includes('surakarta') || c.includes('solo') || c.includes('klaten') || c.includes('magelang') || c.includes('boyolali') || c.includes('purworejo')) {
+      if (c.includes('klaten') || c.includes('solo') || c.includes('surakarta') || c.includes('magelang') || c.includes('boyolali') || c.includes('purworejo')) {
+        baseRatePerKg = 11000; // Tetangga dekat Solo Raya
+      } else {
+        baseRatePerKg = 13000; // Semarang, Kudus, Tegal, Banyumas, Pekalongan, dll.
+      }
+    } else if (p.includes('jawa timur') || p.includes('jatim')) {
+      baseRatePerKg = 16000; // Surabaya, Malang, Kediri, Madiun
+    } else if (p.includes('jawa barat') || p.includes('jabar') || p.includes('dki') || p.includes('jakarta') || p.includes('banten')) {
+      baseRatePerKg = 17000; // Jakarta, Bandung, Bogor, Bekasi, Tangerang
+    } else if (p.includes('bali') || p.includes('lampung')) {
+      baseRatePerKg = 22000;
+    } else if (p.includes('sumatera selatan') || p.includes('sumsel') || p.includes('jambi') || p.includes('bengkulu') || p.includes('riau') || p.includes('sumatera barat') || p.includes('sumbar')) {
+      baseRatePerKg = 26000;
+    } else if (p.includes('sumatera utara') || p.includes('sumut') || p.includes('aceh') || p.includes('kalimantan')) {
+      baseRatePerKg = 32000;
+    } else if (p.includes('sulawesi') || p.includes('ntb')) {
+      baseRatePerKg = 38000;
+    } else if (p.includes('ntt') || p.includes('maluku')) {
+      baseRatePerKg = 48000;
+    } else if (p.includes('papua')) {
+      baseRatePerKg = 70000;
     } else if (p.length > 0) {
-      baseRate = 18000;
+      baseRatePerKg = 20000;
     }
 
-    let cityMod = 0;
+    // Rural & district adjustment
+    let subdistrictMod = 0;
     if (c.includes('kabupaten') || c.includes('kab.')) {
-      cityMod = 3000;
-    } else if (c.length > 0) {
-      cityMod = 1000;
+      subdistrictMod += 2000;
+    }
+    if (k.length > 0 && (k.includes('desa') || k.includes('dusun') || k.includes('pelosok'))) {
+      subdistrictMod += 1000;
     }
 
-    let kelMod = 0;
-    if (k.length > 0) {
-      kelMod = 1000;
-    }
-
-    const base = baseRate + cityMod + kelMod;
+    const singleKgCost = baseRatePerKg + subdistrictMod;
+    const totalRawCost = singleKgCost * weightKg;
 
     switch (cName) {
       case 'POS':
-        return Math.max(8000, Math.round((base * 0.9) / 1000) * 1000);
+        return Math.max(8000, Math.round((totalRawCost * 0.92) / 1000) * 1000);
       case 'JNE':
-        return Math.max(10000, Math.round((base * 1.0) / 1000) * 1000);
+        return Math.max(9000, Math.round((totalRawCost * 1.0) / 1000) * 1000);
       case 'Lion Parcel':
-        return Math.max(12000, Math.round((base * 1.08) / 1000) * 1000);
+        return Math.max(10000, Math.round((totalRawCost * 1.05) / 1000) * 1000);
       case 'J&T':
-        return Math.max(13000, Math.round((base * 1.15) / 1000) * 1000);
+        return Math.max(10000, Math.round((totalRawCost * 1.10) / 1000) * 1000);
       default:
-        return base;
+        return Math.round(totalRawCost / 1000) * 1000;
     }
   };
 
@@ -267,7 +287,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-300 mb-1">Email (Untuk Bukti Resi & e-Invoice)</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Email</label>
                   <input
                     type="email"
                     placeholder="pembeli@gmail.com"

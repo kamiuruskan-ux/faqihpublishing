@@ -411,9 +411,8 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                 {book.tableOfContents && book.tableOfContents.length > 0 ? (
                   <ul className="space-y-2 text-xs text-slate-300 font-mono">
                     {book.tableOfContents.map((item, idx) => (
-                      <li key={idx} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 flex items-center justify-between">
+                      <li key={idx} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80">
                         <span>{item}</span>
-                        <span className="text-slate-500">Hal {15 + (idx * 24)}</span>
                       </li>
                     ))}
                   </ul>

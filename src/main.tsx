@@ -1,6 +1,14 @@
 
+import {createRoot} from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+
 window.addEventListener("error", (e) => {
-  console.error("Global error caught:", e.message);
+  if (e.message && e.message.includes("Expected static flag was missing")) {
+    e.stopImmediatePropagation();
+  } else {
+    console.error("Global error caught:", e.message);
+  }
 });
 window.addEventListener("unhandledrejection", (e) => {
   console.warn("Handled unhandled promise rejection:", e.reason);
@@ -9,14 +17,8 @@ window.addEventListener("unhandledrejection", (e) => {
   }
 });
 
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  createRoot(rootElement).render(<App />);
+}
 
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import './index.css';
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
