@@ -200,6 +200,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [editEditor, setEditEditor] = useState('');
   const [editDesigner, setEditDesigner] = useState('');
   const [editAuthorPassword, setEditAuthorPassword] = useState('');
+  const [editSelectedPackage, setEditSelectedPackage] = useState('');
+  const [editPublishingFeeAmount, setEditPublishingFeeAmount] = useState<number | undefined>(undefined);
+  const [editPublishingFeeNote, setEditPublishingFeeNote] = useState('');
+  const [editPublishingFeeStatus, setEditPublishingFeeStatus] = useState<'Unbilled' | 'PendingPayment' | 'Paid' | 'Verified'>('PendingPayment');
 
   // Helper functions for Navigation Item Reordering & Editing
   const moveNavItem = (index: number, direction: 'up' | 'down') => {
@@ -361,6 +365,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!selectedProject || !onUpdateProjectDetails) return;
     const updated: BookProject = {
       ...selectedProject,
+      selectedPackage: editSelectedPackage || selectedProject.selectedPackage,
+      publishingFeeAmount: editPublishingFeeAmount !== undefined ? editPublishingFeeAmount : selectedProject.publishingFeeAmount,
+      publishingFeeNote: editPublishingFeeNote !== undefined ? editPublishingFeeNote : selectedProject.publishingFeeNote,
+      publishingFeeStatus: editPublishingFeeStatus || selectedProject.publishingFeeStatus || 'PendingPayment',
       notes: editProjectNotes !== undefined ? editProjectNotes : selectedProject.notes,
       isbnNumber: editIsbnNumber !== undefined ? editIsbnNumber : selectedProject.isbnNumber,
       publishingType: editPublishingType || selectedProject.publishingType || 'ISBN',
@@ -370,7 +378,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
     onUpdateProjectDetails(updated);
     setSelectedProject(updated);
-    alert(`Detail proyek #${updated.projectNumber}, password akun penulis & catatan redaksi berhasil disimpan!`);
+    alert(`Detail proyek #${updated.projectNumber}, tagihan paket & password akun penulis berhasil disimpan!`);
   };
 
   // Package Management Handlers
@@ -1058,22 +1066,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       ))}
 
-                      {/* Default Author Print Price */}
-                      <div className="space-y-1.5 p-4 bg-slate-950 rounded-2xl border border-sky-500/30 sm:col-span-2">
-                        <label className="font-bold text-sky-400 text-xs block">Harga Cetak Khusus Penulis (Default Global)</label>
-                        <div className="flex items-center gap-2">
-                          <span className="text-slate-400 font-mono text-xs font-bold">Rp</span>
-                          <input
-                            type="number"
-                            value={cmsForm.defaultAuthorPrintPrice || 25000}
-                            onChange={(e) => setCmsForm({ ...cmsForm, defaultAuthorPrintPrice: Number(e.target.value) || 25000 })}
-                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sky-300 font-mono font-bold text-xs focus:outline-none focus:border-sky-500"
-                          />
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-1">
-                          Berlaku jika proyek naskah belum disetel harga khususnya secara spesifik di Monitoring Naskah.
-                        </p>
-                      </div>
                     </div>
 
                     {/* QRIS Upload Section */}
@@ -2127,6 +2119,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         setEditIsbnNumber(p.isbnNumber || '');
                         setEditEditor(p.editorAssigned || '');
                         setEditDesigner(p.designerAssigned || '');
+                        setEditPublishingType(p.publishingType as any || 'ISBN');
+                        setEditAuthorPassword(p.authorPassword || '123456');
+                        setEditSelectedPackage(p.selectedPackage || '');
+                        const foundPkg = localPackages.find(pkg => pkg.name.trim().toLowerCase() === p.selectedPackage?.trim().toLowerCase());
+                        setEditPublishingFeeAmount(p.publishingFeeAmount !== undefined ? p.publishingFeeAmount : (foundPkg ? foundPkg.price : 0));
+                        setEditPublishingFeeNote(p.publishingFeeNote || '');
+                        setEditPublishingFeeStatus(p.publishingFeeStatus || 'PendingPayment');
                       }}
                       className={`p-4 rounded-2xl border cursor-pointer transition-all ${
                         isSelected
@@ -2242,6 +2241,78 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
+                    {/* BILLING & PACKAGE OVERRIDE SECTION */}
+                    <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <label className="text-amber-400 font-bold flex items-center gap-1.5 uppercase tracking-wider text-[11px]">
+                          <CreditCard className="w-4 h-4" /> Pengaturan Tagihan & Paket (Admin Override)
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-slate-400 font-semibold block">Paket Penerbitan Terpilih:</label>
+                          <select
+                            value={editSelectedPackage || selectedProject.selectedPackage || ''}
+                            onChange={(e) => {
+                              const newPkgName = e.target.value;
+                              setEditSelectedPackage(newPkgName);
+                              const matched = localPackages.find(p => p.name === newPkgName);
+                              if (matched) {
+                                setEditPublishingFeeAmount(matched.price);
+                              }
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none"
+                          >
+                            {localPackages.map(pkg => (
+                              <option key={pkg.id} value={pkg.name}>
+                                {pkg.name} (Rp {pkg.price.toLocaleString('id-ID')})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-slate-400 font-semibold block">
+                            Nominal Tagihan Final (Rp):
+                          </label>
+                          <input
+                            type="number"
+                            value={editPublishingFeeAmount !== undefined ? editPublishingFeeAmount : (selectedProject.publishingFeeAmount || 0)}
+                            onChange={(e) => setEditPublishingFeeAmount(Number(e.target.value))}
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-300 font-mono font-bold focus:outline-none focus:border-amber-400"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-slate-400 font-semibold block">Catatan Diskon / Potongan Tagihan:</label>
+                          <input
+                            type="text"
+                            placeholder="Contoh: Diskon Dosen Rp 200.000"
+                            value={editPublishingFeeNote !== undefined ? editPublishingFeeNote : (selectedProject.publishingFeeNote || '')}
+                            onChange={(e) => setEditPublishingFeeNote(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-slate-400 font-semibold block">Status Pembayaran Paket:</label>
+                          <select
+                            value={editPublishingFeeStatus || selectedProject.publishingFeeStatus || 'PendingPayment'}
+                            onChange={(e) => setEditPublishingFeeStatus(e.target.value as any)}
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none"
+                          >
+                            <option value="Unbilled">⚪ Belum Ditagih (Unbilled)</option>
+                            <option value="PendingPayment">⚠️ Belum Lunas (Pending)</option>
+                            <option value="Paid">⌛ Menunggu Verifikasi (Bukti Terunggah)</option>
+                            <option value="Verified">✓ ACC Lunas Terverifikasi</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2">
                       <div className="flex items-center justify-between text-xs">
                         <label className="text-amber-300 font-bold flex items-center gap-1.5">
@@ -2302,6 +2373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <AdminManuscriptMonitoring
             projects={safeProjects}
             siteCMS={safeCMS}
+            packages={localPackages}
             onUpdateProjectDetails={(updated) => {
               if (onUpdateProjectDetails) {
                 onUpdateProjectDetails(updated);

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig } from '../types';
+import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig, PublishingPackage } from '../types';
 import { uploadToStorage } from '../lib/storageService';
+import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import {
   Clock,
   AlertTriangle,
@@ -35,6 +36,7 @@ import {
 interface AdminManuscriptMonitoringProps {
   projects: BookProject[];
   siteCMS: SiteCMSConfig;
+  packages?: PublishingPackage[];
   onUpdateProjectDetails: (updatedProject: BookProject) => void;
   onUpdateSiteCMS?: (updatedCMS: SiteCMSConfig) => void;
 }
@@ -54,6 +56,7 @@ const STAGES: BookProjectStatus[] = [
 export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps> = ({
   projects,
   siteCMS,
+  packages = [],
   onUpdateProjectDetails,
   onUpdateSiteCMS
 }) => {
@@ -73,6 +76,86 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
   const [chatProject, setChatProject] = useState<BookProject | null>(null);
   const [chatInputText, setChatInputText] = useState('');
   const [chatFile, setChatFile] = useState<File | null>(null);
+
+  // Invoice modal state for Admin
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
+  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+
+  const handleViewAdminInvoice = (project: BookProject, type: 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER') => {
+    if (type === 'PUBLISHING_FEE') {
+      const pkgMatch = packages.find(
+        p => p.name.trim().toLowerCase() === project.selectedPackage?.trim().toLowerCase()
+      );
+      const catalogPrice = pkgMatch ? pkgMatch.price : 0;
+      const finalPrice = project.publishingFeeAmount !== undefined ? project.publishingFeeAmount : catalogPrice;
+      const hasDiscount = catalogPrice > 0 && finalPrice < catalogPrice;
+      const discountAmt = hasDiscount ? catalogPrice - finalPrice : 0;
+
+      const invoiceData: InvoiceData = {
+        invoiceNumber: `INV-PKG/${project.projectNumber || 'FKP'}/${new Date().getFullYear()}/${(project.id || '').substring(0, 4).toUpperCase()}`,
+        invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+        verifiedDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+        customerName: project.authorName,
+        customerEmail: project.authorEmail,
+        customerPhone: project.authorPhone,
+        customerAddress: project.authorAddress,
+        paymentMethod: 'Transfer / QRIS Resmi Redaksi',
+        paymentStatus: 'VERIFIED',
+        items: [
+          {
+            description: `Paket Penerbitan Buku "${project.selectedPackage || 'Reguler'}" (Layanan ISBN Perpusnas, Layout, Cover & Sertifikat Terbit)`,
+            quantity: 1,
+            unitPrice: catalogPrice > 0 ? catalogPrice : finalPrice,
+            total: catalogPrice > 0 ? catalogPrice : finalPrice,
+          }
+        ],
+        subtotal: catalogPrice > 0 ? catalogPrice : finalPrice,
+        discount: discountAmt,
+        discountNote: project.publishingFeeNote,
+        totalAmount: finalPrice,
+        paymentType: 'PUBLISHING_FEE',
+        bookTitle: project.title,
+        projectNumber: project.projectNumber,
+        notes: project.publishingFeeNote || 'Pembayaran Paket Penerbitan Telah Diverifikasi Lunas oleh Tim Keuangan Redaksi.'
+      };
+
+      setInvoiceModalData(invoiceData);
+      setIsInvoiceOpen(true);
+    } else {
+      const pricePerCopy = project.authorPrintPricePerCopy || 25000;
+      const copies = project.authorPrintOrderCopies || 1;
+      const totalAmt = project.authorPrintOrderTotalAmount || (copies * pricePerCopy);
+
+      const invoiceData: InvoiceData = {
+        invoiceNumber: `INV-PRINT/${project.projectNumber || 'FKP'}/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`,
+        invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+        verifiedDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+        customerName: project.authorName,
+        customerEmail: project.authorEmail,
+        customerPhone: project.authorPhone,
+        customerAddress: project.authorPrintOrderAddress || project.authorAddress,
+        paymentMethod: 'Transfer / QRIS Resmi Redaksi',
+        paymentStatus: 'VERIFIED',
+        items: [
+          {
+            description: `Order Cetak Eksemplar Tambahan Penulis (Softcover Doff/Glossy, Bookpaper 72gsm)`,
+            quantity: copies,
+            unitPrice: pricePerCopy,
+            total: totalAmt,
+          }
+        ],
+        subtotal: totalAmt,
+        totalAmount: totalAmt,
+        paymentType: 'AUTHOR_PRINT_ORDER',
+        bookTitle: project.title,
+        projectNumber: project.projectNumber,
+        notes: 'Order Cetak Eksemplar Tambahan Penulis Telah Diverifikasi Lunas & Dalam Antrean Percetakan.'
+      };
+
+      setInvoiceModalData(invoiceData);
+      setIsInvoiceOpen(true);
+    }
+  };
   
   const [showSLACmsModal, setShowSLACmsModal] = useState(false);
   const [slaConfig, setSlaConfig] = useState<StageSLAConfig>(() => ({
@@ -536,19 +619,31 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                        <span className="text-slate-400 font-mono font-bold text-xs">Rp</span>
-                        <input
-                          type="number"
-                          value={project.authorPrintPricePerCopy || siteCMS?.defaultAuthorPrintPrice || 25000}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            const updated = { ...project, authorPrintPricePerCopy: val };
-                            onUpdateProjectDetails(updated);
-                          }}
-                          className="w-28 px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-500/50 text-sky-300 font-mono font-bold text-right text-xs focus:outline-none focus:border-sky-400"
-                        />
-                        <span className="text-[11px] text-slate-400">/ eks</span>
+                      <div className="flex flex-col items-end gap-1 shrink-0 self-end sm:self-auto">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400 font-mono font-bold text-xs">Rp</span>
+                          <input
+                            type="number"
+                            value={project.authorPrintPricePerCopy !== undefined && project.authorPrintPricePerCopy !== null ? project.authorPrintPricePerCopy : ''}
+                            placeholder="Belum diset"
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? undefined : Number(e.target.value);
+                              const updated = { ...project, authorPrintPricePerCopy: val };
+                              onUpdateProjectDetails(updated);
+                            }}
+                            className="w-28 px-3 py-1.5 rounded-xl bg-slate-900 border border-sky-500/50 text-sky-300 font-mono font-bold text-right text-xs focus:outline-none focus:border-sky-400 placeholder:text-slate-600 placeholder:font-normal placeholder:text-[10px]"
+                          />
+                          <span className="text-[11px] text-slate-400">/ eks</span>
+                        </div>
+                        {project.authorPrintPricePerCopy !== undefined && project.authorPrintPricePerCopy > 0 ? (
+                          <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 font-bold">
+                            ✓ Order Penulis Aktif
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 font-bold">
+                            🔒 Nonaktif (Isi Tarif)
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
@@ -956,74 +1051,151 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
             {/* FINANCIAL & BILLING MANAGEMENT FOR ADMIN */}
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 text-xs">
-              <h4 className="font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-800 pb-2">
-                <CreditCard className="w-4 h-4" /> Management Billing & Tagihan Paket Terbit
-              </h4>
+              {(() => {
+                const pkgMatch = packages.find(
+                  p => p.name.trim().toLowerCase() === selectedProjectForDetail.selectedPackage?.trim().toLowerCase()
+                ) || packages.find(
+                  p => selectedProjectForDetail.selectedPackage?.toLowerCase().includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(selectedProjectForDetail.selectedPackage?.toLowerCase() || '')
+                );
+                const catalogPrice = pkgMatch ? pkgMatch.price : 0;
+                const activeFeeAmount = selectedProjectForDetail.publishingFeeAmount !== undefined 
+                  ? selectedProjectForDetail.publishingFeeAmount 
+                  : catalogPrice;
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-slate-400 font-bold block">Nominal Tagihan Paket Terbit (Rp):</label>
-                  <input
-                    type="number"
-                    value={selectedProjectForDetail.publishingFeeAmount || (selectedProjectForDetail.selectedPackage?.includes('Reguler') ? 1850000 : selectedProjectForDetail.selectedPackage?.includes('Premium') ? 3450000 : 950000)}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      const updated = { ...selectedProjectForDetail, publishingFeeAmount: val };
-                      setSelectedProjectForDetail(updated);
-                      onUpdateProjectDetails(updated);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-300 font-mono font-bold"
-                  />
-                </div>
+                return (
+                  <>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <h4 className="font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4" /> Management Billing & Tagihan Paket Terbit
+                      </h4>
+                      <span className="text-[11px] text-slate-400">
+                        Paket Terpilih: <strong className="text-white">{selectedProjectForDetail.selectedPackage}</strong>
+                        {catalogPrice > 0 && ` (Harga Katalog: Rp ${catalogPrice.toLocaleString('id-ID')})`}
+                      </span>
+                    </div>
 
-                <div className="space-y-1">
-                  <label className="text-slate-400 font-bold block">Status Pembayaran Paket:</label>
-                  <div className="flex items-center gap-2 pt-1">
-                    <span className={`px-2.5 py-1.5 rounded-xl font-bold border ${
-                      selectedProjectForDetail.publishingFeeStatus === 'Verified' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
-                      selectedProjectForDetail.publishingFeeStatus === 'Paid' || selectedProjectForDetail.publishingFeeReceiptUrl ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' :
-                      'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                    }`}>
-                      {selectedProjectForDetail.publishingFeeStatus === 'Verified' ? '✓ Lunas Terverifikasi' : selectedProjectForDetail.publishingFeeStatus === 'Paid' || selectedProjectForDetail.publishingFeeReceiptUrl ? '⌛ Bukti Uploaded' : '⚠️ Belum Lunas'}
-                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-bold block flex items-center justify-between">
+                          <span>Nominal Tagihan Final (Rp):</span>
+                          {catalogPrice > 0 && activeFeeAmount !== catalogPrice && (
+                            <span className="text-[10px] text-emerald-400 font-normal">
+                              {activeFeeAmount < catalogPrice ? '⚡ Dengan Diskon' : '⚡ Custom Rate'}
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="number"
+                          value={activeFeeAmount}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            const updated = { ...selectedProjectForDetail, publishingFeeAmount: val };
+                            setSelectedProjectForDetail(updated);
+                            onUpdateProjectDetails(updated);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-300 font-mono font-bold text-sm focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
 
-                    {selectedProjectForDetail.publishingFeeStatus !== 'Verified' && (
-                      <button
-                        onClick={() => {
-                          const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
-                          const updated: BookProject = {
-                            ...selectedProjectForDetail,
-                            publishingFeeStatus: 'Verified',
-                            statusHistory: [
-                              {
-                                id: `hist-${Date.now()}`,
-                                status: selectedProjectForDetail.status,
-                                timestamp: nowStr,
-                                updatedBy: 'Admin Redaksi',
-                                note: '✓ Pembayaran paket penerbitan buku telah diverifikasi LUNAS oleh tim keuangan redaksi.'
-                              },
-                              ...(selectedProjectForDetail.statusHistory || [])
-                            ]
-                          };
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-bold block">Status Pembayaran Paket:</label>
+                        <div className="flex items-center gap-2 pt-1">
+                          <span className={`px-2.5 py-1.5 rounded-xl font-bold border ${
+                            selectedProjectForDetail.publishingFeeStatus === 'Verified' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
+                            selectedProjectForDetail.publishingFeeStatus === 'Paid' || selectedProjectForDetail.publishingFeeReceiptUrl ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' :
+                            'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                          }`}>
+                            {selectedProjectForDetail.publishingFeeStatus === 'Verified' ? '✓ Lunas Terverifikasi' : selectedProjectForDetail.publishingFeeStatus === 'Paid' || selectedProjectForDetail.publishingFeeReceiptUrl ? '⌛ Bukti Uploaded' : '⚠️ Belum Lunas'}
+                          </span>
+
+                          {selectedProjectForDetail.publishingFeeStatus !== 'Verified' ? (
+                            <button
+                              onClick={() => {
+                                const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+                                const updated: BookProject = {
+                                  ...selectedProjectForDetail,
+                                  publishingFeeStatus: 'Verified',
+                                  statusHistory: [
+                                    {
+                                      id: `hist-${Date.now()}`,
+                                      status: selectedProjectForDetail.status,
+                                      timestamp: nowStr,
+                                      updatedBy: 'Admin Redaksi',
+                                      note: '✓ Pembayaran paket penerbitan buku telah diverifikasi LUNAS oleh tim keuangan redaksi.'
+                                    },
+                                    ...(selectedProjectForDetail.statusHistory || [])
+                                  ]
+                                };
+                                setSelectedProjectForDetail(updated);
+                                onUpdateProjectDetails(updated);
+                                alert('Pembayaran Paket Terbit Berhasil Diverifikasi LUNAS!');
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow"
+                            >
+                              Verifikasi ACC Lunas
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                const updated: BookProject = {
+                                  ...selectedProjectForDetail,
+                                  publishingFeeStatus: 'PendingPayment'
+                                };
+                                setSelectedProjectForDetail(updated);
+                                onUpdateProjectDetails(updated);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                            >
+                              Ubah ke Belum Lunas
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-slate-400 block font-semibold">
+                        Catatan Tagihan / Potongan Diskon Admin (Terlihat oleh Penulis):
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Contoh: Diskon Khusus Alumni Rp 250.000 / Promo Kemerdekaan"
+                        value={selectedProjectForDetail.publishingFeeNote || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const updated = { ...selectedProjectForDetail, publishingFeeNote: val };
                           setSelectedProjectForDetail(updated);
                           onUpdateProjectDetails(updated);
-                          alert('Pembayaran Paket Terbit Berhasil Diverifikasi LUNAS!');
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow"
-                      >
-                        Verifikasi ACC Lunas
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                  </>
+                );
+              })()}
 
               {selectedProjectForDetail.publishingFeeReceiptUrl && (
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-slate-300">
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-slate-300">
                   <span className="text-[11px]">Bukti Transfer Paket Terunggah:</span>
                   <a href={selectedProjectForDetail.publishingFeeReceiptUrl} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline font-bold flex items-center gap-1">
                     <Paperclip className="w-3.5 h-3.5" /> Lihat Bukti Transfer
                   </a>
+                </div>
+              )}
+
+              {selectedProjectForDetail.publishingFeeStatus === 'Verified' && (
+                <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Paket Penerbitan Lunas & Terverifikasi
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleViewAdminInvoice(selectedProjectForDetail, 'PUBLISHING_FEE')}
+                    className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1 shadow transition"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Lihat Invoice Lunas</span>
+                  </button>
                 </div>
               )}
 
@@ -1068,14 +1240,15 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                         <span className="text-slate-400 font-mono font-bold">Rp</span>
                         <input
                           type="number"
-                          value={selectedProjectForDetail.authorPrintPricePerCopy || 25000}
+                          value={selectedProjectForDetail.authorPrintPricePerCopy !== undefined && selectedProjectForDetail.authorPrintPricePerCopy !== null ? selectedProjectForDetail.authorPrintPricePerCopy : ''}
+                          placeholder="Belum diset"
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const val = e.target.value === '' ? undefined : Number(e.target.value);
                             const updated = { ...selectedProjectForDetail, authorPrintPricePerCopy: val };
                             setSelectedProjectForDetail(updated);
                             onUpdateProjectDetails(updated);
                           }}
-                          className="w-28 px-3 py-1 rounded-lg bg-slate-950 border border-sky-500/40 text-sky-300 font-mono font-bold text-right"
+                          className="w-28 px-3 py-1 rounded-lg bg-slate-950 border border-sky-500/40 text-sky-300 font-mono font-bold text-right placeholder:text-slate-600 placeholder:font-normal placeholder:text-[10px]"
                         />
                         <span className="text-slate-400 font-sans text-xs">/ eks</span>
                       </div>
@@ -1088,9 +1261,22 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                   <div className="p-3 rounded-xl bg-slate-900 border border-sky-500/30 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-sky-300">Pemesanan Cetak Penulis Masuk:</span>
-                      <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">
-                        {selectedProjectForDetail.authorPrintOrderStatus}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold text-[10px]">
+                          {selectedProjectForDetail.authorPrintOrderStatus}
+                        </span>
+
+                        {(selectedProjectForDetail.authorPrintOrderStatus === 'Paid' || selectedProjectForDetail.authorPrintOrderStatus === 'InProduction' || selectedProjectForDetail.authorPrintOrderStatus === 'Shipped') && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewAdminInvoice(selectedProjectForDetail, 'AUTHOR_PRINT_ORDER')}
+                            className="px-2.5 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10px] flex items-center gap-1 transition"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Invoice Cetak</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300 font-mono">
@@ -1189,6 +1375,14 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
           </div>
         </div>
       )}
+
+      {/* OFFICIAL INVOICE MODAL FOR ADMIN */}
+      <InvoiceModal
+        isOpen={isInvoiceOpen}
+        onClose={() => setIsInvoiceOpen(false)}
+        invoiceData={invoiceModalData}
+        siteCMS={siteCMS}
+      />
 
     </div>
   );

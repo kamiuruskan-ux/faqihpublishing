@@ -131,6 +131,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
     const chosenPkgObj = availablePackages.find(p => p.name === selectedPackage);
     const targetCopies = chosenPkgObj ? chosenPkgObj.includedCopies : 15;
+    const packageFee = chosenPkgObj ? chosenPkgObj.price : 0;
 
     const newProject = {
       id: `prj-${Date.now()}`,
@@ -143,6 +144,8 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       authorPassword: authorPassword || '123456',
       status: 'Menunggu Editing',
       selectedPackage,
+      publishingFeeAmount: packageFee,
+      publishingFeeStatus: 'PendingPayment' as const,
       publishingType: publishingType || 'ISBN_QRCBN',
       estimatedPageCount: Number(pageCount),
       targetCopies,

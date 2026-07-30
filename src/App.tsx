@@ -585,6 +585,7 @@ export default function App() {
             siteCMS={siteCMS}
             session={userSession}
             projects={projects}
+            packages={packages}
             onNavigate={handleNavigate}
             onLogout={handleLogout}
             onUpdateProjectDetails={handleUpdateProjectDetails}

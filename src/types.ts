@@ -260,6 +260,7 @@ export interface BookProject {
   authorName: string;
   authorEmail: string;
   authorPhone: string;
+  authorAddress?: string;
   authorPassword?: string;
   status: BookProjectStatus;
   selectedPackage: string;
