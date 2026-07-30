@@ -24,6 +24,9 @@ export interface UserSession {
   role: UserRole;
   email?: string;
   authorName?: string;
+  authorPhone?: string;
+  authorPassword?: string;
+  authorAvatarUrl?: string;
   projectNumber?: string;
 }
 
@@ -116,6 +119,13 @@ export interface SiteCMSConfig {
   slaLayoutDays?: number;
   slaIsbnDays?: number;
   slaCetakDays?: number;
+
+  // Print Simulation Formula Config Parameters
+  printBaseCostPerPageA5?: number;
+  printBaseCostPerPageB5?: number;
+  printCoverCost?: number;
+  printBindingCost?: number;
+  printMarketplaceFeePercent?: number;
 }
 
 export type BookProjectStatus = 
@@ -262,6 +272,7 @@ export interface BookProject {
   authorPhone: string;
   authorAddress?: string;
   authorPassword?: string;
+  authorAvatarUrl?: string;
   status: BookProjectStatus;
   selectedPackage: string;
   publishingType?: 'ISBN' | 'QRCBN' | 'ISBN_QRCBN' | 'ISBN & QRCBN' | string;
@@ -320,6 +331,7 @@ export interface PublishingPackage {
   targetAuthor: string;
   features: string[];
   includedCopies: number;
+  includedCopiesBadgeText?: string;
   royaltyPercentage: string; // e.g. "100% Royalti Penjualan Mandiri / 80% Marketplace"
   turnaroundTime: string;
 }

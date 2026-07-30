@@ -43,6 +43,7 @@ import {
   RotateCcw,
   Layout,
   Type,
+  Calculator,
   ListOrdered,
   X,
   FileSpreadsheet,
@@ -2488,30 +2489,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       </div>
 
-                      {/* Included Copies & Popular Badge */}
-                      <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div>
-                          <label className="text-[10px] font-semibold text-slate-400 block mb-1">
-                            Bukti Cetak (Eksemplar)
-                          </label>
-                          <input
-                            type="number"
-                            value={pkg.includedCopies}
-                            onChange={(e) => handleUpdatePackage(pkg.id, { includedCopies: Number(e.target.value) })}
-                            className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-white focus:outline-none"
-                          />
+                      {/* Included Copies & Custom Badge Text */}
+                      <div className="space-y-2.5 p-3 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="text-[10px] font-semibold text-slate-400 block mb-1">
+                              Bukti Cetak (Eksemplar)
+                            </label>
+                            <input
+                              type="number"
+                              value={pkg.includedCopies}
+                              onChange={(e) => handleUpdatePackage(pkg.id, { includedCopies: Number(e.target.value) })}
+                              className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none font-bold"
+                            />
+                          </div>
+
+                          <div className="flex flex-col justify-end">
+                            <label className="flex items-center gap-2 cursor-pointer py-1.5 px-2 rounded-lg bg-slate-950 border border-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={pkg.popular || false}
+                                onChange={(e) => handleUpdatePackage(pkg.id, { popular: e.target.checked })}
+                                className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
+                              />
+                              <span className="text-[11px] font-bold text-amber-300">Badge 'Terpopuler'</span>
+                            </label>
+                          </div>
                         </div>
 
-                        <div className="flex flex-col justify-end">
-                          <label className="flex items-center gap-2 cursor-pointer py-1.5 px-2 rounded-lg bg-slate-900 border border-slate-800">
-                            <input
-                              type="checkbox"
-                              checked={pkg.popular || false}
-                              onChange={(e) => handleUpdatePackage(pkg.id, { popular: e.target.checked })}
-                              className="rounded border-slate-700 bg-slate-950 text-amber-500 focus:ring-amber-500"
-                            />
-                            <span className="text-[11px] font-bold text-amber-300">Badge 'Terpopuler'</span>
+                        <div>
+                          <label className="text-[10px] font-bold text-amber-400 block mb-1">
+                            Teks Badge Fasilitas/Cetak (Kustom Override)
                           </label>
+                          <input
+                            type="text"
+                            value={pkg.includedCopiesBadgeText || ''}
+                            onChange={(e) => handleUpdatePackage(pkg.id, { includedCopiesBadgeText: e.target.value })}
+                            placeholder={`Auto: Termasuk ${pkg.includedCopies} Kopi Buku Cetak + ISBN Perpusnas`}
+                            className="w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 text-[11px] focus:outline-none placeholder:text-slate-600 placeholder:text-[10px]"
+                          />
                         </div>
                       </div>
 
@@ -2565,6 +2581,150 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   </div>
                 ))}
+              </div>
+
+              {/* PRINT SIMULATION FORMULA EDITOR */}
+              <div className="bg-slate-950 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6 mt-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[11px] font-bold uppercase">
+                        Kalkulator & Simulator Web
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-xl sm:text-2xl font-bold text-white mt-1 flex items-center gap-2">
+                      <Calculator className="w-6 h-6 text-sky-400" />
+                      <span>Rumus Dasar Simulasi Biaya Cetak & Proyeksi Keuntungan</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Ubah parameter harga dasar cetak per halaman, biaya cover, biaya jilid, dan fee marketplace yang digunakan pada kalkulator simulasi beranda.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onUpdateSiteCMS) {
+                        onUpdateSiteCMS(cmsForm);
+                      }
+                      setPackageSaveMsg('Rumus kalkulator simulasi biaya cetak berhasil diperbarui!');
+                      setTimeout(() => setPackageSaveMsg(''), 4000);
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-2 shadow-lg shadow-sky-500/20 shrink-0 self-start md:self-auto"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Simpan Rumus Simulasi</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-xs">
+                  {/* Tarif A5 */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-sky-400 block">
+                      Biaya Cetak per Halaman A5 (14x20 cm)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono font-bold">Rp</span>
+                      <input
+                        type="number"
+                        value={cmsForm.printBaseCostPerPageA5 ?? 120}
+                        onChange={(e) => setCmsForm({ ...cmsForm, printBaseCostPerPageA5: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-sm focus:outline-none focus:border-sky-400"
+                      />
+                      <span className="text-slate-400 text-[11px]">/ hal</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">Harga dasar per lembar/halaman untuk ukuran standar novel (A5).</p>
+                  </div>
+
+                  {/* Tarif B5 */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-sky-400 block">
+                      Biaya Cetak per Halaman B5 (15.5x23 cm)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono font-bold">Rp</span>
+                      <input
+                        type="number"
+                        value={cmsForm.printBaseCostPerPageB5 ?? 160}
+                        onChange={(e) => setCmsForm({ ...cmsForm, printBaseCostPerPageB5: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-sm focus:outline-none focus:border-sky-400"
+                      />
+                      <span className="text-slate-400 text-[11px]">/ hal</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">Harga dasar per lembar/halaman untuk ukuran akademik/buku ajar (B5).</p>
+                  </div>
+
+                  {/* Biaya Cover */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-amber-400 block">
+                      Biaya Cetak Cover (Softcover Laminated)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono font-bold">Rp</span>
+                      <input
+                        type="number"
+                        value={cmsForm.printCoverCost ?? 8000}
+                        onChange={(e) => setCmsForm({ ...cmsForm, printCoverCost: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-sm focus:outline-none focus:border-amber-400"
+                      />
+                      <span className="text-slate-400 text-[11px]">/ buku</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">Biaya cetak & laminasi sampul per eksemplar buku.</p>
+                  </div>
+
+                  {/* Biaya Jilid */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-amber-400 block">
+                      Biaya Jilid Lem Panas (Perfect Binding)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono font-bold">Rp</span>
+                      <input
+                        type="number"
+                        value={cmsForm.printBindingCost ?? 6000}
+                        onChange={(e) => setCmsForm({ ...cmsForm, printBindingCost: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-sm focus:outline-none focus:border-amber-400"
+                      />
+                      <span className="text-slate-400 text-[11px]">/ buku</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">Biaya penjilidan lem panas per eksemplar.</p>
+                  </div>
+
+                  {/* Fee Marketplace */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-emerald-400 block">
+                      Estimasi Potongan / Fee Marketplace (%)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        value={cmsForm.printMarketplaceFeePercent ?? 15}
+                        onChange={(e) => setCmsForm({ ...cmsForm, printMarketplaceFeePercent: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono font-bold text-sm focus:outline-none focus:border-emerald-400"
+                      />
+                      <span className="text-slate-400 font-mono font-bold text-sm">%</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">Persentase estimasi potongan biaya admin Shopee / Tokopedia + packing.</p>
+                  </div>
+
+                  {/* Live Formula Summary Box */}
+                  <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block mb-1">
+                        Ringkasan Rumus Cetak 180 Hal (A5)
+                      </span>
+                      <div className="text-xs text-slate-300 font-mono space-y-1">
+                        <div>(180 hal × Rp {cmsForm.printBaseCostPerPageA5 ?? 120}) + Rp {cmsForm.printCoverCost ?? 8000} + Rp {cmsForm.printBindingCost ?? 6000}</div>
+                        <div className="font-bold text-emerald-300 text-sm mt-1">
+                          = Rp {((180 * (cmsForm.printBaseCostPerPageA5 ?? 120)) + (cmsForm.printCoverCost ?? 8000) + (cmsForm.printBindingCost ?? 6000)).toLocaleString('id-ID')} / eks
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-emerald-400/80 italic">
+                      *Perubahan rumus ini langsung aktif di simulator beranda.
+                    </p>
+                  </div>
+                </div>
               </div>
 
             </div>

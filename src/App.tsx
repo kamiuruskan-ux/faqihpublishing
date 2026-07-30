@@ -458,6 +458,13 @@ export default function App() {
     SyncService.push({ projects: next }).catch(err => console.error('Sync push error:', err));
   };
 
+  const handleUpdateUserProfile = (updatedSession: Partial<UserSession>, updatedProjects: BookProject[]) => {
+    setUserSession(prev => ({ ...prev, ...updatedSession }));
+    setProjects(updatedProjects);
+    try { localStorage.setItem('faqih_projects', JSON.stringify(updatedProjects)); } catch (e) {}
+    SyncService.push({ projects: updatedProjects }).catch(err => console.error('Sync push error:', err));
+  };
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-slate-950 font-sans text-slate-100 flex flex-col selection:bg-amber-500 selection:text-slate-950">
@@ -484,7 +491,7 @@ export default function App() {
             <Hero onNavigate={handleNavigate} siteCMS={siteCMS} books={books} projects={projects} onSelectBook={handleSelectBook} />
             <WhyChooseUs />
             <WorkflowSection siteCMS={siteCMS} />
-            <PackagesSection onNavigate={handleNavigate} packages={packages} />
+            <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
             
             {/* Catalog Preview Section */}
             <div className="py-20 bg-slate-950 border-b border-slate-800">
@@ -534,7 +541,7 @@ export default function App() {
 
         {/* PACKAGES VIEW */}
         {currentView === 'packages' && (
-          <PackagesSection onNavigate={handleNavigate} packages={packages} />
+          <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
         )}
 
         {/* WORKFLOW VIEW */}
@@ -589,6 +596,7 @@ export default function App() {
             onNavigate={handleNavigate}
             onLogout={handleLogout}
             onUpdateProjectDetails={handleUpdateProjectDetails}
+            onUpdateUserProfile={handleUpdateUserProfile}
           />
         )}
 

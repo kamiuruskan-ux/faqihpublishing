@@ -1,6 +1,7 @@
-import React from 'react';
-import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode } from 'lucide-react';
+import React, { useState } from 'react';
+import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode, MessageSquare, Mail, Send, Copy, ExternalLink } from 'lucide-react';
 import { SiteCMSConfig } from '../types';
+import { sendInvoiceViaWhatsApp, generateEmailInvoiceData } from '../lib/invoiceNotificationService';
 
 export interface InvoiceItem {
   description: string;
@@ -43,10 +44,121 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   invoiceData,
   siteCMS,
 }) => {
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [copiedEmailText, setCopiedEmailText] = useState(false);
+  const [emailSentStatus, setEmailSentStatus] = useState<string | null>(null);
+
   if (!isOpen || !invoiceData) return null;
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadInvoice = () => {
+    if (!invoiceData) return;
+    const invoiceHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Invoice ${invoiceData.invoiceNumber} - ${companyName}</title>
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 30px; color: #0f172a; max-width: 800px; margin: 0 auto; background: #fff; }
+          .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px; }
+          .title { font-size: 24px; font-weight: bold; color: #0284c7; }
+          .company { font-size: 18px; font-weight: bold; text-transform: uppercase; }
+          .status { background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 99px; font-weight: bold; display: inline-block; font-size: 12px; }
+          .meta-box { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
+          th { background: #f1f5f9; padding: 10px; text-align: left; border-bottom: 2px solid #334155; }
+          td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
+          .total-box { text-align: right; font-size: 14px; background: #f8fafc; padding: 15px; border-radius: 12px; }
+          .grand-total { font-size: 18px; font-weight: bold; color: #15803d; }
+          .footer { margin-top: 30px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; }
+          .stamp { border: 2px solid #16a34a; color: #166534; padding: 6px 16px; font-weight: bold; transform: rotate(-3deg); display: inline-block; text-transform: uppercase; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <div class="company">${companyName}</div>
+            <div style="font-size:12px; color:#64748b; margin-top:4px;">${companyAddress}</div>
+            <div style="font-size:11px; color:#94a3b8; font-family:monospace;">${companyContact}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="status">✓ LUNAS / VERIFIED</div>
+            <div class="title" style="margin-top:6px;">INVOICE</div>
+            <div style="font-weight:bold; font-size:13px; font-family:monospace;">No: ${invoiceData.invoiceNumber}</div>
+          </div>
+        </div>
+
+        <div class="meta-box">
+          <div>
+            <strong>Ditujukan Kepada:</strong><br/>
+            <span style="font-size:15px; font-weight:bold;">${invoiceData.customerName}</span><br/>
+            ${invoiceData.customerEmail ? `${invoiceData.customerEmail}<br/>` : ''}
+            ${invoiceData.customerPhone ? `${invoiceData.customerPhone}<br/>` : ''}
+            ${invoiceData.customerAddress ? `${invoiceData.customerAddress}` : ''}
+          </div>
+          <div style="text-align:right; font-family:monospace;">
+            <strong>Tanggal Invoice:</strong> ${invoiceData.invoiceDate}<br/>
+            ${invoiceData.verifiedDate ? `<span style="color:#15803d;"><strong>Tanggal ACC:</strong> ${invoiceData.verifiedDate}</span><br/>` : ''}
+            ${invoiceData.paymentMethod ? `<strong>Metode:</strong> ${invoiceData.paymentMethod}<br/>` : ''}
+            ${invoiceData.bookTitle ? `<span style="font-family:sans-serif; font-weight:600;">Naskah: "${invoiceData.bookTitle}"</span>` : ''}
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Deskripsi Layanan / Produk</th>
+              <th style="text-align:center;">Qty</th>
+              <th style="text-align:right;">Harga Satuan (Rp)</th>
+              <th style="text-align:right;">Subtotal (Rp)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${invoiceData.items.map((item, idx) => `
+              <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${item.description}</strong></td>
+                <td style="text-align:center;">${item.quantity}</td>
+                <td style="text-align:right;">${item.unitPrice.toLocaleString('id-ID')}</td>
+                <td style="text-align:right;"><strong>${item.total.toLocaleString('id-ID')}</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+
+        <div class="total-box">
+          <div>Subtotal: <strong>Rp ${invoiceData.subtotal.toLocaleString('id-ID')}</strong></div>
+          ${invoiceData.discount ? `<div style="color:#15803d;">Diskon: <strong>- Rp ${invoiceData.discount.toLocaleString('id-ID')}</strong></div>` : ''}
+          <div class="grand-total" style="margin-top:8px;">TOTAL BAYAR: Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}</div>
+        </div>
+
+        <div class="footer">
+          <div>
+            <strong>CV FAQIH KARYA PUBLISHING</strong><br/>
+            <span style="color:#16a34a; font-weight:bold;">★ TERVERIFIKASI SISTEM KEUANGAN REDAKSI ★</span>
+          </div>
+          <div style="text-align:right;">
+            <div class="stamp">LUNAS - PAID</div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([invoiceHtml], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Invoice_${invoiceData.invoiceNumber}_${invoiceData.customerName.replace(/\s+/g, '_')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const companyName = siteCMS?.companyLegalName || siteCMS?.brandName || 'CV Faqih Karya Publishing';
@@ -54,40 +166,109 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const companyContact = `${siteCMS?.email || 'redaksi@faqihpublishing.com'} • WA: ${siteCMS?.whatsappNumber || siteCMS?.phone || '0812-3456-7890'}`;
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto print:p-0 print:bg-white print:static">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-0 print:rounded-none">
-        
-        {/* Top Control Bar (Hidden on Print) */}
-        <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0 print:hidden">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <FileText className="w-5 h-5" />
+    <>
+      <style>{`
+        @media print {
+          /* Hide everything outside the invoice printable area */
+          body > *:not(#invoice-print-wrapper) {
+            display: none !important;
+          }
+          body {
+            background: #ffffff !important;
+            color: #000000 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          .no-print, .print-hide {
+            display: none !important;
+          }
+          #invoice-print-wrapper {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            background: #ffffff !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+          }
+          #printable-invoice-sheet {
+            box-shadow: none !important;
+            border: none !important;
+            padding: 20px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            color: #000000 !important;
+          }
+        }
+      `}</style>
+
+      <div id="invoice-print-wrapper" className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-0 print:rounded-none">
+          
+          {/* Top Control Bar (Hidden on Print) */}
+          <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0 no-print">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif font-bold text-white text-base">Invoice Resmi Pembayaran</h3>
+                <p className="text-[11px] text-slate-400">Bukti transaksi sah yang telah diverifikasi oleh sistem keuangan redaksi</p>
+              </div>
             </div>
-            <div>
-              <h3 className="font-serif font-bold text-white text-base">Invoice Resmi Pembayaran</h3>
-              <p className="text-[11px] text-slate-400">Bukti transaksi sah yang telah diverifikasi oleh sistem keuangan redaksi</p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => sendInvoiceViaWhatsApp(invoiceData, invoiceData.customerPhone, companyName)}
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-emerald-900/40"
+                title="Kirimkan rincian invoice resmi langsung ke WhatsApp Penulis"
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-200" />
+                <span>Kirim WA</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowEmailModal(true)}
+                className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-sky-900/40"
+                title="Kirimkan invoice resmi via email ke Penulis"
+              >
+                <Mail className="w-4 h-4 text-sky-200" />
+                <span>Kirim Email</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadInvoice}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
+                title="Unduh berkas invoice HTML/Dokumen"
+              >
+                <FileText className="w-4 h-4 text-sky-400" />
+                <span className="hidden sm:inline">Unduh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-lg shadow-amber-500/20"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Cetak PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrint}
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-lg shadow-emerald-500/20"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak / PDF</span>
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Invoice Printable Sheet */}
-        <div className="p-6 sm:p-10 overflow-y-auto bg-white text-slate-900 font-sans space-y-6 print:p-8 print:overflow-visible text-xs">
+          {/* Invoice Printable Sheet */}
+          <div id="printable-invoice-sheet" className="p-6 sm:p-10 overflow-y-auto bg-white text-slate-900 font-sans space-y-6 text-xs">
           
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-200 pb-6 gap-4">
@@ -268,6 +449,93 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
 
       </div>
+
     </div>
+
+      {/* EMAIL DISPATCH MODAL */}
+      {showEmailModal && (
+        <div className="fixed inset-0 z-[10001] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-sky-400 font-bold text-base">
+                <Mail className="w-5 h-5" />
+                <span>Kirim Invoice via Email</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEmailModal(false);
+                  setEmailSentStatus(null);
+                }}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const emailData = generateEmailInvoiceData(invoiceData, companyName);
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div>
+                      <span className="text-slate-400">Penerima Email:</span>{' '}
+                      <strong className="text-white">{invoiceData.customerEmail || 'Belum diisi'}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">Subjek:</span>{' '}
+                      <strong className="text-sky-300">{emailData.subject}</strong>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-slate-400 text-[11px] font-semibold block">Pratinjau Teks Pesan Email:</label>
+                    <textarea
+                      readOnly
+                      rows={8}
+                      value={emailData.bodyText}
+                      className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 font-mono text-[11px] leading-relaxed focus:outline-none"
+                    />
+                  </div>
+
+                  {emailSentStatus && (
+                    <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                      <span>{emailSentStatus}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`Subjek: ${emailData.subject}\n\n${emailData.bodyText}`);
+                        setCopiedEmailText(true);
+                        setTimeout(() => setCopiedEmailText(false), 2000);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1.5 transition"
+                    >
+                      <Copy className="w-4 h-4 text-slate-400" />
+                      <span>{copiedEmailText ? 'Tersalin!' : 'Salin Teks Email'}</span>
+                    </button>
+
+                    <a
+                      href={emailData.mailtoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setEmailSentStatus(`Email client dibuka & notifikasi invoice dikirim ke ${invoiceData.customerEmail || 'penulis'}`)}
+                      className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold flex items-center gap-1.5 transition shadow"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Buka Aplikasi Email</span>
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+    </>
   );
 };

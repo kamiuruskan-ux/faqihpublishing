@@ -133,6 +133,8 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
     const targetCopies = chosenPkgObj ? chosenPkgObj.includedCopies : 15;
     const packageFee = chosenPkgObj ? chosenPkgObj.price : 0;
 
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+
     const newProject = {
       id: `prj-${Date.now()}`,
       projectNumber: projNo,
@@ -150,10 +152,21 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       estimatedPageCount: Number(pageCount),
       targetCopies,
       progressPercent: 15,
+      coverApprovalStatus: 'Pending' as const,
+      layoutApprovalStatus: 'Pending' as const,
       startDate: new Date().toISOString().split('T')[0],
-      updatedAt: new Date().toISOString().split('T')[0],
+      updatedAt: nowStr,
       estimatedCompletionDate: '2026-08-30',
-      notes: `Naskah baru dikirim via web.${suratKeaslianLink ? ` Surat Statement Keaslian: ${suratKeaslianLink}` : ''}`
+      notes: `Naskah baru dikirim via web.${suratKeaslianLink ? ` Surat Statement Keaslian: ${suratKeaslianLink}` : ''}`,
+      statusHistory: [
+        {
+          id: `hist-${Date.now()}`,
+          status: 'Menunggu Editing' as const,
+          timestamp: nowStr,
+          updatedBy: 'Sistem Redaksi',
+          note: 'Naskah berhasil masuk ke sistem redaksi & pendaftaran antrean terbit.'
+        }
+      ]
     };
 
     if (onProjectCreated) {

@@ -85,6 +85,11 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   qrisImageUrl: '',
   qrisAccountName: 'CV Faqih Karya Publishing',
   defaultAuthorPrintPrice: 25000,
+  printBaseCostPerPageA5: 120,
+  printBaseCostPerPageB5: 160,
+  printCoverCost: 8000,
+  printBindingCost: 6000,
+  printMarketplaceFeePercent: 15,
   enablePRDMenu: false, // Menu PRD disembunyikan sesuai permintaan user
   navMenuVisibility: {
     about: true,

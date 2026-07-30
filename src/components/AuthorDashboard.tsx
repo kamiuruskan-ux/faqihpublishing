@@ -46,6 +46,7 @@ interface AuthorDashboardProps {
   onLogout: () => void;
   onNavigate: (view: any) => void;
   onUpdateProjectDetails?: (updatedProject: BookProject) => void;
+  onUpdateUserProfile?: (updatedSession: Partial<UserSession>, updatedProjects: BookProject[]) => void;
 }
 
 const STAGES: { name: BookProjectStatus; label: string; desc: string }[] = [
@@ -68,7 +69,8 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   packages = [],
   onLogout,
   onNavigate,
-  onUpdateProjectDetails
+  onUpdateProjectDetails,
+  onUpdateUserProfile
 }) => {
   // Find projects matching author's email or project number
   const authorProjects = projects.filter(
@@ -116,7 +118,72 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   const authorPendingRoyaltyAmount = authorRoyaltyRecords.filter(r => r.payoutStatus !== 'Lunas Ditransfer').reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
 
   // State for active view tab inside portal
-  const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history'>('progress');
+  const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history' | 'profile'>('progress');
+
+  // Author Profile Edit State
+  const [editAuthorName, setEditAuthorName] = useState(session.authorName || activeProject?.authorName || '');
+  const [editAuthorEmail, setEditAuthorEmail] = useState(session.email || activeProject?.authorEmail || '');
+  const [editAuthorPhone, setEditAuthorPhone] = useState(session.authorPhone || activeProject?.authorPhone || '');
+  const [editAuthorPassword, setEditAuthorPassword] = useState(session.authorPassword || activeProject?.authorPassword || '');
+  const [editAuthorAvatarUrl, setEditAuthorAvatarUrl] = useState(session.authorAvatarUrl || activeProject?.authorAvatarUrl || '');
+  const [editAuthorAddress, setEditAuthorAddress] = useState(activeProject?.authorAddress || '');
+  const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
+  const [showPasswordText, setShowPasswordText] = useState(false);
+
+  // Sync profile form state if session or activeProject updates
+  React.useEffect(() => {
+    setEditAuthorName(session.authorName || activeProject?.authorName || '');
+    setEditAuthorEmail(session.email || activeProject?.authorEmail || '');
+    setEditAuthorPhone(session.authorPhone || activeProject?.authorPhone || '');
+    setEditAuthorPassword(session.authorPassword || activeProject?.authorPassword || '');
+    setEditAuthorAvatarUrl(session.authorAvatarUrl || activeProject?.authorAvatarUrl || '');
+    setEditAuthorAddress(activeProject?.authorAddress || '');
+  }, [session.email, session.authorName, activeProject?.id]);
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editAuthorName || !editAuthorEmail) {
+      alert('Nama Penulis dan Email wajib diisi.');
+      return;
+    }
+
+    const updatedSession: Partial<UserSession> = {
+      authorName: editAuthorName,
+      email: editAuthorEmail,
+      authorPhone: editAuthorPhone,
+      authorPassword: editAuthorPassword,
+      authorAvatarUrl: editAuthorAvatarUrl,
+    };
+
+    const updatedProjects = projects.map(p => {
+      if (
+        (session.email && p.authorEmail.toLowerCase() === session.email.toLowerCase()) ||
+        (session.projectNumber && p.projectNumber.toLowerCase() === session.projectNumber.toLowerCase()) ||
+        p.id === activeProject?.id
+      ) {
+        return {
+          ...p,
+          authorName: editAuthorName,
+          authorEmail: editAuthorEmail,
+          authorPhone: editAuthorPhone,
+          authorPassword: editAuthorPassword,
+          authorAvatarUrl: editAuthorAvatarUrl,
+          authorAddress: editAuthorAddress,
+        };
+      }
+      return p;
+    });
+
+    if (onUpdateUserProfile) {
+      onUpdateUserProfile(updatedSession, updatedProjects);
+    } else if (onUpdateProjectDetails) {
+      const currentUpdated = updatedProjects.find(p => p.id === activeProject?.id);
+      if (currentUpdated) onUpdateProjectDetails(currentUpdated);
+    }
+
+    setProfileSaveSuccess(true);
+    setTimeout(() => setProfileSaveSuccess(false), 3000);
+  };
 
   // Approval Revision Modal state
   const [showRevisionModal, setShowRevisionModal] = useState<'cover' | 'layout' | null>(null);
@@ -148,6 +215,9 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   // Invoice Modal state
   const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+
+  // Attachment & Receipt preview modal state
+  const [receiptPreviewModal, setReceiptPreviewModal] = useState<{ url: string; title: string } | null>(null);
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -670,6 +740,16 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
           <History className="w-4 h-4" />
           <span>Riwayat Tanggal Process Log ({activeProject.statusHistory?.length || 0})</span>
         </button>
+
+        <button
+          onClick={() => setActivePortalTab('profile')}
+          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 ${
+            activePortalTab === 'profile' ? 'bg-amber-500 text-slate-950 font-extrabold shadow' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <User className="w-4 h-4" />
+          <span>Pengaturan Profil & Akun</span>
+        </button>
       </div>
 
       {/* Main Grid Content */}
@@ -1157,9 +1237,16 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                     {activeProject.publishingFeeReceiptUrl && (
                       <div className="pt-2 text-[11px] text-slate-400 flex items-center gap-2">
                         <span>Bukti saat ini:</span>
-                        <a href={activeProject.publishingFeeReceiptUrl} target="_blank" rel="noreferrer" className="text-sky-400 font-bold underline flex items-center gap-1">
-                          <Paperclip className="w-3 h-3" /> Lihat Bukti Transfer Terunggah
-                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setReceiptPreviewModal({
+                            url: activeProject.publishingFeeReceiptUrl!,
+                            title: `Bukti Transfer Fee Paket - ${activeProject.title}`
+                          })}
+                          className="text-sky-400 font-bold hover:underline flex items-center gap-1"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" /> Lihat Bukti Transfer Terunggah
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1512,6 +1599,167 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
             </div>
           )}
 
+          {/* TAB 5: PENGATURAN PROFIL & AKUN PENULIS */}
+          {activePortalTab === 'profile' && (
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+              <div className="border-b border-slate-800 pb-4 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                    <User className="w-4 h-4 text-amber-400" />
+                    Manajemen Akun Penulis
+                  </span>
+                  <h3 className="font-serif text-2xl font-bold text-white mt-1">
+                    Pengaturan Profil & Kredensial Akun
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Ubah foto profil, nama pengguna, password, nomor HP/WhatsApp, serta email akun Anda.
+                  </p>
+                </div>
+              </div>
+
+              {profileSaveSuccess && (
+                <div className="p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>Informasi profil dan kredensial akun penulis Anda telah berhasil disimpan dan diperbarui!</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSaveProfile} className="space-y-6">
+                
+                {/* 1. Foto Profil (Avatar) */}
+                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                  <label className="text-xs font-bold text-slate-300 block">1. Foto Profil Penulis (Avatar):</label>
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    <div className="relative group">
+                      <div className="w-20 h-20 rounded-full bg-slate-800 border-2 border-amber-400 overflow-hidden flex items-center justify-center shadow-lg shrink-0">
+                        {editAuthorAvatarUrl ? (
+                          <img src={editAuthorAvatarUrl} alt="Avatar Penulis" className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-10 h-10 text-slate-500" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 space-y-2 w-full">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={editAuthorAvatarUrl}
+                          placeholder="URL foto profil / avatar (HTTP/Drive)..."
+                          onChange={(e) => setEditAuthorAvatarUrl(e.target.value)}
+                          className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <label className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer flex items-center gap-1.5 shadow shrink-0">
+                          <Upload className="w-4 h-4" />
+                          <span>Unggah Foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = (ev) => {
+                                setEditAuthorAvatarUrl(ev.target?.result as string);
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <p className="text-[10px] text-slate-400">Format gambar JPG, PNG, atau WebP. Unggah dari perangkat Anda atau masukkan URL gambar langsung.</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Username / Nama Lengkap & Email */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 block">2. Username / Nama Lengkap Penulis:</label>
+                    <input
+                      type="text"
+                      required
+                      value={editAuthorName}
+                      onChange={(e) => setEditAuthorName(e.target.value)}
+                      placeholder="Masukkan nama lengkap & gelar..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 block">3. Alamat Email Akun:</label>
+                    <input
+                      type="email"
+                      required
+                      value={editAuthorEmail}
+                      onChange={(e) => setEditAuthorEmail(e.target.value)}
+                      placeholder="contoh@email.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Nomor Handphone/WA & Password */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 block">4. Nomor Handphone / WhatsApp:</label>
+                    <input
+                      type="text"
+                      value={editAuthorPhone}
+                      onChange={(e) => setEditAuthorPhone(e.target.value)}
+                      placeholder="081234567890"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-300 block">5. Password Akun Penulis:</label>
+                    <div className="relative">
+                      <input
+                        type={showPasswordText ? "text" : "password"}
+                        value={editAuthorPassword}
+                        onChange={(e) => setEditAuthorPassword(e.target.value)}
+                        placeholder="Ubah password akun Anda..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPasswordText(!showPasswordText)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold"
+                      >
+                        {showPasswordText ? "Sembunyikan" : "Lihat"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Alamat Pengiriman Utama */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-300 block">6. Alamat Pengiriman Utama (Buku / Spesimen):</label>
+                  <textarea
+                    rows={3}
+                    value={editAuthorAddress}
+                    onChange={(e) => setEditAuthorAddress(e.target.value)}
+                    placeholder="Alamat lengkap pengiriman buku hasil cetak..."
+                    className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400 leading-relaxed"
+                  />
+                </div>
+
+                <div className="pt-4 border-t border-slate-800 flex justify-end">
+                  <button
+                    type="submit"
+                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition-all shadow-lg shadow-amber-500/20 flex items-center gap-2"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Simpan Perubahan Profil</span>
+                  </button>
+                </div>
+
+              </form>
+            </div>
+          )}
+
         </div>
 
         {/* Right 1 Col: Team Info, Documents, ISBN & Royalties */}
@@ -1725,6 +1973,64 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
         invoiceData={invoiceModalData}
         siteCMS={siteCMS}
       />
+
+      {/* ATTACHMENT & RECEIPT PREVIEW MODAL FOR AUTHOR */}
+      {receiptPreviewModal && (
+        <div className="fixed inset-0 z-[10000] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-4 sm:p-6 space-y-4 max-h-[90vh] flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-base flex items-center gap-2">
+                <Eye className="w-5 h-5 text-amber-400" />
+                <span>{receiptPreviewModal.title}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReceiptPreviewModal(null)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-slate-950 rounded-2xl p-2 border border-slate-800 flex items-center justify-center min-h-[280px]">
+              {receiptPreviewModal.url.startsWith('data:image/') || receiptPreviewModal.url.match(/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i) || !receiptPreviewModal.url.includes('.pdf') ? (
+                <img
+                  src={receiptPreviewModal.url}
+                  alt="Lampiran Bukti Transfer"
+                  className="max-h-[60vh] w-auto object-contain rounded-xl shadow"
+                />
+              ) : (
+                <iframe
+                  src={receiptPreviewModal.url}
+                  title="PDF Lampiran"
+                  className="w-full h-[60vh] rounded-xl border border-slate-800"
+                />
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800 text-xs">
+              <a
+                href={receiptPreviewModal.url}
+                download="Lampiran_Bukti.png"
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold flex items-center gap-2 transition border border-slate-700"
+              >
+                <ExternalLink className="w-4 h-4 text-sky-400" />
+                <span>Buka / Download Link</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setReceiptPreviewModal(null)}
+                className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold transition shadow"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

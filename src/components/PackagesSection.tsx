@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { ViewMode, PublishingPackage } from '../types';
+import { ViewMode, PublishingPackage, SiteCMSConfig } from '../types';
 import { INITIAL_PACKAGES } from '../data/mockData';
 import { Check, Sparkles, Send, Calculator, HelpCircle, DollarSign, BookOpen } from 'lucide-react';
 
 interface PackagesSectionProps {
   onNavigate: (view: ViewMode) => void;
   packages?: PublishingPackage[];
+  siteCMS?: SiteCMSConfig;
 }
 
-export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, packages }) => {
+export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, packages, siteCMS }) => {
   const packagesToRender = packages && packages.length > 0 ? packages : INITIAL_PACKAGES;
   // Calculator States
   const [pages, setPages] = useState<number>(180);
@@ -16,20 +17,21 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
   const [bookSize, setBookSize] = useState<string>('14x20'); // '14x20' or '15.5x23'
   const [retailPrice, setRetailPrice] = useState<number>(79000);
 
-  // Cost calculation formula
-  const baseCostPerPage = bookSize === '14x20' ? 120 : 160;
-  const coverPrintingCost = 8000; // softcover laminated
-  const bindingCost = 6000; // lem panas perfect binding
+  // Dynamic cost calculation formula from SiteCMSConfig or defaults
+  const costA5 = siteCMS?.printBaseCostPerPageA5 ?? 120;
+  const costB5 = siteCMS?.printBaseCostPerPageB5 ?? 160;
+  const baseCostPerPage = bookSize === '14x20' ? costA5 : costB5;
+  const coverPrintingCost = siteCMS?.printCoverCost ?? 8000; // softcover laminated
+  const bindingCost = siteCMS?.printBindingCost ?? 6000; // lem panas perfect binding
   const unitPrintCost = Math.round((pages * baseCostPerPage) + coverPrintingCost + bindingCost);
   const totalPrintInvestment = unitPrintCost * copies;
 
-  // Royalty calculation
-  // Direct sale profit: retailPrice - unitPrintCost
+  // Royalty / Profit calculation
   const profitPerDirectBook = Math.max(0, retailPrice - unitPrintCost);
   const totalDirectProfit = profitPerDirectBook * copies;
 
-  // Marketplace sale profit (80% for author after marketplace fee)
-  const marketplaceFee = Math.round(retailPrice * 0.15); // ~15% shopee/tokopedia fee + packing
+  const marketplaceFeePercent = siteCMS?.printMarketplaceFeePercent ?? 15;
+  const marketplaceFee = Math.round(retailPrice * (marketplaceFeePercent / 100));
   const profitPerMarketplaceBook = Math.max(0, retailPrice - marketplaceFee - unitPrintCost);
 
   return (
@@ -83,7 +85,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
                     </span>
                   )}
                   <div className="mt-3 text-xs font-semibold text-amber-400 bg-amber-500/10 px-3 py-1.5 rounded-lg border border-amber-500/20 inline-block">
-                    Termasuk {pkg.includedCopies} Kopi Buku Cetak + ISBN Perpusnas
+                    {pkg.includedCopiesBadgeText || `Termasuk ${pkg.includedCopies} Kopi Buku Cetak + ISBN Perpusnas`}
                   </div>
                 </div>
 
