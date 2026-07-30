@@ -1090,7 +1090,9 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                           </div>
                         )}
 
-                        <span className="text-[10px] text-slate-500 block">Termasuk pengurusan ISBN Perpusnas & sertifikat terbit</span>
+                        <span className="text-[10px] text-slate-500 block">
+                          {matchedPkg?.includedCopiesBadgeText || "Termasuk pengurusan ISBN Perpusnas & sertifikat terbit"}
+                        </span>
                       </div>
                     );
                   })()}
