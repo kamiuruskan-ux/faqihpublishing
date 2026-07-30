@@ -47,6 +47,9 @@ export const WorkflowSection: React.FC<WorkflowSectionProps> = ({ siteCMS }) => 
     icon: icons[idx % icons.length]
   })) : defaultSteps;
 
+  const safeActiveIndex = Math.min(activeStep, steps.length - 1 >= 0 ? steps.length - 1 : 0);
+  const currentStep = steps[safeActiveIndex] || steps[0];
+
 
   return (
     <section className="py-20 bg-slate-950 text-white border-b border-slate-800">
@@ -110,23 +113,23 @@ export const WorkflowSection: React.FC<WorkflowSectionProps> = ({ siteCMS }) => 
               
               <div className="flex items-center justify-between mb-6">
                 <span className="text-xs font-mono font-bold text-amber-400 px-3 py-1 rounded bg-amber-500/10 border border-amber-500/20">
-                  LANGKAH {steps[activeStep]?.number} DARI {steps.length}
+                  LANGKAH {currentStep?.number} DARI {steps.length}
                 </span>
                 <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                  {steps[activeStep]?.icon}
+                  {currentStep?.icon}
                 </div>
               </div>
 
               <h3 className="font-serif text-2xl font-bold text-white mb-3">
-                {steps[activeStep]?.title}
+                {currentStep?.title}
               </h3>
 
               <div className="mb-4 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 text-amber-300 inline-block border border-slate-700">
-                Penanggung Jawab: {steps[activeStep]?.role}
+                Penanggung Jawab: {currentStep?.role}
               </div>
 
               <p className="text-sm text-slate-300 leading-relaxed mb-8">
-                {steps[activeStep]?.desc}
+                {currentStep?.desc}
               </p>
 
               <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800/80 space-y-2">

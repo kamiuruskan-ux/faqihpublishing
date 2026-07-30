@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig } from '../types';
 import { uploadToStorage } from '../lib/storageService';
 import {
@@ -57,6 +57,13 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
   onUpdateProjectDetails,
   onUpdateSiteCMS
 }) => {
+  const stagesList = useMemo(() => {
+    if (siteCMS?.workflowSteps && siteCMS.workflowSteps.length > 0) {
+      return siteCMS.workflowSteps.map(s => s.title);
+    }
+    return STAGES;
+  }, [siteCMS?.workflowSteps]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('Semua');
   const [selectedSLAFilter, setSelectedSLAFilter] = useState<'All' | 'Overdue' | 'Warning' | 'OnSchedule'>('All');
@@ -178,8 +185,8 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
     const currentHistory = stageUpdateProject.statusHistory || [];
 
     // Calculate progress percent
-    const stageIndex = STAGES.indexOf(nextStage);
-    const calculatedProgress = Math.round(((stageIndex + 1) / STAGES.length) * 100);
+    const stageIndex = stagesList.indexOf(nextStage);
+    const calculatedProgress = Math.round(((stageIndex + 1) / Math.max(1, stagesList.length)) * 100);
 
     const updated: BookProject = {
       ...stageUpdateProject,
@@ -317,7 +324,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none"
             >
               <option value="Semua">Semua Tahap Status</option>
-              {STAGES.map(s => (
+              {stagesList.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
@@ -497,7 +504,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                 {/* HARGA KHUSUS CETAK PENULIS (Pasca Layout) */}
                 {(() => {
                   const isLayoutDone = project.layoutApprovalStatus === 'Approved' || 
-                    STAGES.indexOf(project.status) >= STAGES.indexOf('Approval Penulis') || 
+                    (stagesList.indexOf('Approval Penulis') !== -1 && stagesList.indexOf(project.status) >= stagesList.indexOf('Approval Penulis')) || 
                     !!project.layoutDraftUrl;
 
                   return (
@@ -696,7 +703,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                   onChange={(e) => setNextStage(e.target.value as BookProjectStatus)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-bold text-xs focus:outline-none focus:border-sky-500"
                 >
-                  {STAGES.map(s => (
+                  {stagesList.map(s => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
@@ -1028,7 +1035,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
                 {(() => {
                   const isLayoutFinished = selectedProjectForDetail.layoutApprovalStatus === 'Approved' || 
-                    STAGES.indexOf(selectedProjectForDetail.status) >= STAGES.indexOf('Approval Penulis') || 
+                    (stagesList.indexOf('Approval Penulis') !== -1 && stagesList.indexOf(selectedProjectForDetail.status) >= stagesList.indexOf('Approval Penulis')) || 
                     !!selectedProjectForDetail.layoutDraftUrl;
 
                   return (

@@ -289,17 +289,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setShowAddFeatureModal(false);
   };
 
-  const allStatuses: BookProjectStatus[] = [
-    'Draft',
-    'Menunggu Editing',
-    'Desain Cover',
-    'Layout',
-    'Approval Penulis',
-    'Proses ISBN',
-    'Upload Marketplace',
-    'Cetak Vendor',
-    'Selesai'
-  ];
+  // Helper functions for Workflow Steps management
+  const moveWorkflowStep = (index: number, direction: 'up' | 'down') => {
+    const steps = [...(cmsForm.workflowSteps || [])];
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= steps.length) return;
+    const [moved] = steps.splice(index, 1);
+    steps.splice(targetIndex, 0, moved);
+    setCmsForm(prev => ({ ...prev, workflowSteps: steps }));
+  };
+
+  const handleAddWorkflowStep = () => {
+    const currentSteps = cmsForm.workflowSteps || [];
+    const nextNum = (currentSteps.length + 1).toString().padStart(2, '0');
+    const newStep = {
+      number: nextNum,
+      title: `Langkah ${currentSteps.length + 1}`,
+      role: 'Tim Redaksi / Editor',
+      desc: 'Deskripsi rinci mengenai proses operasional pada tahap ini.'
+    };
+    setCmsForm(prev => ({ ...prev, workflowSteps: [...(prev.workflowSteps || []), newStep] }));
+  };
+
+  const handleDeleteWorkflowStep = (index: number) => {
+    const steps = (cmsForm.workflowSteps || []).filter((_, i) => i !== index);
+    setCmsForm(prev => ({ ...prev, workflowSteps: steps }));
+  };
+
+  const handleResetWorkflowSteps = () => {
+    if (confirm('Apakah Anda yakin ingin mengembalikan alur penerbitan ke 11 tahap standar default?')) {
+      setCmsForm(prev => ({ ...prev, workflowSteps: DEFAULT_SITE_CMS.workflowSteps }));
+    }
+  };
+
+  const derivedWorkflowStatuses = (cmsForm.workflowSteps && cmsForm.workflowSteps.length > 0)
+    ? cmsForm.workflowSteps.map(s => s.title)
+    : [
+        'Draft',
+        'Menunggu Editing',
+        'Desain Cover',
+        'Layout',
+        'Approval Penulis',
+        'Proses ISBN',
+        'Upload Marketplace',
+        'Cetak Vendor',
+        'Selesai'
+      ];
+
+  const allStatuses: BookProjectStatus[] = Array.from(
+    new Set([
+      ...derivedWorkflowStatuses,
+      ...safeProjects.map(p => p.status).filter(Boolean)
+    ])
+  ) as BookProjectStatus[];
 
   const filteredProjects = projects.filter(p => {
     if (statusFilter === 'Semua') return true;
@@ -1446,13 +1488,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <ListOrdered className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-white">6. Workflow Operasional</h3>
-                      <p className="text-xs text-slate-400">Atur judul, deskripsi, dan langkah-langkah penerbitan.</p>
+                      <h3 className="text-base font-bold text-white flex items-center gap-2">
+                        <span>6. Workflow Operasional Penerbitan</span>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono font-bold">
+                          {(cmsForm.workflowSteps || []).length} Tahap
+                        </span>
+                      </h3>
+                      <p className="text-xs text-slate-400">Atur alur, urutan, penanggung jawab, dan rincian tiap tahap penerbitan naskah.</p>
                     </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleAddWorkflowStep}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 shadow-md shadow-amber-500/10"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Tambah Langkah</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetWorkflowSteps}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700 transition-colors flex items-center gap-1.5"
+                      title="Reset ke alur penerbitan default (11 Tahap)"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Reset Standar</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
                       <label className="font-bold text-slate-300 block text-xs">Judul Workflow</label>
@@ -1465,7 +1532,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="font-bold text-slate-300 block text-xs">Deskripsi Singkat</label>
+                      <label className="font-bold text-slate-300 block text-xs">Deskripsi Singkat Alur</label>
                       <textarea
                         rows={2}
                         value={cmsForm.workflowDescription || ''}
@@ -1476,66 +1543,131 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                   
-                  <div className="space-y-3 pt-4 border-t border-slate-800/50">
-                    <label className="font-bold text-amber-300 block text-xs">Langkah-langkah Workflow</label>
-                    {(cmsForm.workflowSteps || []).map((step, idx) => (
-                      <div key={idx} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                        <div className="flex gap-4">
-                          <div className="space-y-1.5 w-16 shrink-0">
-                            <label className="text-[10px] text-slate-500 font-bold uppercase">No</label>
-                            <input
-                              type="text"
-                              value={step.number}
-                              onChange={(e) => {
-                                const newSteps = [...(cmsForm.workflowSteps || [])];
-                                newSteps[idx].number = e.target.value;
-                                setCmsForm({ ...cmsForm, workflowSteps: newSteps });
-                              }}
-                              className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                            />
+                  <div className="space-y-4 pt-4 border-t border-slate-800/50">
+                    <div className="flex items-center justify-between">
+                      <label className="font-bold text-amber-300 block text-xs uppercase tracking-wider">
+                        Daftar Langkah Alur Penerbitan ({(cmsForm.workflowSteps || []).length})
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleAddWorkflowStep}
+                        className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Tambah Baru
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {(cmsForm.workflowSteps || []).map((step, idx) => {
+                        const isFirst = idx === 0;
+                        const isLast = idx === (cmsForm.workflowSteps?.length || 0) - 1;
+
+                        return (
+                          <div key={idx} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition-colors space-y-3 relative">
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                              <div className="flex items-center gap-2">
+                                <span className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 font-mono text-xs font-bold flex items-center justify-center border border-amber-500/30">
+                                  {idx + 1}
+                                </span>
+                                <span className="text-xs font-bold text-white truncate max-w-xs sm:max-w-md">
+                                  {step.title || `Langkah ${idx + 1}`}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isFirst}
+                                  onClick={() => moveWorkflowStep(idx, 'up')}
+                                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-400 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors border border-slate-800"
+                                  title="Geser Ke Atas"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLast}
+                                  onClick={() => moveWorkflowStep(idx, 'down')}
+                                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-400 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors border border-slate-800"
+                                  title="Geser Ke Bawah"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteWorkflowStep(idx)}
+                                  className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors ml-1"
+                                  title="Hapus Langkah Ini"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex gap-3 flex-col sm:flex-row">
+                              <div className="space-y-1 w-full sm:w-28 shrink-0">
+                                <label className="text-[10px] text-slate-500 font-bold uppercase">No. Tahap</label>
+                                <input
+                                  type="text"
+                                  value={step.number}
+                                  onChange={(e) => {
+                                    const newSteps = [...(cmsForm.workflowSteps || [])];
+                                    newSteps[idx].number = e.target.value;
+                                    setCmsForm({ ...cmsForm, workflowSteps: newSteps });
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-amber-400 font-mono font-bold"
+                                  placeholder="01"
+                                />
+                              </div>
+                              <div className="space-y-1 flex-1">
+                                <label className="text-[10px] text-slate-500 font-bold uppercase">Judul Tahap / Nama Status</label>
+                                <input
+                                  type="text"
+                                  value={step.title}
+                                  onChange={(e) => {
+                                    const newSteps = [...(cmsForm.workflowSteps || [])];
+                                    newSteps[idx].title = e.target.value;
+                                    setCmsForm({ ...cmsForm, workflowSteps: newSteps });
+                                  }}
+                                  className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-medium"
+                                  placeholder="Contoh: Penyuntingan & Editing Redaksi"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[10px] text-slate-500 font-bold uppercase">Penanggung Jawab / Role</label>
+                              <input
+                                type="text"
+                                value={step.role}
+                                onChange={(e) => {
+                                  const newSteps = [...(cmsForm.workflowSteps || [])];
+                                  newSteps[idx].role = e.target.value;
+                                  setCmsForm({ ...cmsForm, workflowSteps: newSteps });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200"
+                                placeholder="Contoh: Tim Editor Senior CV Faqih Karya Publishing"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="text-[10px] text-slate-500 font-bold uppercase">Deskripsi Detail Tahap</label>
+                              <textarea
+                                rows={2}
+                                value={step.desc}
+                                onChange={(e) => {
+                                  const newSteps = [...(cmsForm.workflowSteps || [])];
+                                  newSteps[idx].desc = e.target.value;
+                                  setCmsForm({ ...cmsForm, workflowSteps: newSteps });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300 leading-relaxed"
+                                placeholder="Rincian prosedur operasional pada tahap ini..."
+                              />
+                            </div>
                           </div>
-                          <div className="space-y-1.5 flex-1">
-                            <label className="text-[10px] text-slate-500 font-bold uppercase">Judul Langkah</label>
-                            <input
-                              type="text"
-                              value={step.title}
-                              onChange={(e) => {
-                                const newSteps = [...(cmsForm.workflowSteps || [])];
-                                newSteps[idx].title = e.target.value;
-                                setCmsForm({ ...cmsForm, workflowSteps: newSteps });
-                              }}
-                              className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] text-slate-500 font-bold uppercase">Penanggung Jawab</label>
-                          <input
-                            type="text"
-                            value={step.role}
-                            onChange={(e) => {
-                              const newSteps = [...(cmsForm.workflowSteps || [])];
-                              newSteps[idx].role = e.target.value;
-                              setCmsForm({ ...cmsForm, workflowSteps: newSteps });
-                            }}
-                            className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] text-slate-500 font-bold uppercase">Deskripsi Detail</label>
-                          <textarea
-                            rows={2}
-                            value={step.desc}
-                            onChange={(e) => {
-                              const newSteps = [...(cmsForm.workflowSteps || [])];
-                              newSteps[idx].desc = e.target.value;
-                              setCmsForm({ ...cmsForm, workflowSteps: newSteps });
-                            }}
-                            className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                          />
-                        </div>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

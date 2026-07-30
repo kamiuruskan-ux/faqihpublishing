@@ -138,8 +138,22 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   const [chatFile, setChatFile] = useState<File | null>(null);
   const [isUploadingChatFile, setIsUploadingChatFile] = useState(false);
 
+  const dynamicStages = useMemo(() => {
+    if (siteCMS?.workflowSteps && siteCMS.workflowSteps.length > 0) {
+      return siteCMS.workflowSteps.map(step => ({
+        name: step.title as BookProjectStatus,
+        label: step.title,
+        desc: step.desc || `Penanggung Jawab: ${step.role}`
+      }));
+    }
+    return STAGES;
+  }, [siteCMS?.workflowSteps]);
+
   const getCurrentStepIndex = (status: BookProjectStatus) => {
-    const idx = STAGES.findIndex((s) => s.name === status);
+    const statusClean = (status || '').toLowerCase().trim();
+    const idx = dynamicStages.findIndex(
+      (s) => s.name.toLowerCase().trim() === statusClean || s.label.toLowerCase().trim() === statusClean
+    );
     return idx >= 0 ? idx : 0;
   };
 
@@ -606,15 +620,15 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                 </div>
               </div>
 
-              {/* 9 Stages Interactive Timeline */}
+              {/* Dynamic Stages Interactive Timeline */}
               <div className="space-y-4 pt-2">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-sky-400" />
-                  Tahapan Pengerjaan Naskah (9 Step Operations)
+                  Tahapan Pengerjaan Naskah ({dynamicStages.length} Tahap Operasional)
                 </h3>
 
                 <div className="grid grid-cols-1 gap-3">
-                  {STAGES.map((stage, idx) => {
+                  {dynamicStages.map((stage, idx) => {
                     const isDone = idx < currentStepIdx;
                     const isCurrent = idx === currentStepIdx;
                     
