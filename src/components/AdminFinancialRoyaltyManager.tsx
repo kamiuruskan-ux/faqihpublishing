@@ -35,8 +35,9 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
   const [selectedBookId, setSelectedBookId] = useState<string>('');
   const [bookSearchQuery, setBookSearchQuery] = useState<string>('');
   const [authorName, setAuthorName] = useState('');
+  const [authorEmail, setAuthorEmail] = useState('');
   const [bookTitle, setBookTitle] = useState('');
-  const [channel, setChannel] = useState<'whatsapp' | 'shopee' | 'google_play' | 'website'>('shopee');
+  const [channel, setChannel] = useState<'whatsapp' | 'shopee' | 'google_play' | 'website' | 'harga_penulis' | 'konsinyasi'>('shopee');
   const [copiesSold, setCopiesSold] = useState<number>(50);
   const [unitPrice, setUnitPrice] = useState<number>(75000);
   const [royaltyRate, setRoyaltyRate] = useState<number>(20); // 20%
@@ -49,7 +50,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
   const totalCopiesSold = royaltyRecords.reduce((sum, r) => sum + r.copiesSold, 0);
 
   // Channel breakdowns
-  const getChannelStats = (c: 'whatsapp' | 'shopee' | 'google_play' | 'website') => {
+  const getChannelStats = (c: string) => {
     const list = royaltyRecords.filter(r => r.channel === c);
     const copies = list.reduce((sum, r) => sum + r.copiesSold, 0);
     const gross = list.reduce((sum, r) => sum + r.totalGrossRevenue, 0);
@@ -75,11 +76,13 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     const authorAmount = gross * (royaltyRate / 100);
     const publisherProfit = gross - authorAmount - (gross * 0.15); // minus estimated COGS
 
+    const foundBook = books.find(b => b.id === selectedBookId || b.title.toLowerCase() === bookTitle.toLowerCase());
+
     const newRec: RoyaltyRecord = {
       id: `roy-${Date.now()}`,
-      projectId: 'p1',
+      projectId: foundBook?.projectId || 'p1',
       authorName,
-      authorEmail: `${authorName.toLowerCase().replace(/\s+/g, '')}@email.com`,
+      authorEmail: authorEmail.trim() || foundBook?.authorEmail || `${authorName.toLowerCase().replace(/\s+/g, '')}@email.com`,
       bookTitle,
       channel,
       copiesSold,
@@ -470,6 +473,9 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                         setBookTitle(found.title);
                         setAuthorName(found.authorName);
                         setUnitPrice(found.discountPrice || found.price);
+                        if (found.authorEmail) {
+                          setAuthorEmail(found.authorEmail);
+                        }
                       }
                     }}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-semibold text-xs focus:outline-none"
@@ -502,16 +508,32 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-300 mb-1">Nama Penulis *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Rina Kartika, S.Pd."
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Nama Penulis *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Rina Kartika, S.Pd."
+                    value={authorName}
+                    onChange={(e) => setAuthorName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Email Penulis (Agar Tersinkron) *</label>
+                  <input
+                    type="email"
+                    placeholder="penulis@email.com"
+                    value={authorEmail}
+                    onChange={(e) => setAuthorEmail(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-amber-400 font-mono text-xs focus:outline-none"
+                  />
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">
+                    Data terjual akan otomatis tampil di Portal Penulis pemilik email ini.
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -522,10 +544,12 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                     onChange={(e) => setChannel(e.target.value as any)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                   >
-                    <option value="whatsapp">WhatsApp Direct</option>
-                    <option value="shopee">Shopee Official</option>
-                    <option value="google_play">Google Play Books</option>
-                    <option value="website">Website Resmi</option>
+                    <option value="whatsapp">WhatsApp Direct Order</option>
+                    <option value="shopee">Shopee / Tokopedia Official</option>
+                    <option value="google_play">Google Play Books (E-Book)</option>
+                    <option value="website">Website Resmi Direct</option>
+                    <option value="harga_penulis">Harga Penulis / Bulk Order</option>
+                    <option value="konsinyasi">Konsinyasi / Toko Buku Offline</option>
                   </select>
                 </div>
 

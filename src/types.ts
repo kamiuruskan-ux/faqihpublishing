@@ -184,6 +184,8 @@ export interface Book {
   directBuyAvailable: boolean;
   stockCount: number;
   soldCount: number;
+  authorEmail?: string;
+  projectId?: string;
 }
 
 export interface RoyaltyRecord {
@@ -193,7 +195,7 @@ export interface RoyaltyRecord {
   authorEmail: string;
   bookTitle: string;
   periodMonth?: string;
-  channel: 'whatsapp' | 'shopee' | 'google_play' | 'website';
+  channel: 'whatsapp' | 'shopee' | 'google_play' | 'website' | 'harga_penulis' | 'konsinyasi' | string;
   copiesSold: number;
   unitPrice: number;
   totalGrossRevenue: number;

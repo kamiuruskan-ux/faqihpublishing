@@ -2907,6 +2907,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {activeTab === 'books' && (
           <AdminBookCatalogManager
             books={books}
+            projects={projects}
             onUpdateBooks={onUpdateBooks}
           />
         )}

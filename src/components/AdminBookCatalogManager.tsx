@@ -1,6 +1,6 @@
 import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
-import { Book } from '../types';
+import { Book, BookProject } from '../types';
 import { 
   Plus, 
   Search, 
@@ -15,16 +15,19 @@ import {
   Save, 
   CheckCircle2, 
   Upload,
-  ExternalLink
+  ExternalLink,
+  UserCheck
 } from 'lucide-react';
 
 interface AdminBookCatalogManagerProps {
   books: Book[];
+  projects?: BookProject[];
   onUpdateBooks?: (updatedBooks: Book[]) => void;
 }
 
 export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = ({
   books,
+  projects = [],
   onUpdateBooks
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -35,6 +38,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [authorName, setAuthorName] = useState('');
+  const [authorEmail, setAuthorEmail] = useState('');
+  const [projectId, setProjectId] = useState('');
   const [authorAvatar, setAuthorAvatar] = useState('');
   const [authorBio, setAuthorBio] = useState('');
   const [coverImage, setCoverImage] = useState('');
@@ -67,6 +72,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle('');
     setSubtitle('');
     setAuthorName('');
+    setAuthorEmail('');
+    setProjectId('');
     setAuthorAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
     setAuthorBio('Penulis berpengalaman terdaftar resmi di Faqih Publishing.');
     setCoverImage('https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600');
@@ -101,6 +108,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle(book.title);
     setSubtitle(book.subtitle || '');
     setAuthorName(book.authorName);
+    setAuthorEmail(book.authorEmail || '');
+    setProjectId(book.projectId || '');
     setAuthorAvatar(book.authorPhotoUrl || book.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
     setAuthorBio(book.authorBio || 'Penulis berpengalaman terdaftar resmi di Faqih Publishing.');
     setCoverImage(book.coverImage);
@@ -148,6 +157,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       authorId: editingBook ? editingBook.authorId : `auth-${Date.now()}`,
       authorName,
+      authorEmail: authorEmail.trim() || undefined,
+      projectId: projectId || undefined,
       authorAvatar,
       authorPhotoUrl: authorAvatar,
       authorBio,
@@ -410,6 +421,40 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     />
                   </div>
 
+                  {/* Link to Author Account */}
+                  {projects.length > 0 && (
+                    <div className="sm:col-span-2 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                      <label className="font-bold text-amber-300 text-xs flex items-center gap-1.5">
+                        <UserCheck className="w-4 h-4 text-amber-400" />
+                        <span>Tautkan ke Akun Penulis / Proyek Terdaftar (Opsional)</span>
+                      </label>
+                      <select
+                        value={projectId}
+                        onChange={(e) => {
+                          const pId = e.target.value;
+                          setProjectId(pId);
+                          const found = projects.find(p => p.id === pId);
+                          if (found) {
+                            if (found.authorName) setAuthorName(found.authorName);
+                            if (found.authorEmail) setAuthorEmail(found.authorEmail);
+                            if (found.title && !title) setTitle(found.title);
+                          }
+                        }}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-medium text-xs focus:outline-none"
+                      >
+                        <option value="">-- Pilih Akun Penulis Terdaftar (Untuk Auto Sync Portal Penulis) --</option>
+                        {projects.map(p => (
+                          <option key={p.id} value={p.id}>
+                            [{p.projectNumber}] {p.authorName} ({p.authorEmail}) - "{p.title}"
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[10px] text-slate-400">
+                        Jika ditautkan, buku ini dan data penjualan yang diinput akan otomatis muncul di Portal Penulis tersebut.
+                      </p>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">Nama Penulis / Penyusun *</label>
                     <input
@@ -419,6 +464,17 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Email Akun Penulis (Sinkronasi)</label>
+                    <input
+                      type="email"
+                      placeholder="Contoh: penulis@gmail.com"
+                      value={authorEmail}
+                      onChange={(e) => setAuthorEmail(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-amber-400 font-mono text-xs focus:outline-none"
                     />
                   </div>
 

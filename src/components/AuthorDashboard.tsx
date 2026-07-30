@@ -1858,31 +1858,57 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
             {authorRoyaltyRecords.length > 0 && (
               <div className="space-y-2 pt-1 border-t border-slate-800/60">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Rincian Per Periode Penjualan:
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                  <span>Rincian Per Periode & Kanal Penjualan:</span>
+                  <span className="text-emerald-400 font-normal text-[9px]">Tersinkron Otomatis</span>
                 </p>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                  {authorRoyaltyRecords.map((r) => (
-                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
-                      <div className="flex justify-between text-slate-300">
-                        <span className="font-bold">{r.periodMonth || `Kanal ${r.channel.toUpperCase()}`}</span>
-                        <span className="font-mono font-bold text-emerald-400">Rp {r.authorRoyaltyAmount.toLocaleString('id-ID')}</span>
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                  {authorRoyaltyRecords.map((r) => {
+                    const getChannelLabel = (ch: string) => {
+                      switch (ch) {
+                        case 'whatsapp': return 'WhatsApp Direct Order';
+                        case 'website': return 'Website Resmi Direct';
+                        case 'shopee': return 'Shopee / Tokopedia Official';
+                        case 'google_play': return 'Google Play Books';
+                        case 'harga_penulis': return 'Order Harga Penulis / Bulk';
+                        case 'konsinyasi': return 'Konsinyasi Toko Buku';
+                        default: return ch.toUpperCase();
+                      }
+                    };
+
+                    return (
+                      <div key={r.id} className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
+                        <div className="flex justify-between items-center text-slate-300">
+                          <span className="font-bold text-amber-300">{r.bookTitle}</span>
+                          <span className="font-mono font-bold text-emerald-400">Rp {r.authorRoyaltyAmount.toLocaleString('id-ID')}</span>
+                        </div>
+                        <div className="flex justify-between items-center text-[10px] text-slate-400">
+                          <span className="bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded text-slate-300">
+                            {getChannelLabel(r.channel)} • {r.copiesSold} eks
+                          </span>
+                          <span className={r.payoutStatus === 'Lunas Ditransfer' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                            {r.payoutStatus}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>{r.copiesSold} eksemplar terjual</span>
-                        <span className={r.payoutStatus === 'Lunas Ditransfer' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
-                          {r.payoutStatus}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            <p className="text-[11px] text-slate-500 leading-normal">
-              * Royalty dikirimkan langsung ke rekening penulis setiap tanggal 25 bulan berjalan.
-            </p>
+            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[11px] text-slate-400 space-y-1">
+              <p className="font-bold text-amber-300 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                Catatan Transparansi Penjualan:
+              </p>
+              <p className="leading-relaxed">
+                Seluruh pesanan baik via <strong>Website Direct</strong>, pemesanan manual via <strong>WhatsApp</strong>, maupun pembelian <strong>Harga Penulis</strong> dicatat oleh admin dan tersinkronisasi langsung ke portal ini agar penulis mengetahui total jumlah terjual secara akurat.
+              </p>
+              <p className="text-[10px] text-slate-500 pt-1 border-t border-slate-800/50">
+                * Pembayaran royalti dikirimkan langsung ke rekening penulis sesuai jadwal pencairan.
+              </p>
+            </div>
           </div>
 
         </div>
