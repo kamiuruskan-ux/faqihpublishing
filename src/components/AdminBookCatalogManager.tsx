@@ -51,6 +51,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const [paperType, setPaperType] = useState('Bookpaper Premium 57gr');
   const [coverType, setCoverType] = useState('Softcover Doff Spot UV');
   const [publishYear, setPublishYear] = useState<number>(2026);
+  const [weightGrams, setWeightGrams] = useState<number>(350);
   const [price, setPrice] = useState<number>(85000);
   const [discountPrice, setDiscountPrice] = useState<number>(75000);
   const [stockCount, setStockCount] = useState<number>(100);
@@ -85,6 +86,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setPaperType('Bookpaper Premium 57gr');
     setCoverType('Softcover Doff Spot UV');
     setPublishYear(2026);
+    setWeightGrams(350);
     setPrice(79000);
     setDiscountPrice(69000);
     setStockCount(50);
@@ -121,6 +123,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setPaperType(book.paperType || 'Bookpaper Premium 57gr');
     setCoverType(book.coverType || 'Softcover Doff Spot UV');
     setPublishYear(book.publishYear || 2026);
+    setWeightGrams(book.weightGrams || 350);
     setPrice(book.price);
     setDiscountPrice(book.discountPrice || book.price);
     setStockCount(book.stockCount);
@@ -174,6 +177,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       bookSize: bookSize || '14 x 20 cm',
       paperType: paperType || 'Bookpaper Premium 57gr',
       coverType: coverType || 'Softcover Doff Spot UV',
+      weightGrams: Number(weightGrams) || 350,
       publishYear: Number(publishYear) || 2026,
       price: Number(price),
       discountPrice: Number(discountPrice),
@@ -732,6 +736,20 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                       placeholder="Softcover Doff Spot UV / Hardcover"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-amber-300 mb-1">Berat Buku per Eksemplar (Gram)</label>
+                    <input
+                      type="number"
+                      min="50"
+                      step="50"
+                      value={weightGrams}
+                      onChange={(e) => setWeightGrams(Number(e.target.value) || 350)}
+                      placeholder="350"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-amber-300 font-mono font-bold focus:outline-none"
+                    />
+                    <p className="text-[10px] text-slate-400 mt-1">*Digunakan untuk kalkulasi ongkir ekspedisi real-time</p>
                   </div>
                 </div>
               </div>

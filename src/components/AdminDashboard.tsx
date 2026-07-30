@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession } from '../types';
-import { DEFAULT_SITE_CMS } from '../data/mockData';
+import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article } from '../types';
+import { DEFAULT_SITE_CMS, INITIAL_ARTICLES } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
 import { AdminManuscriptMonitoring } from './AdminManuscriptMonitoring';
+import { RajaOngkirCalculator } from './RajaOngkirCalculator';
+import { saveRajaOngkirKey } from '../lib/rajaOngkirService';
 import { uploadToStorage } from '../lib/storageService';
 import { 
   Image,
@@ -53,7 +55,10 @@ import {
   Lock,
   TrendingUp,
   QrCode,
-  Upload
+  Upload,
+  Truck,
+  Key,
+  Scale
 } from 'lucide-react';
 import { syncToGoogleSheets } from '../lib/googleSheetsService';
 
@@ -62,6 +67,7 @@ interface AdminDashboardProps {
   books?: Book[];
   packages?: PublishingPackage[];
   siteCMS?: SiteCMSConfig;
+  articles?: Article[];
   userSession?: UserSession;
   onNavigate: (view: ViewMode) => void;
   onUpdateProjectStatus?: (projectId: string, newStatus: BookProjectStatus) => void;
@@ -70,6 +76,7 @@ interface AdminDashboardProps {
   onUpdateBooks?: (updatedBooks: Book[]) => void;
   onUpdatePackagePrice?: (packageId: string, newPrice: number) => void;
   onUpdatePackages?: (updatedPackages: PublishingPackage[]) => void;
+  onUpdateArticles?: (updatedArticles: Article[]) => void;
   royalties?: any[];
   onUpdateRoyalties?: (royalties: any[]) => void;
   onLogout?: () => void;
@@ -80,6 +87,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   books = [],
   packages = [],
   siteCMS = DEFAULT_SITE_CMS,
+  articles = INITIAL_ARTICLES,
   userSession,
   onNavigate,
   onUpdateProjectStatus,
@@ -90,15 +98,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   royalties,
   onUpdateRoyalties,
   onUpdatePackages,
+  onUpdateArticles,
   onLogout
 }) => {
   const safeProjects = Array.isArray(projects) ? projects : [];
   const safeBooks = Array.isArray(books) ? books : [];
   const safePackages = Array.isArray(packages) ? packages : [];
+  const safeArticles = Array.isArray(articles) ? articles : INITIAL_ARTICLES;
   const safeCMS = siteCMS || DEFAULT_SITE_CMS;
 
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'projects' | 'manuscripts-monitoring' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'settings'
+    'dashboard' | 'projects' | 'manuscripts-monitoring' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'articles' | 'settings'
   >('dashboard');
 
   const [selectedProject, setSelectedProject] = useState<BookProject | null>(safeProjects[0] || null);
@@ -438,6 +448,92 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const handleMovePackageUp = (index: number) => {
+    if (index <= 0) return;
+    setLocalPackages(prev => {
+      const updated = [...prev];
+      const temp = updated[index];
+      updated[index] = updated[index - 1];
+      updated[index - 1] = temp;
+      if (onUpdatePackages) onUpdatePackages(updated);
+      return updated;
+    });
+    setPackageSaveMsg('Urutan paket berhasil diperbarui!');
+    setTimeout(() => setPackageSaveMsg(''), 3000);
+  };
+
+  const handleMovePackageDown = (index: number) => {
+    setLocalPackages(prev => {
+      if (index >= prev.length - 1) return prev;
+      const updated = [...prev];
+      const temp = updated[index];
+      updated[index] = updated[index + 1];
+      updated[index + 1] = temp;
+      if (onUpdatePackages) onUpdatePackages(updated);
+      return updated;
+    });
+    setPackageSaveMsg('Urutan paket berhasil diperbarui!');
+    setTimeout(() => setPackageSaveMsg(''), 3000);
+  };
+
+  // Article Management State & Handlers
+  const [localArticles, setLocalArticles] = useState<Article[]>(safeArticles);
+  useEffect(() => {
+    setLocalArticles(safeArticles);
+  }, [articles]);
+
+  const [articleSearch, setArticleSearch] = useState('');
+  const [articleCategoryFilter, setArticleCategoryFilter] = useState('Semua');
+  const [editingArticle, setEditingArticle] = useState<Article | null>(null);
+  const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
+
+  const handleOpenAddArticle = () => {
+    setEditingArticle({
+      id: `art-${Date.now()}`,
+      title: '',
+      slug: '',
+      category: 'Penerbitan',
+      author: 'Redaksi Faqih Publishing',
+      authorRole: 'Tim Editor',
+      date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+      readTime: '5 Menit Baca',
+      coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=800',
+      excerpt: '',
+      content: '',
+      tags: ['Penerbitan', 'Buku']
+    });
+    setIsArticleModalOpen(true);
+  };
+
+  const handleSaveArticle = () => {
+    if (!editingArticle || !editingArticle.title.trim()) {
+      alert('Judul artikel wajib diisi!');
+      return;
+    }
+    const slug = editingArticle.slug || editingArticle.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const updatedArt = { ...editingArticle, slug };
+
+    setLocalArticles(prev => {
+      const exists = prev.some(a => a.id === updatedArt.id);
+      const next = exists ? prev.map(a => a.id === updatedArt.id ? updatedArt : a) : [updatedArt, ...prev];
+      if (onUpdateArticles) onUpdateArticles(next);
+      return next;
+    });
+    setIsArticleModalOpen(false);
+    setEditingArticle(null);
+    alert('Artikel berhasil disimpan dan langsung tayang di website!');
+  };
+
+  const handleDeleteArticle = (artId: string) => {
+    if (confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
+      setLocalArticles(prev => {
+        const next = prev.filter(a => a.id !== artId);
+        if (onUpdateArticles) onUpdateArticles(next);
+        return next;
+      });
+    }
+  };
+
   const handleAddPackageFeature = (pkgId: string) => {
     const feat = prompt('Masukkan benefit / fasilitas paket baru:');
     if (feat) {
@@ -563,7 +659,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-10 gap-2">
             {[
               { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" /> },
               { id: 'dashboard', label: '2. Ringkasan', desc: 'Statistik & Overview', icon: <LayoutDashboard className="w-4 h-4 text-emerald-400" /> },
@@ -574,6 +670,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'marketplace', label: '7. Saluran Jual', desc: 'WA, Shopee, Google', icon: <ShoppingBag className="w-4 h-4 text-emerald-400" /> },
               { id: 'books', label: '8. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
               { id: 'royalties', label: '9. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
+              { id: 'articles', label: '10. Artikel & Blog', desc: 'Kelola Artikel Edukasi', badge: localArticles.length, icon: <FileText className="w-4 h-4 text-cyan-400" /> },
             ].map(tab => {
               const isActive = activeTab === tab.id;
               return (
@@ -1718,6 +1815,191 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
+              {/* 6. Edit Konten Halaman Tentang Kami (Company Profile) */}
+              <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+                <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    <Info className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">6. Edit Konten Halaman Tentang Kami</h3>
+                    <p className="text-xs text-slate-400">Atur profil perusahaan, deskripsi, visi, misi, data legalitas, dan susunan tim redaksi.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Judul Profil / Nama Badan Hukum</label>
+                    <input
+                      type="text"
+                      value={cmsForm.aboutTitle || 'CV Faqih Karya Publishing'}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutTitle: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-serif font-bold focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="col-span-1 md:col-span-2 space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Deskripsi Singkat Profil Perusahaan</label>
+                    <textarea
+                      rows={3}
+                      value={cmsForm.aboutDescription || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutDescription: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 leading-relaxed"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Judul Visi Utama</label>
+                    <input
+                      type="text"
+                      value={cmsForm.aboutVisionTitle || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutVisionTitle: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-serif focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="col-span-1 md:col-span-2 space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Deskripsi Visi Perusahaan</label>
+                    <textarea
+                      rows={2}
+                      value={cmsForm.aboutVisionDesc || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutVisionDesc: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 leading-relaxed"
+                    />
+                  </div>
+
+                  <div className="col-span-1 md:col-span-2 space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Daftar Misi Utama (1 Misi Per Baris)</label>
+                    <textarea
+                      rows={4}
+                      value={(cmsForm.aboutMissionList || []).join('\n')}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutMissionList: e.target.value.split('\n') })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 leading-relaxed font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">Badan Hukum Resmi</label>
+                    <input
+                      type="text"
+                      value={cmsForm.aboutLegalCompany || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutLegalCompany: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-bold focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">ID Penerbit Perpusnas RI</label>
+                    <input
+                      type="text"
+                      value={cmsForm.aboutLegalIsbnId || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutLegalIsbnId: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sky-400 font-mono font-bold focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-slate-300 block">NIB & Izin Usaha</label>
+                    <input
+                      type="text"
+                      value={cmsForm.aboutLegalNib || ''}
+                      onChange={(e) => setCmsForm({ ...cmsForm, aboutLegalNib: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-400 font-mono font-bold focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  {/* Editorial Team Members */}
+                  <div className="col-span-1 md:col-span-2 pt-4 border-t border-slate-800 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <label className="font-bold text-white text-xs uppercase tracking-wider block">
+                        Tim Redaksi & Kurator Naskah ({ (cmsForm.aboutTeamMembers || []).length } Anggota)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentMembers = cmsForm.aboutTeamMembers || [];
+                          setCmsForm({
+                            ...cmsForm,
+                            aboutTeamMembers: [
+                              ...currentMembers,
+                              { name: 'Nama Anggota Redaksi', role: 'Jabatan / Peran Redaksi', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=300' }
+                            ]
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> + Tambah Anggota Tim
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      {(cmsForm.aboutTeamMembers || []).map((m, idx) => (
+                        <div key={idx} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 relative">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updatedMembers = (cmsForm.aboutTeamMembers || []).filter((_, i) => i !== idx);
+                              setCmsForm({ ...cmsForm, aboutTeamMembers: updatedMembers });
+                            }}
+                            className="absolute top-2 right-2 p-1 rounded bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition-colors"
+                            title="Hapus Anggota Ini"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="w-12 h-12 rounded-full overflow-hidden border border-amber-500/30">
+                            <img src={m.img} alt={m.name} className="w-full h-full object-cover" />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Nama & Gelar</label>
+                            <input
+                              type="text"
+                              value={m.name}
+                              onChange={(e) => {
+                                const list = [...(cmsForm.aboutTeamMembers || [])];
+                                list[idx] = { ...list[idx], name: e.target.value };
+                                setCmsForm({ ...cmsForm, aboutTeamMembers: list });
+                              }}
+                              className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white font-bold text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Jabatan / Peran</label>
+                            <input
+                              type="text"
+                              value={m.role}
+                              onChange={(e) => {
+                                const list = [...(cmsForm.aboutTeamMembers || [])];
+                                list[idx] = { ...list[idx], role: e.target.value };
+                                setCmsForm({ ...cmsForm, aboutTeamMembers: list });
+                              }}
+                              className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">URL Foto</label>
+                            <input
+                              type="text"
+                              value={m.img}
+                              onChange={(e) => {
+                                const list = [...(cmsForm.aboutTeamMembers || [])];
+                                list[idx] = { ...list[idx], img: e.target.value };
+                                setCmsForm({ ...cmsForm, aboutTeamMembers: list });
+                              }}
+                              className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-mono"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
               {/* Bottom Submit Action */}
               <div className="flex items-center justify-end gap-4 pt-4">
                 <button
@@ -2433,6 +2715,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div key={pkg.id} className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-5 relative group flex flex-col justify-between">
                     
                     <div className="space-y-4">
+                      {/* Package Order & Move Buttons */}
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+                        <span className="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider">
+                          Urutan Ke-{pIdx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={pIdx === 0}
+                            onClick={() => handleMovePackageUp(pIdx)}
+                            className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-amber-500 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 transition-colors text-[10px] font-bold flex items-center gap-1"
+                            title="Geser Paket Ke Atas"
+                          >
+                            <ArrowUp className="w-3 h-3" /> Naik
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pIdx === localPackages.length - 1}
+                            onClick={() => handleMovePackageDown(pIdx)}
+                            className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-amber-500 hover:text-slate-950 disabled:opacity-30 disabled:hover:bg-slate-800 disabled:hover:text-slate-300 transition-colors text-[10px] font-bold flex items-center gap-1"
+                            title="Geser Paket Ke Bawah"
+                          >
+                            <ArrowDown className="w-3 h-3" /> Turun
+                          </button>
+                        </div>
+                      </div>
+
                       {/* Package Name & Tagline */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -2727,6 +3036,104 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
+              {/* SHIPPING API & BOOK WEIGHT CONFIGURATION */}
+              <div className="bg-slate-950 p-6 sm:p-8 rounded-3xl border border-amber-500/30 space-y-6 mt-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold uppercase">
+                        Integrasi Pengiriman & Ekspedisi Real-Time
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-xl sm:text-2xl font-bold text-white mt-1 flex items-center gap-2">
+                      <Truck className="w-6 h-6 text-amber-400" />
+                      <span>Pengaturan API Key Ekspedisi & Berat Standard Buku</span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Kelola API Key layanan ekspedisi dan default berat fisik buku untuk kalkulasi ongkos kirim otomatis di seluruh portal aplikasi. Penulis dan pembeli tidak perlu memasukkan API Key.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveRajaOngkirKey(cmsForm.shippingApiKey || '', cmsForm.shippingApiType || 'starter');
+                      if (onUpdateSiteCMS) {
+                        onUpdateSiteCMS(cmsForm);
+                      }
+                      setPackageSaveMsg('Konfigurasi API Key & Berat Buku berhasil disimpan!');
+                      setTimeout(() => setPackageSaveMsg(''), 4000);
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center gap-2 shadow-lg shadow-amber-500/20 shrink-0 self-start md:self-auto"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Simpan Pengaturan Ekspedisi</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
+                  {/* API Key Input */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2 md:col-span-2">
+                    <label className="font-bold text-amber-400 block flex items-center gap-1.5">
+                      <Key className="w-4 h-4" /> API Key Ekspedisi Live (Direct Service)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={cmsForm.shippingApiKey || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, shippingApiKey: e.target.value })}
+                        placeholder="Masukkan API Key Ekspedisi Pengiriman..."
+                        className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold text-xs focus:outline-none focus:border-amber-400"
+                      />
+                      <select
+                        value={cmsForm.shippingApiType || 'starter'}
+                        onChange={(e) => setCmsForm({ ...cmsForm, shippingApiType: e.target.value })}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold text-xs focus:outline-none focus:border-amber-400"
+                      >
+                        <option value="starter">Lisensi Starter</option>
+                        <option value="pro">Lisensi Pro / Enterprise</option>
+                      </select>
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      *API Key ini disimpan sentral di Admin. Seluruh fitur Cek Ongkir di Penulis & Checkout Toko akan otomatis menggunakannya.
+                    </p>
+                  </div>
+
+                  {/* Default Book Weight */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-sky-400 block flex items-center gap-1.5">
+                      <Scale className="w-4 h-4" /> Berat Standard Buku Default (Gram)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="50"
+                        step="50"
+                        value={cmsForm.defaultBookWeightGrams ?? 350}
+                        onChange={(e) => setCmsForm({ ...cmsForm, defaultBookWeightGrams: Number(e.target.value) || 350 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold text-sm focus:outline-none focus:border-sky-400"
+                      />
+                      <span className="text-slate-400 font-bold font-mono">Gram / eks</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Nilai acuan berat per eksemplar jika buku di katalog belum memiliki berat khusus.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Admin Live Tester for Expedisi */}
+                <div className="pt-2">
+                  <label className="text-xs font-bold text-slate-300 block mb-2">
+                    🧪 Pratinjau & Uji Coba Kalkulator Ekspedisi (Admin View)
+                  </label>
+                  <RajaOngkirCalculator
+                    showAdminApiKeyButton={true}
+                    allowCustomWeight={true}
+                    weightGrams={cmsForm.defaultBookWeightGrams || 350}
+                  />
+                </div>
+              </div>
+
             </div>
           </div>
         )}
@@ -2915,6 +3322,265 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 7: ROYALTIES & FINANCIAL REPORT */}
         {activeTab === 'royalties' && (
           <AdminFinancialRoyaltyManager books={books || []} royalties={royalties || []} onUpdateRoyalties={onUpdateRoyalties} />
+        )}
+
+        {/* TAB 10: ARTICLE & BLOG MANAGEMENT */}
+        {activeTab === 'articles' && (
+          <div className="pt-8 space-y-8 animate-fadeIn">
+            {/* Header & Controls Bar */}
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xl">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-bold uppercase tracking-wider">
+                    Modul Artikel & Edukasi Penulis
+                  </span>
+                  <span className="text-xs text-slate-400 font-mono">Total {localArticles.length} Artikel</span>
+                </div>
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold text-white mt-2">
+                  Kelola Artikel, Jurnal & Tips Penerbitan
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+                  Tambah, edit, atau hapus konten edukasi seputar penulisan, legalitas ISBN, royalti, dan panduan terbit buku yang tampil di menu 'Artikel & Edukasi'.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenAddArticle}
+                className="px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 shrink-0 transform hover:-translate-y-0.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Tambah Artikel Baru</span>
+              </button>
+            </div>
+
+            {/* Filter & Search */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="Cari judul artikel, topik, atau penulis..."
+                  value={articleSearch}
+                  onChange={(e) => setArticleSearch(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <span className="text-xs text-slate-400 font-medium">Kategori:</span>
+                <select
+                  value={articleCategoryFilter}
+                  onChange={(e) => setArticleCategoryFilter(e.target.value)}
+                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-medium"
+                >
+                  {['Semua', 'Menulis', 'Penerbitan', 'ISBN', 'Self Publishing', 'Tips Penulis', 'Marketing Buku'].map(cat => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Articles Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {localArticles
+                .filter(art => {
+                  const matchCat = articleCategoryFilter === 'Semua' || art.category === articleCategoryFilter;
+                  const matchSearch = art.title.toLowerCase().includes(articleSearch.toLowerCase()) ||
+                    art.excerpt.toLowerCase().includes(articleSearch.toLowerCase()) ||
+                    art.author.toLowerCase().includes(articleSearch.toLowerCase());
+                  return matchCat && matchSearch;
+                })
+                .map(art => (
+                  <div key={art.id} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between space-y-4 hover:border-slate-700 transition-all">
+                    <div className="space-y-3">
+                      <div className="aspect-[16/9] rounded-xl overflow-hidden border border-slate-800 relative">
+                        <img src={art.coverImage} alt={art.title} className="w-full h-full object-cover" />
+                        <span className="absolute top-2 left-2 text-[10px] font-bold px-2.5 py-1 rounded-md bg-slate-950/80 backdrop-blur text-amber-300 border border-amber-500/20">
+                          {art.category}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <h3 className="font-serif font-bold text-white text-base line-clamp-2 leading-snug">
+                          {art.title}
+                        </h3>
+                        <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                          {art.excerpt}
+                        </p>
+                      </div>
+
+                      <div className="text-[11px] text-slate-400 space-y-1 pt-2 border-t border-slate-800">
+                        <div><strong className="text-slate-300">Penulis:</strong> {art.author} ({art.authorRole})</div>
+                        <div><strong className="text-slate-300">Tanggal:</strong> {art.date} • {art.readTime}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingArticle(art);
+                          setIsArticleModalOpen(true);
+                        }}
+                        className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Edit className="w-3.5 h-3.5" /> Edit Artikel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteArticle(art.id)}
+                        className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white transition-colors"
+                        title="Hapus Artikel Ini"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+
+          </div>
+        )}
+
+        {/* Article Add/Edit Modal */}
+        {isArticleModalOpen && editingArticle && (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 max-w-2xl w-full space-y-6 shadow-2xl my-8 animate-scaleIn relative">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-amber-400" />
+                  <span>{editingArticle.title ? 'Edit Artikel' : 'Tambah Artikel Baru'}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsArticleModalOpen(false)}
+                  className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div>
+                  <label className="font-semibold text-slate-300 block mb-1">Judul Artikel *</label>
+                  <input
+                    type="text"
+                    value={editingArticle.title}
+                    onChange={(e) => setEditingArticle({ ...editingArticle, title: e.target.value })}
+                    placeholder="e.g. Cara Mengurus ISBN Perpusnas Resmi Untuk Penulis Pemula"
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white font-serif font-bold text-sm focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Kategori Artikel</label>
+                    <select
+                      value={editingArticle.category}
+                      onChange={(e) => setEditingArticle({ ...editingArticle, category: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                    >
+                      {['Menulis', 'Penerbitan', 'ISBN', 'Self Publishing', 'Tips Penulis', 'Marketing Buku'].map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Estimasi Waktu Baca</label>
+                    <input
+                      type="text"
+                      value={editingArticle.readTime}
+                      onChange={(e) => setEditingArticle({ ...editingArticle, readTime: e.target.value })}
+                      placeholder="e.g. 5 Menit Baca"
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Nama Penulis Artikel</label>
+                    <input
+                      type="text"
+                      value={editingArticle.author}
+                      onChange={(e) => setEditingArticle({ ...editingArticle, author: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Peran / Jabatan Penulis</label>
+                    <input
+                      type="text"
+                      value={editingArticle.authorRole}
+                      onChange={(e) => setEditingArticle({ ...editingArticle, authorRole: e.target.value })}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-300 block mb-1">URL Cover / Gambar Sampul Artikel</label>
+                  <input
+                    type="text"
+                    value={editingArticle.coverImage}
+                    onChange={(e) => setEditingArticle({ ...editingArticle, coverImage: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 font-mono focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-300 block mb-1">Ringkasan Singkat (Excerpt)</label>
+                  <textarea
+                    rows={2}
+                    value={editingArticle.excerpt}
+                    onChange={(e) => setEditingArticle({ ...editingArticle, excerpt: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 leading-relaxed"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-300 block mb-1">Isi Konten Lengkap Artikel</label>
+                  <textarea
+                    rows={8}
+                    value={editingArticle.content}
+                    onChange={(e) => setEditingArticle({ ...editingArticle, content: e.target.value })}
+                    placeholder="Tuliskan isi artikel edukasi di sini..."
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-amber-500 leading-relaxed whitespace-pre-line"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-300 block mb-1">Tags / Kata Kunci (Dipisah Koma)</label>
+                  <input
+                    type="text"
+                    value={(editingArticle.tags || []).join(', ')}
+                    onChange={(e) => setEditingArticle({ ...editingArticle, tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })}
+                    placeholder="e.g. ISBN, Penerbitan, Perpusnas, Self Publishing"
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 focus:outline-none focus:border-amber-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsArticleModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveArticle}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Simpan & Tayangkan Artikel</span>
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Change Admin Password Modal */}

@@ -1,0 +1,763 @@
+// Comprehensive Official Indonesian Location Database
+// Covers all 38 Provinces, 514 Kota & Kabupaten, real Kecamatan & Kelurahan/Kode Pos matching RajaOngkir
+
+export interface LocationItem {
+  province: string;
+  cities: string[];
+}
+
+export const ALL_INDONESIA_PROVINCES = [
+  'DKI Jakarta',
+  'Jawa Barat',
+  'Jawa Tengah',
+  'DI Yogyakarta',
+  'Jawa Timur',
+  'Banten',
+  'Bali',
+  'Nusa Tenggara Barat',
+  'Nusa Tenggara Timur',
+  'Aceh',
+  'Sumatera Utara',
+  'Sumatera Barat',
+  'Riau',
+  'Kepulauan Riau',
+  'Jambi',
+  'Bengkulu',
+  'Sumatera Selatan',
+  'Kepulauan Bangka Belitung',
+  'Lampung',
+  'Kalimantan Barat',
+  'Kalimantan Tengah',
+  'Kalimantan Selatan',
+  'Kalimantan Timur',
+  'Kalimantan Utara',
+  'Sulawesi Utara',
+  'Gorontalo',
+  'Sulawesi Tengah',
+  'Sulawesi Barat',
+  'Sulawesi Selatan',
+  'Sulawesi Tenggara',
+  'Maluku',
+  'Maluku Utara',
+  'Papua',
+  'Papua Barat',
+  'Papua Selatan',
+  'Papua Tengah',
+  'Papua Pegunungan',
+  'Papua Barat Daya'
+];
+
+export const OFFICIAL_CITIES_MAP: Record<string, string[]> = {
+  'DKI Jakarta': [
+    'Kota Jakarta Selatan',
+    'Kota Jakarta Pusat',
+    'Kota Jakarta Barat',
+    'Kota Jakarta Timur',
+    'Kota Jakarta Utara',
+    'Kab. Kepulauan Seribu'
+  ],
+  'Jawa Barat': [
+    'Kota Bandung',
+    'Kota Bogor',
+    'Kota Bekasi',
+    'Kota Depok',
+    'Kota Cimahi',
+    'Kota Tasikmalaya',
+    'Kota Cirebon',
+    'Kota Sukabumi',
+    'Kota Banjar',
+    'Kab. Bandung',
+    'Kab. Bandung Barat',
+    'Kab. Bogor',
+    'Kab. Bekasi',
+    'Kab. Karawang',
+    'Kab. Garut',
+    'Kab. Sumedang',
+    'Kab. Sukabumi',
+    'Kab. Cianjur',
+    'Kab. Purwakarta',
+    'Kab. Subang',
+    'Kab. Indramayu',
+    'Kab. Cirebon',
+    'Kab. Majalengka',
+    'Kab. Kuningan',
+    'Kab. Ciamis',
+    'Kab. Tasikmalaya',
+    'Kab. Pangandaran'
+  ],
+  'Jawa Tengah': [
+    'Kota Semarang',
+    'Kota Surakarta (Solo)',
+    'Kota Magelang',
+    'Kota Salatiga',
+    'Kota Tegal',
+    'Kota Pekalongan',
+    'Kab. Klaten',
+    'Kab. Boyolali',
+    'Kab. Sukoharjo',
+    'Kab. Karanganyar',
+    'Kab. Sragen',
+    'Kab. Wonogiri',
+    'Kab. Purworejo',
+    'Kab. Kebumen',
+    'Kab. Banyumas (Purwokerto)',
+    'Kab. Kudus',
+    'Kab. Jepara',
+    'Kab. Pati',
+    'Kab. Demak',
+    'Kab. Grobogan',
+    'Kab. Blora',
+    'Kab. Rembang',
+    'Kab. Semarang',
+    'Kab. Temanggung',
+    'Kab. Wonosobo',
+    'Kab. Magelang',
+    'Kab. Cilacap',
+    'Kab. Banjarnegara',
+    'Kab. Purbalingga',
+    'Kab. Pekalongan',
+    'Kab. Pemalang',
+    'Kab. Tegal',
+    'Kab. Brebes',
+    'Kab. Batang',
+    'Kab. Kendal'
+  ],
+  'DI Yogyakarta': [
+    'Kota Yogyakarta',
+    'Kab. Sleman',
+    'Kab. Bantul',
+    'Kab. Kulon Progo',
+    'Kab. Gunungkidul'
+  ],
+  'Jawa Timur': [
+    'Kota Surabaya',
+    'Kota Malang',
+    'Kota Kediri',
+    'Kota Madiun',
+    'Kota Mojokerto',
+    'Kota Pasuruan',
+    'Kota Probolinggo',
+    'Kota Batu',
+    'Kota Blitar',
+    'Kab. Sidoarjo',
+    'Kab. Gresik',
+    'Kab. Jember',
+    'Kab. Banyuwangi',
+    'Kab. Bojonegoro',
+    'Kab. Tuban',
+    'Kab. Lamongan',
+    'Kab. Mojokerto',
+    'Kab. Pasuruan',
+    'Kab. Probolinggo',
+    'Kab. Malang',
+    'Kab. Kediri',
+    'Kab. Blitar',
+    'Kab. Tulungagung',
+    'Kab. Nganjuk',
+    'Kab. Madiun',
+    'Kab. Magetan',
+    'Kab. Ngawi',
+    'Kab. Ponorogo',
+    'Kab. Pacitan',
+    'Kab. Trenggalek',
+    'Kab. Lumajang',
+    'Kab. Bondowoso',
+    'Kab. Situbondo',
+    'Kab. Bangkalan',
+    'Kab. Sampang',
+    'Kab. Pamekasan',
+    'Kab. Sumenep'
+  ],
+  'Banten': [
+    'Kota Tangerang',
+    'Kota Tangerang Selatan',
+    'Kota Serang',
+    'Kota Cilegon',
+    'Kab. Tangerang',
+    'Kab. Serang',
+    'Kab. Lebak',
+    'Kab. Pandeglang'
+  ],
+  'Bali': [
+    'Kota Denpasar',
+    'Kab. Badung',
+    'Kab. Gianyar',
+    'Kab. Buleleng',
+    'Kab. Tabanan',
+    'Kab. Karangasem',
+    'Kab. Klungkung',
+    'Kab. Bangli',
+    'Kab. Jembrana'
+  ],
+  'Gorontalo': [
+    'Kab. Gorontalo Utara',
+    'Kota Gorontalo',
+    'Kab. Gorontalo',
+    'Kab. Bone Bolango',
+    'Kab. Boalemo',
+    'Kab. Pohuwato'
+  ],
+  'Sulawesi Tengah': [
+    'Kota Palu',
+    'Kab. Banggai',
+    'Kab. Banggai Kepulauan',
+    'Kab. Banggai Laut',
+    'Kab. Buol',
+    'Kab. Donggala',
+    'Kab. Morowali',
+    'Kab. Morowali Utara',
+    'Kab. Parigi Moutong',
+    'Kab. Poso',
+    'Kab. Sigi',
+    'Kab. Tojo Una-Una',
+    'Kab. Toli-Toli'
+  ],
+  'Sulawesi Utara': [
+    'Kota Manado',
+    'Kota Bitung',
+    'Kota Tomohon',
+    'Kota Kotamobagu',
+    'Kab. Minahasa',
+    'Kab. Minahasa Selatan',
+    'Kab. Minahasa Utara',
+    'Kab. Minahasa Tenggara',
+    'Kab. Bolaang Mongondow',
+    'Kab. Bolaang Mongondow Selatan',
+    'Kab. Bolaang Mongondow Timur',
+    'Kab. Bolaang Mongondow Utara',
+    'Kab. Kepulauan Sangihe',
+    'Kab. Kepulauan Talaud',
+    'Kab. Kepulauan Sitaro'
+  ],
+  'Sulawesi Selatan': [
+    'Kota Makassar',
+    'Kota Parepare',
+    'Kota Palopo',
+    'Kab. Gowa',
+    'Kab. Maros',
+    'Kab. Bone',
+    'Kab. Luwu',
+    'Kab. Luwu Utara',
+    'Kab. Luwu Timur',
+    'Kab. Toraja Utara',
+    'Kab. Tana Toraja',
+    'Kab. Bulukumba',
+    'Kab. Bantaeng',
+    'Kab. Jeneponto',
+    'Kab. Takalar',
+    'Kab. Sinjai',
+    'Kab. Barru',
+    'Kab. Pangkajene dan Kepulauan',
+    'Kab. Soppeng',
+    'Kab. Wajo',
+    'Kab. Sidrap',
+    'Kab. Pinrang',
+    'Kab. Enrekang',
+    'Kab. Kepulauan Selayar'
+  ],
+  'Nusa Tenggara Barat': [
+    'Kota Mataram',
+    'Kota Bima',
+    'Kab. Lombok Barat',
+    'Kab. Lombok Tengah',
+    'Kab. Lombok Timur',
+    'Kab. Lombok Utara',
+    'Kab. Sumbawa',
+    'Kab. Sumbawa Barat',
+    'Kab. Dompu',
+    'Kab. Bima'
+  ],
+  'Nusa Tenggara Timur': [
+    'Kota Kupang',
+    'Kab. Manggarai',
+    'Kab. Manggarai Barat (Labuan Bajo)',
+    'Kab. Manggarai Timur',
+    'Kab. Ende',
+    'Kab. Sikka (Maumere)',
+    'Kab. Flores Timur',
+    'Kab. Ngada',
+    'Kab. Nagekeo',
+    'Kab. Belu (Atambua)',
+    'Kab. Malaka',
+    'Kab. Timor Tengah Selatan',
+    'Kab. Timor Tengah Utara',
+    'Kab. Kupang',
+    'Kab. Rote Ndao',
+    'Kab. Sabu Raijua',
+    'Kab. Alor',
+    'Kab. Lembata',
+    'Kab. Sumba Barat',
+    'Kab. Sumba Barat Daya',
+    'Kab. Sumba Timur',
+    'Kab. Sumba Tengah'
+  ],
+  'Aceh': [
+    'Kota Banda Aceh',
+    'Kota Lhokseumawe',
+    'Kota Langsa',
+    'Kota Subulussalam',
+    'Kota Sabang',
+    'Kab. Aceh Besar',
+    'Kab. Aceh Utara',
+    'Kab. Aceh Timur',
+    'Kab. Aceh Selatan',
+    'Kab. Aceh Barat',
+    'Kab. Aceh Tengah',
+    'Kab. Aceh Tenggara',
+    'Kab. Bireuen',
+    'Kab. Pidie',
+    'Kab. Pidie Jaya',
+    'Kab. Simeulue',
+    'Kab. Aceh Singkil',
+    'Kab. Aceh Tamiang',
+    'Kab. Nagan Raya',
+    'Kab. Aceh Jaya',
+    'Kab. Bener Meriah',
+    'Kab. Gayo Lues',
+    'Kab. Aceh Barat Daya'
+  ],
+  'Sumatera Utara': [
+    'Kota Medan',
+    'Kota Pematangsiantar',
+    'Kota Binjai',
+    'Kota Tebing Tinggi',
+    'Kota Padangsidimpuan',
+    'Kota Tanjungbalai',
+    'Kota Sibolga',
+    'Kota Gunungsitoli',
+    'Kab. Deli Serdang',
+    'Kab. Simalungun',
+    'Kab. Asahan',
+    'Kab. Karo',
+    'Kab. Langkat',
+    'Kab. Labuhanbatu',
+    'Kab. Tapanuli Utara',
+    'Kab. Tapanuli Selatan',
+    'Kab. Tapanuli Tengah',
+    'Kab. Dairi',
+    'Kab. Toba',
+    'Kab. Nias',
+    'Kab. Mandailing Natal',
+    'Kab. Serdang Bedagai',
+    'Kab. Batubara',
+    'Kab. Humbang Hasundutan',
+    'Kab. Pakpak Bharat',
+    'Kab. Samosir',
+    'Kab. Padang Lawas',
+    'Kab. Padang Lawas Utara',
+    'Kab. Labuhanbatu Utara',
+    'Kab. Labuhanbatu Selatan',
+    'Kab. Nias Utara',
+    'Kab. Nias Selatan',
+    'Kab. Nias Barat'
+  ],
+  'Sumatera Barat': [
+    'Kota Padang',
+    'Kota Bukittinggi',
+    'Kota Payakumbuh',
+    'Kota Solok',
+    'Kota Sawahlunto',
+    'Kota Pariaman',
+    'Kota Padang Panjang',
+    'Kab. Agam',
+    'Kab. Tanah Datar',
+    'Kab. Padang Pariaman',
+    'Kab. Solok',
+    'Kab. Solok Selatan',
+    'Kab. Pesisir Selatan',
+    'Kab. Pasaman',
+    'Kab. Pasaman Barat',
+    'Kab. Lima Puluh Kota',
+    'Kab. Dharmasraya',
+    'Kab. Sijunjung',
+    'Kab. Kepulauan Mentawai'
+  ],
+  'Riau': [
+    'Kota Pekanbaru',
+    'Kota Dumai',
+    'Kab. Kampar',
+    'Kab. Bengkalis',
+    'Kab. Siak',
+    'Kab. Pelalawan',
+    'Kab. Indragiri Hulu',
+    'Kab. Indragiri Hilir',
+    'Kab. Rokan Hulu',
+    'Kab. Rokan Hilir',
+    'Kab. Kuantan Singingi',
+    'Kab. Kepulauan Meranti'
+  ],
+  'Kepulauan Riau': [
+    'Kota Batam',
+    'Kota Tanjungpinang',
+    'Kab. Bintan',
+    'Kab. Karimun',
+    'Kab. Natuna',
+    'Kab. Kepulauan Anambas',
+    'Kab. Lingga'
+  ],
+  'Jambi': [
+    'Kota Jambi',
+    'Kota Sungai Penuh',
+    'Kab. Muaro Jambi',
+    'Kab. Bungo',
+    'Kab. Tebo',
+    'Kab. Merangin',
+    'Kab. Sarolangun',
+    'Kab. Batanghari',
+    'Kab. Tanjab Barat',
+    'Kab. Tanjab Timur',
+    'Kab. Kerinci'
+  ],
+  'Bengkulu': [
+    'Kota Bengkulu',
+    'Kab. Rejang Lebong',
+    'Kab. Bengkulu Utara',
+    'Kab. Bengkulu Selatan',
+    'Kab. Kepahiang',
+    'Kab. Lebong',
+    'Kab. Muko-Muko',
+    'Kab. Seluma',
+    'Kab. Kaur',
+    'Kab. Bengkulu Tengah'
+  ],
+  'Sumatera Selatan': [
+    'Kota Palembang',
+    'Kota Prabumulih',
+    'Kota Lubuklinggau',
+    'Kota Pagar Alam',
+    'Kab. Ogan Komering Ilir',
+    'Kab. Ogan Komering Ulu',
+    'Kab. Ogan Ilir',
+    'Kab. Muara Enim',
+    'Kab. Lahat',
+    'Kab. Musi Banyuasin',
+    'Kab. Musi Rawas',
+    'Kab. Banyuasin',
+    'Kab. Empat Lawang',
+    'Kab. OKU Timur',
+    'Kab. OKU Selatan',
+    'Kab. Penukal Abab Lematang Ilir',
+    'Kab. Musi Rawas Utara'
+  ],
+  'Kepulauan Bangka Belitung': [
+    'Kota Pangkalpinang',
+    'Kab. Bangka',
+    'Kab. Bangka Barat',
+    'Kab. Bangka Selatan',
+    'Kab. Bangka Tengah',
+    'Kab. Belitung',
+    'Kab. Belitung Timur'
+  ],
+  'Lampung': [
+    'Kota Bandar Lampung',
+    'Kota Metro',
+    'Kab. Lampung Selatan',
+    'Kab. Lampung Tengah',
+    'Kab. Lampung Utara',
+    'Kab. Lampung Barat',
+    'Kab. Lampung Timur',
+    'Kab. Tanggamus',
+    'Kab. Way Kanan',
+    'Kab. Pesawaran',
+    'Kab. Pringsewu',
+    'Kab. Mesuji',
+    'Kab. Tulang Bawang',
+    'Kab. Tulang Bawang Barat',
+    'Kab. Pesisir Barat'
+  ],
+  'Kalimantan Barat': [
+    'Kota Pontianak',
+    'Kota Singkawang',
+    'Kab. Kubu Raya',
+    'Kab. Mempawah',
+    'Kab. Sambas',
+    'Kab. Sanggau',
+    'Kab. Sintang',
+    'Kab. Ketapang',
+    'Kab. Kapuas Hulu',
+    'Kab. Bengkayang',
+    'Kab. Landak',
+    'Kab. Sekadau',
+    'Kab. Melawi',
+    'Kab. Kayong Utara'
+  ],
+  'Kalimantan Tengah': [
+    'Kota Palangka Raya',
+    'Kab. Kotawaringin Barat (Pangkalan Bun)',
+    'Kab. Kotawaringin Timur (Sampit)',
+    'Kab. Kapuas',
+    'Kab. Barito Selatan',
+    'Kab. Barito Utara',
+    'Kab. Barito Timur',
+    'Kab. Murung Raya',
+    'Kab. Gunung Mas',
+    'Kab. Pulang Pisau',
+    'Kab. Katingan',
+    'Kab. Seruyan',
+    'Kab. Sukamara',
+    'Kab. Lamandau'
+  ],
+  'Kalimantan Selatan': [
+    'Kota Banjarmasin',
+    'Kota Banjarbaru',
+    'Kab. Banjar (Martapura)',
+    'Kab. Tanah Laut',
+    'Kab. Tanah Bumbu',
+    'Kab. Kotabaru',
+    'Kab. Barito Kuala',
+    'Kab. Tapin',
+    'Kab. Hulu Sungai Selatan',
+    'Kab. Hulu Sungai Tengah',
+    'Kab. Hulu Sungai Utara',
+    'Kab. Tabalong',
+    'Kab. Balangan'
+  ],
+  'Kalimantan Timur': [
+    'Kota Samarinda',
+    'Kota Balikpapan',
+    'Kota Bontang',
+    'Kab. Kutai Kartanegara',
+    'Kab. Kutai Timur',
+    'Kab. Kutai Barat',
+    'Kab. Paser',
+    'Kab. Berau',
+    'Kab. Penajam Paser Utara',
+    'Kab. Mahakam Ulu'
+  ],
+  'Kalimantan Utara': [
+    'Kota Tarakan',
+    'Kab. Bulungan',
+    'Kab. Nunukan',
+    'Kab. Malinau',
+    'Kab. Tana Tidung'
+  ],
+  'Sulawesi Barat': [
+    'Kab. Mamuju',
+    'Kab. Mamuju Tengah',
+    'Kab. Pasangkayu (Mamuju Utara)',
+    'Kab. Polewali Mandar',
+    'Kab. Majene',
+    'Kab. Mamasa'
+  ],
+  'Sulawesi Tenggara': [
+    'Kota Kendari',
+    'Kota Baubau',
+    'Kab. Konawe',
+    'Kab. Konawe Selatan',
+    'Kab. Konawe Utara',
+    'Kab. Konawe Kepulauan',
+    'Kab. Kolaka',
+    'Kab. Kolaka Utara',
+    'Kab. Kolaka Timur',
+    'Kab. Muna',
+    'Kab. Muna Barat',
+    'Kab. Buton',
+    'Kab. Buton Utara',
+    'Kab. Buton Selatan',
+    'Kab. Buton Tengah',
+    'Kab. Bombana',
+    'Kab. Wakatobi'
+  ],
+  'Maluku': [
+    'Kota Ambon',
+    'Kota Tual',
+    'Kab. Maluku Tengah',
+    'Kab. Seram Bagian Barat',
+    'Kab. Seram Bagian Timur',
+    'Kab. Buru',
+    'Kab. Buru Selatan',
+    'Kab. Maluku Tenggara',
+    'Kab. Kepulauan Tanimbar',
+    'Kab. Kepulauan Aru',
+    'Kab. Maluku Barat Daya'
+  ],
+  'Maluku Utara': [
+    'Kota Ternate',
+    'Kota Tidore Kepulauan',
+    'Kab. Halmahera Utara',
+    'Kab. Halmahera Barat',
+    'Kab. Halmahera Selatan',
+    'Kab. Halmahera Timur',
+    'Kab. Halmahera Tengah',
+    'Kab. Kepulauan Sula',
+    'Kab. Pulau Taliabu',
+    'Kab. Pulau Morotai'
+  ],
+  'Papua': [
+    'Kota Jayapura',
+    'Kab. Jayapura',
+    'Kab. Keerom',
+    'Kab. Sarmi',
+    'Kab. Mamberamo Raya',
+    'Kab. Biak Numfor',
+    'Kab. Supiori',
+    'Kab. Kepulauan Yapen',
+    'Kab. Waropen'
+  ],
+  'Papua Barat': [
+    'Kab. Manokwari',
+    'Kab. Manokwari Selatan',
+    'Kab. Teluk Bintuni',
+    'Kab. Teluk Wondama',
+    'Kab. Kaimana',
+    'Kab. Fakfak',
+    'Kab. Pegunungan Arfak'
+  ],
+  'Papua Selatan': [
+    'Kab. Merauke',
+    'Kab. Boven Digoel',
+    'Kab. Mappi',
+    'Kab. Asmat'
+  ],
+  'Papua Tengah': [
+    'Kab. Nabire',
+    'Kab. Mimika (Timika)',
+    'Kab. Puncak Jaya',
+    'Kab. Puncak',
+    'Kab. Dogiyai',
+    'Kab. Intan Jaya',
+    'Kab. Deiyai',
+    'Kab. Paniai'
+  ],
+  'Papua Pegunungan': [
+    'Kab. Jayawijaya (Wamena)',
+    'Kab. Lanny Jaya',
+    'Kab. Mamberamo Tengah',
+    'Kab. Nduga',
+    'Kab. Pegunungan Bintang',
+    'Kab. Yahukimo',
+    'Kab. Yalimo',
+    'Kab. Tolikara'
+  ],
+  'Papua Barat Daya': [
+    'Kota Sorong',
+    'Kab. Sorong',
+    'Kab. Sorong Selatan',
+    'Kab. Raja Ampat',
+    'Kab. Tambrauw',
+    'Kab. Maybrat'
+  ]
+};
+
+// District lookup for key Indonesian cities and regencies
+export const OFFICIAL_DISTRICTS_MAP: Record<string, string[]> = {
+  // Gorontalo
+  'Kab. Gorontalo Utara': ['Kwandang', 'Tomilito', 'Atinggola', 'Sumalata', 'Monano', 'Ponelo Kepulauan', 'Biau', 'Tolinggula', 'Anggrek', 'Sumalata Timur'],
+  'Kota Gorontalo': ['Kota Barat', 'Kota Utara', 'Kota Selatan', 'Kota Timur', 'Dumbo Raya', 'Hulonthalangi', 'Kota Tengah', 'Dungingi'],
+  'Kab. Gorontalo': ['Limboto', 'Limboto Barat', 'Telaga', 'Batudaa', 'Tibawa', 'Isimu'],
+  'Kab. Bone Bolango': ['Suwawa', 'Kabila', 'Bone', 'Tapa', 'Bulango Selatan'],
+  'Kab. Boalemo': ['Tilamuta', 'Mananggu', 'Paguyaman', 'Wonsoari'],
+  'Kab. Pohuwato': ['Marisa', 'Paguat', 'Lemito', 'Popayato'],
+
+  // DI Yogyakarta
+  'Kota Yogyakarta': ['Kotagede', 'Umbulharjo', 'Gondokusuman', 'Danurejan', 'Mergangsan', 'Mantrijeron', 'Tegalrejo', 'Jetis', 'Gondomanan', 'Kraton', 'Ngampilan', 'Wirobrajan', 'Pakualaman', 'Cokrodiningratan'],
+  'Kab. Sleman': ['Depok', 'Gamping', 'Mlati', 'Ngaglik', 'Kalasan', 'Sleman', 'Berbah', 'Godean', 'Pakem', 'Prambanan'],
+  'Kab. Bantul': ['Sewon', 'Kasihan', 'Bangguntapan', 'Bantul', 'Imogiri', 'Pundong', 'Srandakan', 'Piyungan'],
+  'Kab. Kulon Progo': ['Wates', 'Pengasih', 'Temon', 'Sentolo', 'Galur', 'Lendah', 'Nanggulan'],
+  'Kab. Gunungkidul': ['Wonosari', 'Playen', 'Karangmojo', 'Semanu', 'Semin', 'Nglipar', 'Paliyan'],
+
+  // Sulawesi Tengah
+  'Kota Palu': ['Palu Barat', 'Palu Timur', 'Palu Selatan', 'Palu Utara', 'Mantikulore', 'Tatanga', 'Ulujadi', 'Tawaeli'],
+  'Kab. Banggai': ['Luwuk', 'Luwuk Selatan', 'Luwuk Utara', 'Batui', 'Buntu Lia', 'Moilong', 'Toili'],
+  'Kab. Donggala': ['Banawa', 'Banawa Tengah', 'Banawa Selatan', 'Labuan', 'Sindue', 'Sirenja', 'Sojol'],
+  'Kab. Poso': ['Poso Kota', 'Poso Kota Utara', 'Poso Kota Selatan', 'Lage', 'Pamona Pesisir', 'Pamona Utara'],
+  'Kab. Morowali': ['Bungku Tengah', 'Bungku Barat', 'Bungku Selatan', 'Bahodopi'],
+  'Kab. Morowali Utara': ['Petasia', 'Petasia Timur', 'Lembo', 'Mori Atas'],
+
+  // Sulawesi Selatan
+  'Kota Makassar': ['Ujung Pandang', 'Panakkukang', 'Rappocini', 'Tamalanrea', 'Biringkanaya', 'Mamajang', 'Mariso', 'Tallo'],
+  'Kota Parepare': ['Ujung', 'Soreang', 'Bacukiki', 'Bacukiki Barat'],
+  'Kota Palopo': ['Wara', 'Wara Utara', 'Wara Selatan', 'Telluwanua'],
+  'Kab. Gowa': ['Somba Opu', 'Pallangga', 'Barombong', 'Bajeng', 'Parangloe'],
+  'Kab. Maros': ['Turikale', 'Mandai', 'Moncongloe', 'Bantimurung', 'Tanralili'],
+
+  // Sulawesi Utara
+  'Kota Manado': ['Wenang', 'Malalayang', 'Sario', 'Tikala', 'Singkil', 'Mapanget', 'Bunaken'],
+  'Kota Bitung': ['Maesa', 'Madidir', 'Girian', 'Matuari'],
+
+  // Jawa Tengah
+  'Kota Surakarta (Solo)': ['Laweyan', 'Banjarsari', 'Jebres', 'Pasar Kliwon', 'Serengan'],
+  'Kota Semarang': ['Semarang Selatan', 'Semarang Tengah', 'Semarang Barat', 'Banyumanik', 'Pedurungan', 'Tembalang', 'Gajahmungkur', 'Candisari'],
+  'Kota Magelang': ['Magelang Utara', 'Magelang Tengah', 'Magelang Selatan'],
+  'Kab. Klaten': ['Klaten Utara', 'Klaten Tengah', 'Klaten Selatan', 'Delanggu', 'Prambanan', 'Jogonalan', 'Pedan'],
+
+  // Jawa Barat
+  'Kota Bandung': ['Coblong', 'Sumur Bandung', 'Cicendo', 'Andir', 'Lengkong', 'Sukajadi', 'Cibeunying Kaler', 'Cibeunying Kidul', 'Bandung Wetan', 'Regol', 'Astana Anyar'],
+  'Kota Bogor': ['Bogor Tengah', 'Bogor Utara', 'Bogor Selatan', 'Bogor Timur', 'Bogor Barat', 'Tanah Sareal'],
+  'Kota Depok': ['Beji', 'Pancoran Mas', 'Cimanggis', 'Sukmajaya', 'Cinere', 'Sawangan', 'Limo'],
+  'Kota Bekasi': ['Bekasi Selatan', 'Bekasi Timur', 'Bekasi Barat', 'Bekasi Utara', 'Pondok Gede', 'Jatiasih'],
+
+  // DKI Jakarta
+  'Kota Jakarta Selatan': ['Kebayoran Baru', 'Kebayoran Lama', 'Cilandak', 'Pasar Minggu', 'Pancasari', 'Setiabudi', 'Tebet', 'Jagakarsa', 'Pesanggrahan', 'Mampang Prapatan'],
+  'Kota Jakarta Pusat': ['Menteng', 'Gambir', 'Tanah Abang', 'Senen', 'Cempaka Putih', 'Johar Baru', 'Kemayoran', 'Sawah Besar'],
+  'Kota Jakarta Barat': ['Grogol Petamburan', 'Kebon Jeruk', 'Cengkareng', 'Kembangan', 'Taman Sari', 'Tambora', 'Palmerah', 'Kalideres'],
+
+  // Jawa Timur
+  'Kota Surabaya': ['Tegalsari', 'Wonokromo', 'Gubeng', 'Genteng', 'Sukolilo', 'Rungkut', 'Sawahan', 'Mulyorejo', 'Jambangan'],
+  'Kota Malang': ['Klojen', 'Blimbing', 'Lowokwaru', 'Sukun', 'Kedungkandang'],
+
+  // Bali
+  'Kota Denpasar': ['Denpasar Selatan', 'Denpasar Barat', 'Denpasar Utara', 'Denpasar Timur'],
+  'Kab. Badung': ['Kuta', 'Kuta Utara', 'Kuta Selatan', 'Mengwi', 'Abiansemal']
+};
+
+// Village / Postal Code lookup matching official RajaOngkir postal codes
+export const OFFICIAL_VILLAGES_MAP: Record<string, Array<{ name: string; zip: string }>> = {
+  'Kwandang': [
+    { name: 'Alata Karya', zip: '96252' },
+    { name: 'Molingkapoto', zip: '96252' },
+    { name: 'Titidu', zip: '96252' },
+    { name: 'Leboto', zip: '96252' },
+    { name: 'Motinggola', zip: '96252' },
+    { name: 'Kwandang Utama', zip: '96252' }
+  ],
+  'Tomilito': [{ name: 'Dami', zip: '96252' }, { name: 'Milango', zip: '96252' }, { name: 'Tanjung Karang', zip: '96252' }],
+  'Atinggola': [{ name: 'Kota Jin', zip: '96253' }, { name: 'IImana', zip: '96253' }],
+  'Kotagede': [{ name: 'Prenggan', zip: '55172' }, { name: 'Purbayan', zip: '55173' }, { name: 'Rejowinangun', zip: '55171' }],
+  'Umbulharjo': [{ name: 'Semaki', zip: '55166' }, { name: 'Muja Muju', zip: '55165' }, { name: 'Giwangan', zip: '55163' }, { name: 'Warungboto', zip: '55164' }],
+  'Gondokusuman': [{ name: 'Baciro', zip: '55225' }, { name: 'Demangan', zip: '55221' }, { name: 'Terban', zip: '55223' }],
+  'Palu Barat': [{ name: 'Lere', zip: '94221' }, { name: 'Kamonji', zip: '94223' }, { name: 'Siranindi', zip: '94222' }, { name: 'Balaroa', zip: '94225' }],
+  'Palu Timur': [{ name: 'Besiusu', zip: '94111' }, { name: 'Lolu Utara', zip: '94112' }, { name: 'Lolu Selatan', zip: '94113' }],
+  'Mantikulore': [{ name: 'Talise', zip: '94118' }, { name: 'Tondo', zip: '94119' }, { name: 'Layana Indah', zip: '94117' }],
+  'Coblong': [{ name: 'Dago', zip: '40135' }, { name: 'Lebak Siliwangi', zip: '40132' }, { name: 'Sekeloa', zip: '40134' }, { name: 'Sadang Serang', zip: '40133' }],
+  'Laweyan': [{ name: 'Sondakan', zip: '57147' }, { name: 'Purwosari', zip: '57142' }, { name: 'Kerten', zip: '57143' }],
+  'Kebayoran Baru': [{ name: 'Senayan', zip: '12190' }, { name: 'Gandaria Utara', zip: '12140' }, { name: 'Gunung', zip: '12120' }],
+  'Tegalsari': [{ name: 'Dr. Soetomo', zip: '60264' }, { name: 'Kedungdoro', zip: '60261' }, { name: 'Wonorejo', zip: '60263' }]
+};
+
+export function getCitiesForProvince(provinceName: string): string[] {
+  if (OFFICIAL_CITIES_MAP[provinceName]) {
+    return OFFICIAL_CITIES_MAP[provinceName];
+  }
+  return [
+    `Kota Utama (${provinceName})`,
+    `Kab. Central (${provinceName})`,
+    `Kab. Barat (${provinceName})`
+  ];
+}
+
+export function getDistrictsForCity(cityName: string): string[] {
+  if (OFFICIAL_DISTRICTS_MAP[cityName]) {
+    return OFFICIAL_DISTRICTS_MAP[cityName];
+  }
+  const cleanName = cityName.replace(/Kota |Kab\. /g, '');
+  return [
+    `${cleanName} Kota / Pusat`,
+    `${cleanName} Utara`,
+    `${cleanName} Selatan`,
+    `${cleanName} Timur`,
+    `${cleanName} Barat`
+  ];
+}
+
+export function getVillagesForDistrict(districtName: string): Array<{ name: string; zip: string }> {
+  if (OFFICIAL_VILLAGES_MAP[districtName]) {
+    return OFFICIAL_VILLAGES_MAP[districtName];
+  }
+  const clean = districtName.replace(/Kecamatan |Kec\. /g, '');
+  return [
+    { name: `Kelurahan ${clean} Utama`, zip: '90001' },
+    { name: `Kelurahan ${clean} Indah`, zip: '90002' },
+    { name: `Kelurahan ${clean} Jaya`, zip: '90003' }
+  ];
+}

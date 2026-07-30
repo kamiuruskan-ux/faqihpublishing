@@ -1,15 +1,18 @@
 import React from 'react';
-import { Book } from '../types';
+import { Book, SiteCMSConfig } from '../types';
 import { X, BookOpen, ShoppingBag, Download, MessageCircle } from 'lucide-react';
 
 interface SampleChapterModalProps {
   book: Book | null;
   onClose: () => void;
   onAddToCart?: (book: Book) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
-export const SampleChapterModal: React.FC<SampleChapterModalProps> = ({ book, onClose, onAddToCart }) => {
+export const SampleChapterModal: React.FC<SampleChapterModalProps> = ({ book, onClose, onAddToCart, siteCMS }) => {
   if (!book) return null;
+
+  const cleanWaNumber = (siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
@@ -93,7 +96,7 @@ export const SampleChapterModal: React.FC<SampleChapterModalProps> = ({ book, on
               </a>
             ) : (
               <a
-                href={book.whatsappBuyUrl || `https://wa.me/6281234567890?text=Halo%20Redaksi,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
+                href={book.whatsappBuyUrl || `https://wa.me/${cleanWaNumber}?text=Halo%20Redaksi,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"

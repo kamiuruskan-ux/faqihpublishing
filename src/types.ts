@@ -126,6 +126,22 @@ export interface SiteCMSConfig {
   printCoverCost?: number;
   printBindingCost?: number;
   printMarketplaceFeePercent?: number;
+
+  // Expedisi & Shipping API Settings
+  shippingApiKey?: string;
+  shippingApiType?: string;
+  defaultBookWeightGrams?: number;
+
+  // About Us Page CMS Config
+  aboutTitle?: string;
+  aboutDescription?: string;
+  aboutVisionTitle?: string;
+  aboutVisionDesc?: string;
+  aboutMissionList?: string[];
+  aboutLegalCompany?: string;
+  aboutLegalIsbnId?: string;
+  aboutLegalNib?: string;
+  aboutTeamMembers?: { name: string; role: string; img: string; bio?: string }[];
 }
 
 export type BookProjectStatus = 
@@ -168,6 +184,7 @@ export interface Book {
   bookSize: string; // e.g. "14 x 20 cm", "15.5 x 23 cm"
   paperType?: string; // e.g. "Bookpaper 57gr", "HVS 70gr"
   coverType?: string; // e.g. "Softcover Doff Spot UV"
+  weightGrams?: number; // e.g. 350 grams
   publishYear: number;
   price: number;
   discountPrice?: number;
@@ -342,7 +359,7 @@ export interface Article {
   id: string;
   title: string;
   slug: string;
-  category: 'Menulis' | 'Penerbitan' | 'ISBN' | 'Self Publishing' | 'Tips Penulis' | 'Marketing Buku';
+  category: 'Menulis' | 'Penerbitan' | 'ISBN' | 'Self Publishing' | 'Tips Penulis' | 'Marketing Buku' | string;
   author: string;
   authorRole: string;
   date: string;

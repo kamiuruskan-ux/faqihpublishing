@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage } from '../types';
 import { uploadToStorage } from '../lib/storageService';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
+import { RajaOngkirCalculator } from './RajaOngkirCalculator';
 import { 
   BookOpen, 
   CheckCircle2, 
@@ -34,7 +35,8 @@ import {
   QrCode,
   Lock,
   Maximize2,
-  Copy
+  Copy,
+  Truck
 } from 'lucide-react';
 
 interface AuthorDashboardProps {
@@ -202,9 +204,23 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   React.useEffect(() => {
     if (activeProject) {
       setAuthorCopiesInput(activeProject.authorPrintOrderCopies || 20);
-      setAuthorPrintAddressInput(activeProject.authorPrintOrderAddress || '');
+      setAuthorPrintAddressInput(activeProject.authorPrintOrderAddress || activeProject.authorAddress || '');
+      setCombinedShippingAddress(activeProject.authorPrintOrderAddress || activeProject.authorAddress || '');
     }
   }, [activeProject?.id]);
+
+  // Combined Payment (Paket Terbit + Order Cetak Penulis + Ongkir RajaOngkir) State
+  const [payMode, setPayMode] = useState<'package_only' | 'combined'>('package_only');
+  const [combinedCopiesInput, setCombinedCopiesInput] = useState<number>(20);
+  const [combinedShippingCost, setCombinedShippingCost] = useState<number>(0);
+  const [combinedSelectedCourier, setCombinedSelectedCourier] = useState<string>('JNE REG');
+  const [combinedShippingAddress, setCombinedShippingAddress] = useState<string>(activeProject?.authorPrintOrderAddress || activeProject?.authorAddress || '');
+  const [combinedPaymentFile, setCombinedPaymentFile] = useState<File | null>(null);
+  const [isUploadingCombined, setIsUploadingCombined] = useState<boolean>(false);
+
+  // Standalone Print Order Shipping Cost (RajaOngkir)
+  const [standaloneShippingCost, setStandaloneShippingCost] = useState<number>(0);
+  const [standaloneSelectedCourier, setStandaloneSelectedCourier] = useState<string>('JNE REG');
 
   // Payment methods and QRIS modal states
   const [billingPayMethod, setBillingPayMethod] = useState<'bank' | 'qris'>('bank');
@@ -496,6 +512,89 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     }
   };
 
+  // Upload Combined Receipt (Publishing Fee + Print Order + RajaOngkir Shipping)
+  const handleUploadCombinedReceipt = async () => {
+    if (!activeProject || !onUpdateProjectDetails) return;
+
+    if (!combinedPaymentFile) {
+      alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
+      return;
+    }
+
+    if (combinedCopiesInput < 1) {
+      alert('Jumlah eksemplar tambahan minimal 1 kopi.');
+      return;
+    }
+
+    if (!combinedShippingAddress.trim()) {
+      alert('Silakan isi alamat lengkap pengiriman buku cetak.');
+      return;
+    }
+
+    setIsUploadingCombined(true);
+    try {
+      const receiptUrl = await uploadToStorage(combinedPaymentFile, `payments/combined_${Date.now()}_${combinedPaymentFile.name}`);
+      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+
+      const pkgMatch = packages?.find(
+        p => p.name.trim().toLowerCase() === activeProject.selectedPackage?.trim().toLowerCase()
+      );
+      const catalogPrice = pkgMatch ? pkgMatch.price : 0;
+      const finalPackageFee = activeProject.publishingFeeAmount !== undefined ? activeProject.publishingFeeAmount : catalogPrice;
+      const unitPrice = activeProject.authorPrintPricePerCopy || 25000;
+      const printTotal = combinedCopiesInput * unitPrice;
+      const grandTotalCombined = finalPackageFee + printTotal + combinedShippingCost;
+
+      const autoMessage: ProjectChatMessage = {
+        id: `chat-${Date.now()}`,
+        senderRole: 'author',
+        senderName: session.authorName || activeProject.authorName,
+        text: `💳 BUKTI PEMBAYARAN KOMBINASI TERKIRIM (SEKALI UPLOAD):
+1. Biaya Paket Penerbitan (${activeProject.selectedPackage || 'Reguler'}): Rp ${finalPackageFee.toLocaleString('id-ID')}
+2. Order Cetak Penulis (${combinedCopiesInput} eksemplar @ Rp ${unitPrice.toLocaleString('id-ID')}): Rp ${printTotal.toLocaleString('id-ID')}
+3. Ongkir Real-time Ekspedisi (${combinedSelectedCourier}): Rp ${combinedShippingCost.toLocaleString('id-ID')}
+👉 GRAND TOTAL TRANSFER KOMBINASI: Rp ${grandTotalCombined.toLocaleString('id-ID')}
+
+Alamat Pengiriman Cetak: "${combinedShippingAddress}"
+Bukti transfer kombinasi telah terlampir. Mohon verifikasi oleh tim Keuangan & Redaksi.`,
+        timestamp: nowStr,
+        attachmentUrl: receiptUrl,
+        attachmentName: combinedPaymentFile.name
+      };
+
+      const newHistoryItem: ProjectStageHistory = {
+        id: `hist-${Date.now()}`,
+        status: activeProject.status,
+        timestamp: nowStr,
+        updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
+        note: `Penulis mengunggah BUKTI TRANSFER KOMBINASI (Biaya Paket Terbit Rp ${finalPackageFee.toLocaleString('id-ID')} + Order Cetak ${combinedCopiesInput} eks Rp ${printTotal.toLocaleString('id-ID')} + Ongkir Rp ${combinedShippingCost.toLocaleString('id-ID')} = Rp ${grandTotalCombined.toLocaleString('id-ID')})`
+      };
+
+      const updated: BookProject = {
+        ...activeProject,
+        publishingFeeStatus: 'Paid',
+        publishingFeeReceiptUrl: receiptUrl,
+        authorPrintOrderCopies: combinedCopiesInput,
+        authorPrintOrderTotalAmount: printTotal + combinedShippingCost,
+        authorPrintOrderAddress: combinedShippingAddress,
+        authorPrintOrderReceiptUrl: receiptUrl,
+        authorPrintOrderStatus: 'PendingPayment',
+        updatedAt: nowStr,
+        statusHistory: [newHistoryItem, ...(activeProject.statusHistory || [])],
+        chatMessages: [...(activeProject.chatMessages || []), autoMessage]
+      };
+
+      onUpdateProjectDetails(updated);
+      setCombinedPaymentFile(null);
+      alert('Bukti transfer pembayaran kombinasi (Biaya Paket + Cetak Buku + Ongkir) berhasil diunggah dalam 1 kali kirim! Redaksi akan memverifikasi.');
+    } catch (err) {
+      console.error(err);
+      alert('Gagal mengunggah bukti transfer kombinasi.');
+    } finally {
+      setIsUploadingCombined(false);
+    }
+  };
+
   // Submit Author Print Order
   const handleSubmitAuthorPrintOrder = async () => {
     if (!activeProject || !onUpdateProjectDetails) return;
@@ -523,14 +622,18 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
       }
 
       const unitPrice = activeProject.authorPrintPricePerCopy || 25000;
-      const totalAmount = authorCopiesInput * unitPrice;
+      const printSubtotal = authorCopiesInput * unitPrice;
+      const grandTotalPrint = printSubtotal + standaloneShippingCost;
       const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
 
       const autoMessage: ProjectChatMessage = {
         id: `chat-${Date.now()}`,
         senderRole: 'author',
         senderName: session.authorName || activeProject.authorName,
-        text: `📦 ORDER CETAK KHUSUS PENULIS: Saya memesan ${authorCopiesInput} eksemplar buku cetak @ Rp ${unitPrice.toLocaleString('id-ID')} (Total Tagihan: Rp ${totalAmount.toLocaleString('id-ID')}). Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.`,
+        text: `📦 ORDER CETAK KHUSUS PENULIS: Saya memesan ${authorCopiesInput} eksemplar buku cetak @ Rp ${unitPrice.toLocaleString('id-ID')} (Subtotal Cetak: Rp ${printSubtotal.toLocaleString('id-ID')}).
+Ongkir Real-time Ekspedisi (${standaloneSelectedCourier}): Rp ${standaloneShippingCost.toLocaleString('id-ID')}.
+👉 TOTAL TAGIHAN ORDER CETAK: Rp ${grandTotalPrint.toLocaleString('id-ID')}.
+Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.`,
         timestamp: nowStr,
         attachmentUrl: receiptUrl || undefined,
         attachmentName: printFeeFile ? printFeeFile.name : 'BuktiTransferCetak.jpg'
@@ -541,13 +644,13 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
         status: activeProject.status,
         timestamp: nowStr,
         updatedBy: `Penulis (${session.authorName || activeProject.authorName})`,
-        note: `Penulis mengajukan order cetak ${authorCopiesInput} kopi (Harga khusus Rp ${unitPrice.toLocaleString('id-ID')}/kopi). Status: Menunggu Verifikasi Pembayaran`
+        note: `Penulis mengajukan order cetak ${authorCopiesInput} kopi (Rp ${unitPrice.toLocaleString('id-ID')}/kopi + Ongkir Rp ${standaloneShippingCost.toLocaleString('id-ID')} = Rp ${grandTotalPrint.toLocaleString('id-ID')}). Status: Menunggu Verifikasi Pembayaran`
       };
 
       const updated: BookProject = {
         ...activeProject,
         authorPrintOrderCopies: authorCopiesInput,
-        authorPrintOrderTotalAmount: totalAmount,
+        authorPrintOrderTotalAmount: grandTotalPrint,
         authorPrintOrderAddress: authorPrintAddressInput,
         authorPrintOrderReceiptUrl: receiptUrl,
         authorPrintOrderStatus: 'PendingPayment',
@@ -1048,168 +1151,369 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
                   </div>
                 </div>
 
+                {/* Option Switcher: Single vs Combined Payment */}
+                <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-xs text-white block flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-amber-400" /> Opsi Pembayaran Penulis:
+                      </span>
+                      <p className="text-[11px] text-slate-400">
+                        Pilih bayar biaya terbit saja, atau sekalian gabung dengan biaya cetak & ongkir dalam 1 kali transfer.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-2xl border border-slate-800 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPayMode('package_only')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                          payMode === 'package_only'
+                            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <span>Tagihan Paket Saja</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPayMode('combined')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+                          payMode === 'combined'
+                            ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                            : 'text-emerald-400 hover:text-emerald-300'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>⚡ Gabung (Terbit + Cetak + Ongkir)</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Amount Detail Card */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {(() => {
-                    const matchedPkg = packages.find(
-                      p => p.name.trim().toLowerCase() === activeProject.selectedPackage?.trim().toLowerCase()
-                    ) || packages.find(
-                      p => activeProject.selectedPackage?.toLowerCase().includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(activeProject.selectedPackage?.toLowerCase() || '')
-                    );
-                    const catalogPrice = matchedPkg ? matchedPkg.price : 0;
-                    const finalFee = activeProject.publishingFeeAmount !== undefined
-                      ? activeProject.publishingFeeAmount
-                      : catalogPrice;
-                    const hasDiscount = catalogPrice > 0 && finalFee < catalogPrice;
+                {payMode === 'package_only' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {(() => {
+                      const matchedPkg = packages?.find(
+                        p => p.name.trim().toLowerCase() === activeProject.selectedPackage?.trim().toLowerCase()
+                      ) || packages?.find(
+                        p => activeProject.selectedPackage?.toLowerCase().includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(activeProject.selectedPackage?.toLowerCase() || '')
+                      );
+                      const catalogPrice = matchedPkg ? matchedPkg.price : 0;
+                      const finalFee = activeProject.publishingFeeAmount !== undefined
+                        ? activeProject.publishingFeeAmount
+                        : catalogPrice;
+                      const hasDiscount = catalogPrice > 0 && finalFee < catalogPrice;
 
-                    return (
-                      <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] text-slate-400 block font-semibold">Total Tagihan Biaya Paket</span>
-                          {hasDiscount && (
-                            <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-                              🎉 Diskon Khusus Redaksi
-                            </span>
-                          )}
-                        </div>
-
-                        <div>
-                          {hasDiscount && (
-                            <p className="text-xs text-slate-500 line-through font-mono">
-                              Harga Normal: Rp {catalogPrice.toLocaleString('id-ID')}
-                            </p>
-                          )}
-                          <p className="font-mono text-2xl font-black text-amber-400">
-                            Rp {finalFee.toLocaleString('id-ID')}
-                          </p>
-                        </div>
-
-                        {activeProject.publishingFeeNote && (
-                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
-                            💬 Catatan Redaksi: {activeProject.publishingFeeNote}
+                      return (
+                        <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] text-slate-400 block font-semibold">Total Tagihan Biaya Paket</span>
+                            {hasDiscount && (
+                              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                                🎉 Diskon Khusus Redaksi
+                              </span>
+                            )}
                           </div>
-                        )}
 
-                        <span className="text-[10px] text-slate-500 block">
-                          {matchedPkg?.includedCopiesBadgeText || "Termasuk pengurusan ISBN Perpusnas & sertifikat terbit"}
+                          <div>
+                            {hasDiscount && (
+                              <p className="text-xs text-slate-500 line-through font-mono">
+                                Harga Normal: Rp {catalogPrice.toLocaleString('id-ID')}
+                              </p>
+                            )}
+                            <p className="font-mono text-2xl font-black text-amber-400">
+                              Rp {finalFee.toLocaleString('id-ID')}
+                            </p>
+                          </div>
+
+                          {activeProject.publishingFeeNote && (
+                            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
+                              💬 Catatan Redaksi: {activeProject.publishingFeeNote}
+                            </div>
+                          )}
+
+                          <span className="text-[10px] text-slate-500 block">
+                            {matchedPkg?.includedCopiesBadgeText || "Termasuk pengurusan ISBN Perpusnas & sertifikat terbit"}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Payment Method Switcher (Bank vs QRIS) */}
+                    <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <p className="font-bold text-sky-400 flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5" /> Metode Pembayaran Resmi:
+                        </p>
+
+                        <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => setBillingPayMethod('bank')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
+                              billingPayMethod === 'bank' ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <Building2 className="w-3 h-3" />
+                            <span>Bank</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBillingPayMethod('qris')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
+                              billingPayMethod === 'qris' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <QrCode className="w-3 h-3" />
+                            <span>QRIS</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {billingPayMethod === 'bank' ? (
+                        <div className="space-y-1.5 text-slate-300 font-mono text-[11px]">
+                          {(
+                            Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
+                              ? siteCMS.officialBankAccounts
+                              : [
+                                  { id: 'bca', bankName: 'Bank BCA', accountNumber: siteCMS?.bankBcaNumber || '783-091-8899', accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                                  { id: 'mandiri', bankName: 'Bank Mandiri', accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012', accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
+                                  { id: 'bri', bankName: 'Bank BRI', accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3', accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' }
+                                ]
+                          ).map((acc) => (
+                            <div key={acc.id} className="flex items-center justify-between border-b border-slate-900 pb-1.5 last:border-0 last:pb-0">
+                              <div>
+                                <span className="text-slate-400 font-sans font-bold block text-[10px]">{acc.bankName}</span>
+                                <span className="font-bold text-white font-mono text-xs">{acc.accountNumber}</span>
+                                <span className="text-slate-400 font-normal font-sans text-[10px] block">a.n. {acc.accountHolder}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(acc.accountNumber.replace(/\D/g, ''))}
+                                className="px-2 py-1 rounded bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 text-[10px] font-sans flex items-center gap-1"
+                              >
+                                {copiedBankText === acc.accountNumber.replace(/\D/g, '') ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                <span>{copiedBankText === acc.accountNumber.replace(/\D/g, '') ? 'Copied' : 'Salin'}</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="space-y-3 pt-1">
+                          <div className="flex flex-col sm:flex-row items-center gap-3 bg-slate-900 p-3 rounded-xl border border-slate-800">
+                            {siteCMS?.qrisImageUrl ? (
+                              <div className="bg-white p-2 rounded-xl border border-slate-700 shadow shrink-0 w-28 text-center">
+                                <img
+                                  src={siteCMS.qrisImageUrl}
+                                  alt="Barcode QRIS Resmi"
+                                  className="w-full h-auto object-contain rounded"
+                                />
+                                <p className="text-[8px] font-bold text-slate-950 font-mono mt-1 truncate">
+                                  a.n. {siteCMS.qrisAccountName || siteCMS.companyLegalName || 'CV Faqih Karya Publishing'}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="w-24 h-24 rounded-xl bg-slate-950 border border-amber-500/30 p-2 flex flex-col items-center justify-center text-center text-amber-300 shrink-0">
+                                <QrCode className="w-8 h-8 text-amber-400" />
+                                <p className="text-[9px] font-bold mt-1">QRIS Resmi</p>
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5 text-[11px] text-slate-300">
+                              <span className="font-bold text-emerald-400 block">📱 QRIS Instan All E-Wallet & M-Banking</span>
+                              <p className="text-[10px] text-slate-400 leading-tight">
+                                Scan via GoPay, OVO, ShopeePay, DANA, BCA, Mandiri, BRImo, DLL.
+                              </p>
+
+                              {siteCMS?.qrisImageUrl && (
+                                <div className="flex items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setQrisModalImage(siteCMS.qrisImageUrl || null)}
+                                    className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-[10px] font-bold border border-emerald-500/30 flex items-center gap-1"
+                                  >
+                                    <Maximize2 className="w-3 h-3" />
+                                    <span>Perbesar QR</span>
+                                  </button>
+                                  <a
+                                    href={siteCMS.qrisImageUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold flex items-center gap-1"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>Unduh</span>
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  /* COMBINED PAYMENT PANEL (Paket Terbit + Cetak + RajaOngkir) */
+                  <div className="p-5 rounded-2xl bg-slate-950 border border-emerald-500/40 space-y-5">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                      <div>
+                        <h4 className="font-serif font-bold text-emerald-400 text-lg flex items-center gap-2">
+                          <Sparkles className="w-5 h-5 text-emerald-400" />
+                          Tagihan Kombinasi (Paket Terbit + Order Cetak + Ongkir)
+                        </h4>
+                        <p className="text-xs text-slate-400">
+                          Transfer sekali untuk biaya paket terbit, jumlah eksemplar tambahan, dan ongkos kirim real-time ekspedisi.
+                        </p>
+                      </div>
+
+                      <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full uppercase">
+                        1 Upload Bukti Transfer
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {/* Subtotal Biaya Paket */}
+                      {(() => {
+                        const matchedPkg = packages?.find(
+                          p => p.name.trim().toLowerCase() === activeProject.selectedPackage?.trim().toLowerCase()
+                        );
+                        const catalogPrice = matchedPkg ? matchedPkg.price : 0;
+                        const finalFee = activeProject.publishingFeeAmount !== undefined ? activeProject.publishingFeeAmount : catalogPrice;
+                        return (
+                          <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                            <span className="text-[10px] text-slate-400 uppercase font-bold block">1. Biaya Paket Terbit</span>
+                            <p className="font-mono text-lg font-black text-amber-400">
+                              Rp {finalFee.toLocaleString('id-ID')}
+                            </p>
+                            <span className="text-[10px] text-slate-500 block">Paket: {activeProject.selectedPackage || 'Reguler'}</span>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Input Eksemplar Tambahan */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                        <label className="text-[10px] text-slate-400 uppercase font-bold block">2. Jumlah Eksemplar Cetak</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="1"
+                            value={combinedCopiesInput}
+                            onChange={(e) => setCombinedCopiesInput(Math.max(1, parseInt(e.target.value) || 1))}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono font-bold focus:outline-none focus:border-emerald-400"
+                          />
+                          <span className="text-xs text-slate-400 font-bold shrink-0">Eks</span>
+                        </div>
+                        <span className="text-[10px] text-emerald-400 block font-mono">
+                          @ Rp {(activeProject.authorPrintPricePerCopy || 25000).toLocaleString('id-ID')} = Rp {(combinedCopiesInput * (activeProject.authorPrintPricePerCopy || 25000)).toLocaleString('id-ID')}
                         </span>
                       </div>
-                    );
-                  })()}
 
-                  {/* Payment Method Switcher (Bank vs QRIS) */}
-                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <p className="font-bold text-sky-400 flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" /> Metode Pembayaran Resmi:
-                      </p>
-
-                      <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => setBillingPayMethod('bank')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
-                            billingPayMethod === 'bank' ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          <Building2 className="w-3 h-3" />
-                          <span>Bank</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBillingPayMethod('qris')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
-                            billingPayMethod === 'qris' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          <QrCode className="w-3 h-3" />
-                          <span>QRIS</span>
-                        </button>
+                      {/* Subtotal Ongkir Real-time */}
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                        <span className="text-[10px] text-slate-400 uppercase font-bold block">3. Ongkir Ekspedisi</span>
+                        <p className="font-mono text-lg font-black text-sky-400">
+                          Rp {combinedShippingCost.toLocaleString('id-ID')}
+                        </p>
+                        <span className="text-[10px] text-slate-400 block font-mono truncate">Kurir: {combinedSelectedCourier}</span>
                       </div>
                     </div>
 
-                    {billingPayMethod === 'bank' ? (
-                      <div className="space-y-1.5 text-slate-300 font-mono text-[11px]">
-                        {(
-                          Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
-                            ? siteCMS.officialBankAccounts
-                            : [
-                                { id: 'bca', bankName: 'Bank BCA', accountNumber: siteCMS?.bankBcaNumber || '783-091-8899', accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
-                                { id: 'mandiri', bankName: 'Bank Mandiri', accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012', accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' },
-                                { id: 'bri', bankName: 'Bank BRI', accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3', accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing' }
-                              ]
-                        ).map((acc) => (
-                          <div key={acc.id} className="flex items-center justify-between border-b border-slate-900 pb-1.5 last:border-0 last:pb-0">
-                            <div>
-                              <span className="text-slate-400 font-sans font-bold block text-[10px]">{acc.bankName}</span>
-                              <span className="font-bold text-white font-mono text-xs">{acc.accountNumber}</span>
-                              <span className="text-slate-400 font-normal font-sans text-[10px] block">a.n. {acc.accountHolder}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(acc.accountNumber.replace(/\D/g, ''))}
-                              className="px-2 py-1 rounded bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 text-[10px] font-sans flex items-center gap-1"
-                            >
-                              {copiedBankText === acc.accountNumber.replace(/\D/g, '') ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                              <span>{copiedBankText === acc.accountNumber.replace(/\D/g, '') ? 'Copied' : 'Salin'}</span>
-                            </button>
+                    {/* Kalkulator Ekspedisi Terintegrasi */}
+                    <div className="space-y-2">
+                      <label className="text-xs font-bold text-sky-300 block flex items-center gap-1.5">
+                        <Truck className="w-4 h-4 text-sky-400" /> Hitung Ongkos Kirim Real-Time
+                      </label>
+                      
+                      <RajaOngkirCalculator
+                        initialProvince="Jawa Barat"
+                        initialCity="Kota Bandung"
+                        initialDistrict="Coblong"
+                        itemCopies={combinedCopiesInput}
+                        weightGrams={combinedCopiesInput * (siteCMS?.defaultBookWeightGrams || 350)}
+                        compactMode={true}
+                        onSelectCourierRate={(rate, addr) => {
+                          setCombinedShippingCost(rate.cost);
+                          setCombinedSelectedCourier(rate.serviceName);
+                          setCombinedShippingAddress(prev => prev.trim() ? prev : `${addr.district}, ${addr.city}, ${addr.province}`);
+                        }}
+                      />
+                    </div>
+
+                    {/* Input Alamat Lengkap */}
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-300 block">
+                        Alamat Lengkap Pengiriman Buku Cetak *
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={combinedShippingAddress}
+                        onChange={(e) => setCombinedShippingAddress(e.target.value)}
+                        placeholder="Nama Jalan, No. Rumah, RT/RW, Patokan, Kelurahan, Kecamatan, Kota, Provinsi, Kode Pos & No. HP..."
+                        className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    {/* Grand Total Box */}
+                    {(() => {
+                      const matchedPkg = packages?.find(
+                        p => p.name.trim().toLowerCase() === activeProject.selectedPackage?.trim().toLowerCase()
+                      );
+                      const catalogPrice = matchedPkg ? matchedPkg.price : 0;
+                      const finalPackageFee = activeProject.publishingFeeAmount !== undefined ? activeProject.publishingFeeAmount : catalogPrice;
+                      const unitPrice = activeProject.authorPrintPricePerCopy || 25000;
+                      const printTotal = combinedCopiesInput * unitPrice;
+                      const grandTotal = finalPackageFee + printTotal + combinedShippingCost;
+
+                      return (
+                        <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/60 via-slate-900 to-sky-950/60 border border-emerald-500/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-white">
+                          <div>
+                            <span className="text-xs font-extrabold text-emerald-300 block uppercase tracking-wider">
+                              Total Transfer Pembayaran Kombinasi
+                            </span>
+                            <span className="text-[11px] text-slate-300">
+                              (Paket Rp {finalPackageFee.toLocaleString('id-ID')} + Cetak {combinedCopiesInput} eks Rp {printTotal.toLocaleString('id-ID')} + Ongkir Rp {combinedShippingCost.toLocaleString('id-ID')})
+                            </span>
                           </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="space-y-3 pt-1">
-                        <div className="flex flex-col sm:flex-row items-center gap-3 bg-slate-900 p-3 rounded-xl border border-slate-800">
-                          {siteCMS?.qrisImageUrl ? (
-                            <div className="bg-white p-2 rounded-xl border border-slate-700 shadow shrink-0 w-28 text-center">
-                              <img
-                                src={siteCMS.qrisImageUrl}
-                                alt="Barcode QRIS Resmi"
-                                className="w-full h-auto object-contain rounded"
-                              />
-                              <p className="text-[8px] font-bold text-slate-950 font-mono mt-1 truncate">
-                                a.n. {siteCMS.qrisAccountName || siteCMS.companyLegalName || 'CV Faqih Karya Publishing'}
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="w-24 h-24 rounded-xl bg-slate-950 border border-amber-500/30 p-2 flex flex-col items-center justify-center text-center text-amber-300 shrink-0">
-                              <QrCode className="w-8 h-8 text-amber-400" />
-                              <p className="text-[9px] font-bold mt-1">QRIS Resmi</p>
-                            </div>
-                          )}
 
-                          <div className="space-y-1.5 text-[11px] text-slate-300">
-                            <span className="font-bold text-emerald-400 block">📱 QRIS Instan All E-Wallet & M-Banking</span>
-                            <p className="text-[10px] text-slate-400 leading-tight">
-                              Scan via GoPay, OVO, ShopeePay, DANA, BCA, Mandiri, BRImo, DLL.
-                            </p>
-
-                            {siteCMS?.qrisImageUrl && (
-                              <div className="flex items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setQrisModalImage(siteCMS.qrisImageUrl || null)}
-                                  className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-[10px] font-bold border border-emerald-500/30 flex items-center gap-1"
-                                >
-                                  <Maximize2 className="w-3 h-3" />
-                                  <span>Perbesar QR</span>
-                                </button>
-                                <a
-                                  href={siteCMS.qrisImageUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold flex items-center gap-1"
-                                >
-                                  <Download className="w-3 h-3" />
-                                  <span>Unduh</span>
-                                </a>
-                              </div>
-                            )}
+                          <div className="text-right shrink-0">
+                            <span className="font-mono text-2xl font-black text-emerald-400">
+                              Rp {grandTotal.toLocaleString('id-ID')}
+                            </span>
                           </div>
                         </div>
+                      );
+                    })()}
+
+                    {/* Upload Single Receipt for Combined Payment */}
+                    <div className="p-4 rounded-xl bg-slate-900 border border-emerald-500/30 space-y-3">
+                      <label className="text-xs font-bold text-emerald-300 block">
+                        Unggah Foto / PDF Bukti Transfer Kombinasi (Sekali Transfer & Sekali Upload)
+                      </label>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          onChange={(e) => setCombinedPaymentFile(e.target.files?.[0] || null)}
+                          className="text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-emerald-300 hover:file:bg-slate-700 cursor-pointer"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={handleUploadCombinedReceipt}
+                          disabled={isUploadingCombined || !combinedPaymentFile}
+                          className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition shadow-lg shadow-emerald-500/20 shrink-0 disabled:opacity-50"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>{isUploadingCombined ? 'Mengunggah...' : 'Kirim Bukti Pembayaran Kombinasi'}</span>
+                        </button>
                       </div>
-                    )}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Upload Section */}
                 {activeProject.publishingFeeStatus !== 'Verified' && (
@@ -1334,12 +1638,34 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
                         {/* Total Tagihan Otomatis */}
                         <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-1">
-                          <span className="text-[10px] text-emerald-300 uppercase font-bold block">Total Tagihan Otomatis</span>
+                          <span className="text-[10px] text-emerald-300 uppercase font-bold block">Total Tagihan (Cetak + Ongkir)</span>
                           <p className="font-mono text-2xl font-black text-emerald-400">
-                            Rp {(authorCopiesInput * unitPrice).toLocaleString('id-ID')}
+                            Rp {(authorCopiesInput * unitPrice + standaloneShippingCost).toLocaleString('id-ID')}
                           </p>
-                          <span className="text-[10px] text-slate-400 block">Kalkulasi Otomatis Sesuai Eksemplar</span>
+                          <span className="text-[10px] text-slate-400 block font-mono">
+                            Cetak: Rp {(authorCopiesInput * unitPrice).toLocaleString('id-ID')} | Ongkir: Rp {standaloneShippingCost.toLocaleString('id-ID')}
+                          </span>
                         </div>
+                      </div>
+
+                      {/* Kalkulator Cek Ongkir Real-time */}
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold text-sky-300 block flex items-center gap-1.5">
+                          <Truck className="w-4 h-4 text-sky-400" /> Cek Ongkos Kirim Real-Time
+                        </label>
+                        <RajaOngkirCalculator
+                          initialProvince="Jawa Barat"
+                          initialCity="Kota Bandung"
+                          initialDistrict="Coblong"
+                          itemCopies={authorCopiesInput}
+                          weightGrams={authorCopiesInput * (siteCMS?.defaultBookWeightGrams || 350)}
+                          compactMode={true}
+                          onSelectCourierRate={(rate, addr) => {
+                            setStandaloneShippingCost(rate.cost);
+                            setStandaloneSelectedCourier(rate.serviceName);
+                            setAuthorPrintAddressInput(prev => prev.trim() ? prev : `${addr.district}, ${addr.city}, ${addr.province}`);
+                          }}
+                        />
                       </div>
 
                       {/* Payment Method Selector for Print Order */}

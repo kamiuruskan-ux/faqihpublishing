@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
 import { HelpCircle, ChevronDown, ChevronUp, Search, MessageCircle } from 'lucide-react';
+import { SiteCMSConfig } from '../types';
 
-export const FAQSection: React.FC = () => {
+interface FAQSectionProps {
+  siteCMS?: SiteCMSConfig;
+}
+
+export const FAQSection: React.FC<FAQSectionProps> = ({ siteCMS }) => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [searchTerm, setSearchTerm] = useState('');
+
+  const waRaw = siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890';
+  const cleanWaNumber = waRaw.replace(/\D/g, '') || '6281234567890';
 
   const faqs = [
     {
@@ -99,13 +107,13 @@ export const FAQSection: React.FC = () => {
             Tim konsultan redaksi Faqih Publishing siap menjawab dan mendampingi Anda hingga buku terbit.
           </p>
           <a
-            href="https://wa.me/6281234567890?text=Halo%20Faqih%20Publishing,%20saya%20ingin%20bertanya%20mengenai%20penerbitan"
+            href={`https://wa.me/${cleanWaNumber}?text=Halo%20Faqih%20Publishing,%20saya%20ingin%20bertanya%20mengenai%20penerbitan`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition-all"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Chat WhatsApp Redaksi (+62 812-3456-7890)</span>
+            <span>Chat WhatsApp Redaksi ({siteCMS?.whatsappNumber || siteCMS?.phone || '+62 812-3456-7890'})</span>
           </a>
         </div>
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Book, ViewMode } from '../types';
+import { Book, ViewMode, SiteCMSConfig } from '../types';
 import { 
   Star, 
   ShoppingBag, 
@@ -7,7 +7,6 @@ import {
   CheckCircle, 
   BookOpen, 
   User, 
-  Share2, 
   ArrowLeft,
   ExternalLink,
   MessageCircle,
@@ -22,6 +21,7 @@ interface BookDetailPageProps {
   onOpenSampleModal: (book: Book) => void;
   onAddToCart?: (book: Book) => void;
   onBuyNow?: (book: Book) => void;
+  siteCMS?: SiteCMSConfig;
 }
 
 export const BookDetailPage: React.FC<BookDetailPageProps> = ({
@@ -31,11 +31,13 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   onNavigate,
   onOpenSampleModal,
   onAddToCart,
-  onBuyNow
+  onBuyNow,
+  siteCMS
 }) => {
   const [activeTab, setActiveTab] = useState<'synopsis' | 'contents' | 'author' | 'reviews'>('synopsis');
   const [activeImage, setActiveImage] = useState<string>(book.coverImage);
 
+  const cleanWaNumber = (siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890';
   const relatedBooks = allBooks.filter(b => b.id !== book.id && b.categories.some(c => book.categories.includes(c))).slice(0, 3);
 
   return (
@@ -205,7 +207,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                   </a>
                 ) : (
                   <a
-                    href={`https://wa.me/6281234567890?text=Halo%20Redaksi%20CV%20Faqih,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
+                    href={`https://wa.me/${cleanWaNumber}?text=Halo%20Redaksi%20CV%20Faqih,%20saya%20ingin%20pesan%20buku%20${encodeURIComponent(book.title)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="p-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20"
@@ -279,48 +281,6 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                     <span>Order Direct Website</span>
                   </button>
                 )}
-              </div>
-            </div>
-
-            {/* Unique Share Link Box */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                  <Share2 className="w-4 h-4 text-amber-400" /> Tautan Khusus Buku (Siap Bagikan)
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono">Buka langsung buku ini</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Bagikan link langsung buku <strong className="text-white">"{book.title}"</strong> ke pembaca, penulis, atau media sosial.
-              </p>
-              
-              <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  readOnly
-                  value={`${window.location.origin}${window.location.pathname}?book=${book.id}`}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-300 focus:outline-none select-all"
-                />
-                <button
-                  onClick={() => {
-                    const shareUrl = `${window.location.origin}${window.location.pathname}?book=${book.id}`;
-                    navigator.clipboard.writeText(shareUrl);
-                    alert(`✅ Link Tautan Buku Berhasil Disalin!\n\n${shareUrl}\n\nSiap dibagikan ke WhatsApp, Media Sosial, atau Orang Lain.`);
-                  }}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>Salin Link Buku</span>
-                </button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(`Yuk baca dan dapatkan buku "${book.title}" karya ${book.authorName} di Faqih Publishing:\n${window.location.origin}${window.location.pathname}?book=${book.id}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shrink-0 transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 fill-slate-950" />
-                  <span>Share WA</span>
-                </a>
               </div>
             </div>
 

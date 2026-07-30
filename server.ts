@@ -201,6 +201,71 @@ Berikan analisis dalam format JSON dengan kunci:
   }
 });
 
+// Direct RajaOngkir Proxy Route
+app.post("/api/rajaongkir/cost", async (req, res) => {
+  try {
+    const { apiKey: customKey, apiType = "starter", origin = "501", destination, weight, courier = "jne" } = req.body;
+    const apiKey = customKey || process.env.RAJAONGKIR_API_KEY;
+
+    if (!apiKey) {
+      return res.status(400).json({
+        success: false,
+        message: "RajaOngkir API Key belum dikonfigurasi. Menggunakan kalkulator database presisi lokal.",
+        isSimulated: true
+      });
+    }
+
+    const endpoint = apiType === "pro"
+      ? "https://pro.rajaongkir.com/api/cost"
+      : "https://api.rajaongkir.com/starter/cost";
+
+    const params = new URLSearchParams({
+      origin,
+      destination,
+      weight: String(weight || 1000),
+      courier
+    });
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "key": apiKey,
+        "content-type": "application/x-www-form-urlencoded"
+      },
+      body: params,
+      signal: AbortSignal.timeout(4000)
+    });
+
+    const data: any = await response.json();
+
+    if (data?.rajaongkir?.status?.code === 200) {
+      return res.json({
+        success: true,
+        results: data.rajaongkir.results,
+        isSimulated: false
+      });
+    } else {
+      return res.json({
+        success: false,
+        message: data?.rajaongkir?.status?.description || "Gagal menghubungi API RajaOngkir",
+        isSimulated: true
+      });
+    }
+  } catch (err: any) {
+    const isTimeout = err.name === 'TimeoutError' || err.message?.includes('Timeout') || err.message?.includes('fetch failed');
+    if (isTimeout) {
+      console.warn("RajaOngkir Proxy: Live API request timed out or unavailable. Falling back to local precision database.");
+    } else {
+      console.error("RajaOngkir Proxy Error:", err.message || err);
+    }
+    return res.json({
+      success: false,
+      message: "Server RajaOngkir tidak dapat dijangkau saat ini. Menggunakan kalkulator database presisi lokal.",
+      isSimulated: true
+    });
+  }
+});
+
 async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

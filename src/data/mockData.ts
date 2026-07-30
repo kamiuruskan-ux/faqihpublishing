@@ -90,6 +90,26 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   printCoverCost: 8000,
   printBindingCost: 6000,
   printMarketplaceFeePercent: 15,
+  defaultBookWeightGrams: 350,
+  shippingApiKey: '',
+  shippingApiType: 'starter',
+  aboutTitle: 'CV Faqih Karya Publishing',
+  aboutDescription: 'Faqih Publishing (CV Faqih Karya Publishing) adalah penerbit buku indie & mitra self-publishing profesional yang berkomitmen memperluas literasi Indonesia dengan menerbitkan karya-karya berbobot dan ber-ISBN resmi Perpustakaan Nasional RI.',
+  aboutVisionTitle: 'Menjadi Ekosistem Penerbitan Indie Terdepan',
+  aboutVisionDesc: 'Menjadi wadah penerbitan mandiri paling terpercaya di Asia Tenggara yang memberikan keadilan royalti, kualitas artistik tinggi, dan kemudahan akses ISBN bagi seluruh penulis.',
+  aboutMissionList: [
+    'Mendampingi proses penulisan dan editing naskah dengan standar EBI baku.',
+    'Memfasilitasi pengurusan ISBN resmi Perpusnas secara cepat dan akurat.',
+    'Membangun jalur distribusi toko online yang transparan bagi penulis.'
+  ],
+  aboutLegalCompany: 'CV Faqih Karya Publishing',
+  aboutLegalIsbnId: 'ID-623-FAQIH',
+  aboutLegalNib: '912030491208',
+  aboutTeamMembers: [
+    { name: 'Aradhana Putra, M.Psi.', role: 'Chief Executive & Editor-in-Chief', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=300' },
+    { name: 'Dian Permana, S.S.', role: 'Senior Content & Substantive Editor', img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=300' },
+    { name: 'Siti Nurhaliza, M.Pd.', role: 'Senior Illustrator & Layout Artist', img: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=300' }
+  ],
   enablePRDMenu: false, // Menu PRD disembunyikan sesuai permintaan user
   navMenuVisibility: {
     about: true,
@@ -524,9 +544,145 @@ export const INITIAL_PROJECTS: BookProject[] = [
   }
 ];
 
-export const INITIAL_TESTIMONIALS: Testimonial[] = [];
+export const INITIAL_TESTIMONIALS: Testimonial[] = [
+  {
+    id: 'testi-1',
+    name: 'Dr. Hj. Nurjanah, M.Pd.',
+    authorTitle: 'Dosen UIN Sunan Kalijaga & Penulis Buku Ajar',
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=200',
+    bookCover: 'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&q=80&w=300',
+    quote: 'Proses pengurusan ISBN Perpusnas di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
+    rating: 5,
+    packageName: 'Paket Reguler'
+  },
+  {
+    id: 'testi-2',
+    name: 'Ahmad Fauzi, S.S., M.Hum.',
+    authorTitle: 'Penulis Sastra & Sastrawan Muda',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
+    bookCover: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=300',
+    quote: 'Sangat puas dengan kualitas cetakan bookpaper dan finishing cover spot UV-nya. Royalti 100% dari penjualan mandiri dicatat rapi dan ditransfer tepat waktu setiap bulan.',
+    rating: 5,
+    packageName: 'Paket Premium'
+  },
+  {
+    id: 'testi-3',
+    name: 'Siska Amanda, M.Psi.',
+    authorTitle: 'Psikolog Klinis & Penulis Buku Best Seller',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+    bookCover: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=300',
+    quote: 'Tim redaksi Faqih Publishing komunikatif sekali. Draf naskah dibimbing dari awal editing EBI hingga masuk etalase Shopee & Tokopedia. Recommended penerbit indie!',
+    rating: 5,
+    packageName: 'Paket Reguler'
+  },
+  {
+    id: 'testi-4',
+    name: 'Dr. Ir. Budi Santoso, M.M.',
+    authorTitle: 'Konsultan Bisnis & Penulis Buku Strategi',
+    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200',
+    bookCover: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=300',
+    quote: 'Layanan terpadu yang sangat efisien bagi praktisi. Aplikasi portal penulisnya memungkinkan saya memantau status naskah dari draf hingga cetak vendor secara real-time.',
+    rating: 5,
+    packageName: 'Paket Premium'
+  }
+];
 
-export const INITIAL_ARTICLES: Article[] = [];
+export const INITIAL_ARTICLES: Article[] = [
+  {
+    id: 'art-1',
+    title: 'Panduan Lengkap Syarat & Tata Cara Pengajuan ISBN Perpusnas RI 2026',
+    slug: 'panduan-pengajuan-isbn-perpusnas-2026',
+    category: 'ISBN',
+    author: 'Dian Permana, S.S.',
+    authorRole: 'Senior Editor Faqih Publishing',
+    date: '28 Juli 2026',
+    readTime: '5 Menit Baca',
+    coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=800',
+    excerpt: 'Memahami regulasi terbaru pengajuan International Standard Book Number (ISBN) dari Perpustakaan Nasional RI agar proses verifikasi naskah Anda berjalan lancar.',
+    content: `International Standard Book Number (ISBN) adalah kode pengenal unik 13 digit yang diberikan kepada setiap judul buku yang diterbitkan. Di Indonesia, pengurusan ISBN dikelola secara resmi oleh Perpustakaan Nasional Republik Indonesia (Perpusnas RI).
+
+Berikut adalah syarat dan langkah utama pengajuan ISBN melalui Penerbit Resmi CV Faqih Karya Publishing:
+
+1. Naskah Lengkap Sudah Lolos Editing EBI
+Naskah harus sudah melewati proses penyuntingan ejaan, tata bahasa, dan struktur kalimat baku.
+
+2. Kelengkapan Unsur Buku Terbit
+Naskah wajib memiliki:
+- Halaman Judul Utama
+- Halaman Keaslian / Hak Cipta (Verso)
+- Kata Pengantar & Daftar Isi
+- Isi Utama Buku
+- Biodata Penulis di Halaman Belakang
+
+3. Surat Pernyataan Keaslian Karya
+Penulis menandatangani surat pernyataan keaslian karya di atas materai Rp10.000.
+
+4. Pengajuan via Portal Perpusnas oleh Penerbit
+CV Faqih Karya Publishing selaku penerbit terdaftar akan mengunggah draf layout dan dummy cover ke portal ISBN Perpusnas. Waktu verifikasi biasanya memakan waktu 3-7 hari kerja.
+
+Dengan menerbitkan buku bersama Faqih Publishing, seluruh proses administrasi legalitas ISBN diurus sepenuhnya oleh tim kami hingga barcode terbit resmi!`,
+    tags: ['ISBN', 'Perpusnas', 'Penerbitan', 'SelfPublishing']
+  },
+  {
+    id: 'art-2',
+    title: '5 Langkah Menyunting Naskah Sendiri (Self-Editing) Sebelum Dikirim ke Penerbit',
+    slug: '5-langkah-menyunting-naskah-sendiri',
+    category: 'Menulis',
+    author: 'Aradhana Putra, M.Psi.',
+    authorRole: 'Editor-in-Chief',
+    date: '20 Juli 2026',
+    readTime: '4 Menit Baca',
+    coverImage: 'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&q=80&w=800',
+    excerpt: 'Tips praktis bagi penulis untuk mengoles naskah sendiri agar lebih tajam, rapi, dan siap memikat tim redaksi penerbit.',
+    content: `Sebelum mengunggah draf naskah ke penerbit, melakukan self-editing adalah langkah krusial untuk meningkatkan kualitas naskah Anda.
+
+Berikut 5 langkah praktis menyunting naskah:
+
+1. Mengendapkan Naskah (Incubation Period)
+Istirahatkan naskah Anda selama 3-7 hari setelah selesai menulis. Ini memberi Anda pandangan yang objektif saat membacanya kembali.
+
+2. Membaca Nyaring (Read Aloud)
+Membaca teks secara bersuara membantu Anda menemukan kalimat yang janggal, pengulangan kata, atau alur yang kurang mengalir.
+
+3. Kerapian Ejaan & Tanda Baca (EBI)
+Perhatikan penggunaan huruf kapital, tanda petik, dan imbuhan (seperti di- sebagai awalan vs kata depan).
+
+4. Menghapus Kata Mubaazir
+Pangkas kata-kata yang tidak memberi nilai tambah pada kalimat, seperti "sangat sekali", "kemudian lalu", atau "agak sedikit".
+
+5. Pengecekan Konsistensi Istilah & Nama Karakter
+Pastikan ejaan nama tokoh, tempat, atau istilah teknis konsisten dari bab awal hingga bab penutup.`,
+    tags: ['TipsMenulis', 'SelfEditing', 'Drafting', 'EBI']
+  },
+  {
+    id: 'art-3',
+    title: 'Strategi Memasarkan Buku Self-Publishing Hingga Laris di Shopee & Tokopedia',
+    slug: 'strategi-pemasaran-buku-self-publishing',
+    category: 'Marketing Buku',
+    author: 'Dian Permana, S.S.',
+    authorRole: 'Marketing Specialist',
+    date: '15 Juli 2026',
+    readTime: '6 Menit Baca',
+    coverImage: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=800',
+    excerpt: 'Trik ampuh membangun personal branding penulis, memanfaatkan pre-order, serta optimasi etalase e-commerce untuk melejitkan penjualan buku.',
+    content: `Menulis buku adalah separuh perjuangan, sedangkan memasarkannya adalah separuh lainnya. Bagi penulis self-publishing, strategi pemasaran digital yang terencana adalah kunci sukses.
+
+Strategi Pemasaran Utama:
+
+1. Sistem Pre-Order (PO) Berbonus
+Buat masa Pre-Order selama 10-14 hari sebelum buku resmi dicetak. Berikan bonus eksklusif bagi pembeli PO, seperti pembatas buku custom, ttd penulis, atau e-voucher.
+
+2. Membangun Personal Branding di Social Media
+Bagikan kutipan cuplikan (teaser) isi buku dalam bentuk mikroblog Instagram atau video pendek TikTok/Reels.
+
+3. Optimasi Etalase Marketplace
+Pastikan foto produk menggunakan 3D Mockup resolusi tinggi, deskripsi memuat sinopsis menarik, dan judul produk kaya kata kunci (keywords).
+
+4. Kolaborasi & Review Silang (Cross-Promotion)
+Kirimkan salinan sampel buku ke bookstagrammer atau tokoh relevan untuk mendapatkan testimoni jujur yang bisa dijadikan promosi sosial.`,
+    tags: ['MarketingBuku', 'Shopee', 'ECommerce', 'PreOrder']
+  }
+];
 
 export const PRD_DATA: PRDDocumentData = {
   executiveSummary: "Dokumen Product Requirement Document (PRD) ini merancang Platform Web & Publishing Management System untuk 'Faqih Publishing' — sebuah Penerbit Buku Indie & Jasa Self-Publishing profesional. Platform ini menggabungkan Company Profile modern, Lead Generation (Kirim Naskah & Konsultasi), Katalog Buku Digital terintegrasi e-Commerce, serta Publishing Management System (PMS) untuk melacak 9 tahap operasional proyek buku secara real-time.",

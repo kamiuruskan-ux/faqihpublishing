@@ -16,6 +16,7 @@ import {
   Copy,
   Check
 } from 'lucide-react';
+import { RajaOngkirCalculator } from './RajaOngkirCalculator';
 
 export interface CheckoutModalProps {
   isOpen: boolean;
@@ -37,6 +38,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onSuccessOrder
 }) => {
   const list = rawCartItems || rawItems || [];
+
+  const cleanWaNumber = (siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890';
 
   if (!isOpen) return null;
 
@@ -363,42 +366,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            {/* Step 2: Courier Selection */}
+            {/* Step 2: Courier Selection with Real-Time Calculator */}
             <div className="space-y-3">
-              <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1">
-                2. Pilih Ekspedisi Pengiriman
+              <h4 className="font-bold text-amber-400 uppercase tracking-wider text-[11px] border-b border-slate-800 pb-1 flex items-center justify-between">
+                <span>2. Pilih Ekspedisi & Ongkos Kirim Real-Time</span>
+                <span className="text-[10px] text-emerald-400 font-normal">Kalkulasi Otomatis Sesuai Berat & Tujuan</span>
               </h4>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {[
-                  { name: 'JNE' as const, desc: 'JNE Reguler (2-3 Hari)' },
-                  { name: 'J&T' as const, desc: 'J&T EZ Speed (1-2 Hari)' },
-                  { name: 'POS' as const, desc: 'POS Kilat Khusus (2-4 Hari)' },
-                  { name: 'Lion Parcel' as const, desc: 'Lion Parcel REGPACK (1-2 Hari)' }
-                ].map((c) => {
-                  const calculatedCost = calculateShippingFee(c.name, province, city, kelurahan);
-                  return (
-                    <button
-                      key={c.name}
-                      type="button"
-                      onClick={() => handleCourierChange(c.name)}
-                      className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between ${
-                        courier === c.name 
-                          ? 'bg-amber-500/10 border-amber-500 text-white shadow-lg shadow-amber-500/10' 
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                      }`}
-                    >
-                      <div>
-                        <span className="font-bold text-xs text-white block">{c.name}</span>
-                        <span className="text-[10px] text-slate-400 block leading-tight mt-0.5">{c.desc}</span>
-                      </div>
-                      <span className="font-mono text-amber-400 font-bold mt-2 text-xs">
-                        Rp {calculatedCost.toLocaleString('id-ID')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <RajaOngkirCalculator
+                initialProvince={province || 'Jawa Tengah'}
+                initialCity={city || 'Kota Surakarta'}
+                initialDistrict={kelurahan || 'Laweyan'}
+                itemCopies={list.reduce((sum, item) => sum + item.quantity, 0) || 1}
+                weightGrams={list.reduce((sum, item) => sum + ((item.book.weightGrams || siteCMS?.defaultBookWeightGrams || 350) * item.quantity), 0) || (siteCMS?.defaultBookWeightGrams || 350)}
+                compactMode={true}
+                onSelectCourierRate={(rate, addr) => {
+                  setShippingCost(rate.cost);
+                  if (rate.courierName.includes('JNE')) setCourier('JNE');
+                  else if (rate.courierName.includes('J&T')) setCourier('J&T');
+                  else if (rate.courierName.includes('POS')) setCourier('POS');
+                  else setCourier('Lion Parcel');
+
+                  if (addr.province) setProvince(prev => prev === addr.province ? prev : addr.province);
+                  if (addr.city) setCity(prev => prev === addr.city ? prev : addr.city);
+                  if (addr.district) setKelurahan(prev => prev === addr.district ? prev : addr.district);
+                }}
+              />
             </div>
 
             {/* Step 3: Payment Method */}
@@ -581,7 +574,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {/* Send Confirmation via WhatsApp */}
             <div className="space-y-3">
               <a
-                href={`https://wa.me/6281234567890?text=${encodeURIComponent(
+                href={`https://wa.me/${cleanWaNumber}?text=${encodeURIComponent(
                   `Halo Admin Redaksi CV Faqih Karya Publishing,\n\nSaya telah membuat pesanan buku dengan rincian:\n- No. Invois: ${completedOrder.id}\n- Nama: ${completedOrder.customerName}\n- Telepon: ${completedOrder.customerPhone}\n- Total Pembayaran: Rp ${completedOrder.grandTotal.toLocaleString('id-ID')}\n- Ekspedisi: ${completedOrder.courier}\n\nBerikut bukti transfer / konfirmasi pesanan saya. Mohon segera diproses!`
                 )}`}
                 target="_blank"

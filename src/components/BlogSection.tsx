@@ -5,15 +5,18 @@ import { Search, Calendar, Clock, User, ArrowLeft, ArrowRight, Tag, FileText } f
 
 interface BlogSectionProps {
   onNavigate: (view: ViewMode) => void;
+  articles?: Article[];
 }
 
-export const BlogSection: React.FC<BlogSectionProps> = ({ onNavigate }) => {
+export const BlogSection: React.FC<BlogSectionProps> = ({ onNavigate, articles }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
 
+  const articleList = articles && articles.length > 0 ? articles : INITIAL_ARTICLES;
+
   const categories = ['Semua', 'Menulis', 'Penerbitan', 'ISBN', 'Self Publishing', 'Tips Penulis', 'Marketing Buku'];
 
-  const filteredArticles = INITIAL_ARTICLES.filter(art => {
+  const filteredArticles = articleList.filter(art => {
     if (selectedCategory === 'Semua') return true;
     return art.category === selectedCategory;
   });

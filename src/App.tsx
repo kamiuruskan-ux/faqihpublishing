@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession } from './types';
-import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES } from './data/mockData';
+import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES } from './data/mockData';
+import { Article } from './types';
 import { SyncService } from './lib/syncService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -149,6 +150,21 @@ export default function App() {
       return [];
     }
   });
+  const [articles, setArticles] = useState<Article[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_articles');
+      return saved ? JSON.parse(saved) : INITIAL_ARTICLES;
+    } catch (e) {
+      return INITIAL_ARTICLES;
+    }
+  });
+
+  const handleUpdateArticles = async (updatedArticles: Article[]) => {
+    setArticles(updatedArticles);
+    try {
+      localStorage.setItem('faqih_articles', JSON.stringify(updatedArticles));
+    } catch (e) {}
+  };
 
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -607,6 +623,7 @@ export default function App() {
             books={books}
             packages={packages}
             siteCMS={siteCMS}
+            articles={articles}
             userSession={userSession}
             onNavigate={handleNavigate}
             onUpdateProjectStatus={handleUpdateProjectStatus}
@@ -615,6 +632,7 @@ export default function App() {
             onUpdateBooks={handleUpdateBooks}
             onUpdatePackages={handleUpdatePackages}
             onUpdateRoyalties={handleUpdateRoyalties}
+            onUpdateArticles={handleUpdateArticles}
             onLogout={handleLogout}
           />
         )}
@@ -626,12 +644,12 @@ export default function App() {
 
         {/* BLOG VIEW */}
         {currentView === 'blog' && (
-          <BlogSection onNavigate={handleNavigate} />
+          <BlogSection onNavigate={handleNavigate} articles={articles} />
         )}
 
         {/* FAQ VIEW */}
         {currentView === 'faq' && (
-          <FAQSection />
+          <FAQSection siteCMS={siteCMS} />
         )}
 
         {/* PRIVACY & TERMS */}
