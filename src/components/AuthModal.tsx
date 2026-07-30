@@ -47,54 +47,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setAuthorError('');
     const inputClean = authorInput.trim();
+    const passwordClean = authorPasswordInput.trim();
 
-    if (!inputClean) {
-      setAuthorError('Masukkan Nomor Proyek (misal: AKS-2026-001) atau Email Penulis');
+    if (!inputClean || !passwordClean) {
+      setAuthorError('Silakan masukkan Email / Nomor Proyek dan Kata Sandi (Password) Anda.');
       return;
     }
 
-    // Try matching existing project
+    // Match existing project strictly by project number OR email
     const match = projects.find(p => 
       p.projectNumber.toLowerCase() === inputClean.toLowerCase() ||
-      p.authorEmail.toLowerCase() === inputClean.toLowerCase() ||
-      p.authorName.toLowerCase().includes(inputClean.toLowerCase())
+      p.authorEmail.toLowerCase() === inputClean.toLowerCase()
     );
 
-    if (match) {
-      // Validate password if author has set one
-      if (match.authorPassword) {
-        if (!authorPasswordInput || match.authorPassword !== authorPasswordInput) {
-          setAuthorError('Kata sandi yang Anda masukkan salah. Hubungi Admin jika lupa password.');
-          return;
-        }
-      }
-
-      onLoginSuccess({
-        role: 'author',
-        email: match.authorEmail,
-        authorName: match.authorName,
-        projectNumber: match.projectNumber
-      });
-      onClose();
+    if (!match) {
+      setAuthorError('Akun Penulis / Nomor Proyek tidak ditemukan. Pastikan Anda telah mendaftarkan naskah atau periksa kembali Email/Nomor Proyek Anda.');
       return;
     }
 
-    // If no exact match in pre-seeded projects, create session with provided credentials
-    onLoginSuccess({
-      role: 'author',
-      email: inputClean.includes('@') ? inputClean : `${inputClean.toLowerCase()}@author.faqih.com`,
-      authorName: inputClean.includes('@') ? inputClean.split('@')[0] : 'Penulis Terdaftar',
-      projectNumber: inputClean.toUpperCase().startsWith('AKS') || inputClean.toUpperCase().startsWith('FQH') ? inputClean.toUpperCase() : `AKS-2026-${Math.floor(100 + Math.random() * 900)}`
-    });
-    onClose();
-  };
+    // Verify password strictly
+    const expectedPassword = match.authorPassword || '123456';
+    if (passwordClean !== expectedPassword) {
+      setAuthorError('Kata sandi yang Anda masukkan salah. Silakan periksa kembali atau hubungi Admin Redaksi.');
+      return;
+    }
 
-  const handleDemoAuthor = (projectNum: string, name: string, email: string) => {
     onLoginSuccess({
       role: 'author',
-      email: email,
-      authorName: name,
-      projectNumber: projectNum
+      email: match.authorEmail,
+      authorName: match.authorName,
+      projectNumber: match.projectNumber
     });
     onClose();
   };
