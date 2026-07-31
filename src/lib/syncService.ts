@@ -1,6 +1,6 @@
 import { db } from './firebaseClient';
 import { collection, getDocs, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
-import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, DEFAULT_SITE_CMS } from '../data/mockData';
+import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ORDERS, INITIAL_ROYALTY_RECORDS, DEFAULT_SITE_CMS } from '../data/mockData';
 
 // Recursive helper to clean object properties before saving to Firestore (Firestore setDoc throws error on undefined)
 function sanitizeForFirestore<T>(data: T): T {
@@ -23,109 +23,170 @@ function sanitizeForFirestore<T>(data: T): T {
 export class SyncService {
   static async pull() {
     try {
-      const [booksSnap, projectsSnap, packagesSnap, royaltiesSnap, cmsSnap] = await Promise.all([
+      const [booksSnap, projectsSnap, packagesSnap, royaltiesSnap, cmsSnap, articlesSnap, ordersSnap] = await Promise.all([
         getDocs(collection(db, 'books')),
         getDocs(collection(db, 'book_projects')),
         getDocs(collection(db, 'publishing_packages')),
         getDocs(collection(db, 'royalty_records')),
-        getDocs(collection(db, 'site_cms_config'))
+        getDocs(collection(db, 'site_cms_config')),
+        getDocs(collection(db, 'articles')),
+        getDocs(collection(db, 'book_orders'))
       ]);
 
-      // If database is completely empty, seed initial data
-      if (booksSnap.empty && projectsSnap.empty && packagesSnap.empty) {
-        await this.seedInitialData();
-        const [bS, prS, paS, rS, cS] = await Promise.all([
-          getDocs(collection(db, 'books')),
-          getDocs(collection(db, 'book_projects')),
-          getDocs(collection(db, 'publishing_packages')),
-          getDocs(collection(db, 'royalty_records')),
-          getDocs(collection(db, 'site_cms_config'))
-        ]);
-        return {
-          books: bS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-          projects: prS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-          packages: paS.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any,
-          royalties: rS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-          cms: (cS.docs.length > 0 ? { id: cS.docs[0].id, ...cS.docs[0].data() } : DEFAULT_SITE_CMS) as any
-        };
+      const seedPromises: Promise<any>[] = [];
+
+      // Books
+      let books = booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      if (booksSnap.empty) {
+        books = INITIAL_BOOKS;
+        for (const item of INITIAL_BOOKS) {
+          seedPromises.push(setDoc(doc(db, 'books', String(item.id)), sanitizeForFirestore(item)));
+        }
       }
 
-      return {
-        books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-        projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-        packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any,
-        royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-        cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : DEFAULT_SITE_CMS) as any
-      };
+      // Projects
+      let projects = projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      if (projectsSnap.empty) {
+        projects = INITIAL_PROJECTS;
+        for (const item of INITIAL_PROJECTS) {
+          seedPromises.push(setDoc(doc(db, 'book_projects', String(item.id)), sanitizeForFirestore(item)));
+        }
+      }
+
+      // Packages
+      let packages = packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any[];
+      if (packagesSnap.empty) {
+        packages = INITIAL_PACKAGES.map((pkg, idx) => ({ ...pkg, order: idx }));
+        for (let i = 0; i < INITIAL_PACKAGES.length; i++) {
+          const item = { ...INITIAL_PACKAGES[i], order: i };
+          seedPromises.push(setDoc(doc(db, 'publishing_packages', String(item.id)), sanitizeForFirestore(item)));
+        }
+      }
+
+      // Royalties
+      let royalties = royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      if (royaltiesSnap.empty && INITIAL_ROYALTY_RECORDS.length > 0) {
+        royalties = INITIAL_ROYALTY_RECORDS;
+        for (const item of INITIAL_ROYALTY_RECORDS) {
+          seedPromises.push(setDoc(doc(db, 'royalty_records', String(item.id)), sanitizeForFirestore(item)));
+        }
+      }
+
+      // CMS
+      const rawCms = cmsSnap.docs.length > 0 ? cmsSnap.docs[0].data() : null;
+      let cms = rawCms ? { ...DEFAULT_SITE_CMS, ...rawCms, id: cmsSnap.docs[0].id } : DEFAULT_SITE_CMS;
+      if (cmsSnap.empty) {
+        seedPromises.push(setDoc(doc(db, 'site_cms_config', 'default'), sanitizeForFirestore(DEFAULT_SITE_CMS)));
+      }
+
+      // Articles
+      let articles = articlesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      if (articlesSnap.empty && INITIAL_ARTICLES.length > 0) {
+        articles = INITIAL_ARTICLES;
+        for (const item of INITIAL_ARTICLES) {
+          seedPromises.push(setDoc(doc(db, 'articles', String(item.id)), sanitizeForFirestore(item)));
+        }
+      }
+
+      // Orders
+      let orders = ordersSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      if (ordersSnap.empty && INITIAL_ORDERS.length > 0) {
+        orders = INITIAL_ORDERS;
+        for (const item of INITIAL_ORDERS) {
+          seedPromises.push(setDoc(doc(db, 'book_orders', String(item.id)), sanitizeForFirestore(item)));
+        }
+      }
+
+      if (seedPromises.length > 0) {
+        Promise.all(seedPromises).catch(err => console.warn('Background seed error:', err));
+      }
+
+      return { books, projects, packages, royalties, cms, articles, orders };
     } catch (e) {
-      console.error('Firebase pull error:', e);
+      console.warn('Firebase pull notice (offline or limit):', e);
       return null;
     }
   }
 
-  static subscribe(onUpdate: (data: { books: any[]; projects: any[]; packages: any[]; royalties: any[]; cms: any }) => void) {
-    let currentBooks: any[] = [];
-    let currentProjects: any[] = [];
-    let currentPackages: any[] = [];
-    let currentRoyalties: any[] = [];
-    let currentCms: any = DEFAULT_SITE_CMS;
-
-    const notify = () => {
-      onUpdate({
-        books: currentBooks,
-        projects: currentProjects,
-        packages: currentPackages,
-        royalties: currentRoyalties,
-        cms: currentCms
-      });
-    };
-
+  static subscribe(callbacks: {
+    onBooks?: (books: any[]) => void;
+    onProjects?: (projects: any[]) => void;
+    onPackages?: (packages: any[]) => void;
+    onRoyalties?: (royalties: any[]) => void;
+    onCms?: (cms: any) => void;
+    onArticles?: (articles: any[]) => void;
+    onOrders?: (orders: any[]) => void;
+  }) {
     const unsubBooks = onSnapshot(
       collection(db, 'books'),
       (snap) => {
-        currentBooks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        notify();
+        if (!snap.empty && callbacks.onBooks) {
+          callbacks.onBooks(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
       },
-      (err) => console.warn('Firestore books listener error:', err)
+      (err) => console.warn('Firestore books listener notice:', err)
     );
 
     const unsubProjects = onSnapshot(
       collection(db, 'book_projects'),
       (snap) => {
-        currentProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        notify();
+        if (!snap.empty && callbacks.onProjects) {
+          callbacks.onProjects(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
       },
-      (err) => console.warn('Firestore projects listener error:', err)
+      (err) => console.warn('Firestore projects listener notice:', err)
     );
 
     const unsubPackages = onSnapshot(
       collection(db, 'publishing_packages'),
       (snap) => {
-        currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
-        notify();
+        if (!snap.empty && callbacks.onPackages) {
+          const pkgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+          callbacks.onPackages(pkgs);
+        }
       },
-      (err) => console.warn('Firestore packages listener error:', err)
+      (err) => console.warn('Firestore packages listener notice:', err)
     );
 
     const unsubRoyalties = onSnapshot(
       collection(db, 'royalty_records'),
       (snap) => {
-        currentRoyalties = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        notify();
+        if (!snap.empty && callbacks.onRoyalties) {
+          callbacks.onRoyalties(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
       },
-      (err) => console.warn('Firestore royalties listener error:', err)
+      (err) => console.warn('Firestore royalties listener notice:', err)
     );
 
     const unsubCms = onSnapshot(
       collection(db, 'site_cms_config'),
       (snap) => {
-        if (!snap.empty) {
+        if (!snap.empty && callbacks.onCms) {
           const docSnap = snap.docs[0];
-          currentCms = { id: docSnap.id, ...docSnap.data() };
-          notify();
+          callbacks.onCms({ ...DEFAULT_SITE_CMS, ...docSnap.data(), id: docSnap.id });
         }
       },
-      (err) => console.warn('Firestore CMS listener error:', err)
+      (err) => console.warn('Firestore CMS listener notice:', err)
+    );
+
+    const unsubArticles = onSnapshot(
+      collection(db, 'articles'),
+      (snap) => {
+        if (!snap.empty && callbacks.onArticles) {
+          callbacks.onArticles(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+      },
+      (err) => console.warn('Firestore articles listener notice:', err)
+    );
+
+    const unsubOrders = onSnapshot(
+      collection(db, 'book_orders'),
+      (snap) => {
+        if (!snap.empty && callbacks.onOrders) {
+          callbacks.onOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+      },
+      (err) => console.warn('Firestore orders listener notice:', err)
     );
 
     return () => {
@@ -134,27 +195,9 @@ export class SyncService {
       unsubPackages();
       unsubRoyalties();
       unsubCms();
+      unsubArticles();
+      unsubOrders();
     };
-  }
-
-  static async seedInitialData() {
-    try {
-      const promises = [];
-      for (const book of INITIAL_BOOKS) {
-        promises.push(setDoc(doc(db, 'books', String(book.id)), sanitizeForFirestore(book)));
-      }
-      for (const proj of INITIAL_PROJECTS) {
-        promises.push(setDoc(doc(db, 'book_projects', String(proj.id)), sanitizeForFirestore(proj)));
-      }
-      for (let i = 0; i < INITIAL_PACKAGES.length; i++) {
-        const pkg = { ...INITIAL_PACKAGES[i], order: i };
-        promises.push(setDoc(doc(db, 'publishing_packages', String(pkg.id)), sanitizeForFirestore(pkg)));
-      }
-      promises.push(setDoc(doc(db, 'site_cms_config', 'default'), sanitizeForFirestore(DEFAULT_SITE_CMS)));
-      await Promise.all(promises);
-    } catch (e) {
-      console.error('Error seeding initial data:', e);
-    }
   }
 
   static async push(newData: any, _oldData?: any) {
@@ -171,6 +214,12 @@ export class SyncService {
       }
       if (newData.royalties) {
         promises.push(this.syncTable('royalty_records', newData.royalties));
+      }
+      if (newData.articles) {
+        promises.push(this.syncTable('articles', newData.articles));
+      }
+      if (newData.orders) {
+        promises.push(this.syncTable('book_orders', newData.orders));
       }
       if (newData.cms) {
         const cmsData = sanitizeForFirestore({ id: 'default', ...newData.cms });

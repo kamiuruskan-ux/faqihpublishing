@@ -164,19 +164,21 @@ export default function App() {
     }
   });
 
-  const handleUpdateOrders = (updatedOrders: BookOrder[]) => {
+  const handleUpdateOrders = async (updatedOrders: BookOrder[]) => {
     setOrders(updatedOrders);
     try {
       localStorage.setItem('faqih_orders', JSON.stringify(updatedOrders));
     } catch (e) {}
+    await SyncService.push({ orders: updatedOrders });
   };
 
-  const handleCompleteOrder = (newOrder: BookOrder) => {
+  const handleCompleteOrder = async (newOrder: BookOrder) => {
     setOrders(prev => {
       const updated = [newOrder, ...prev];
       try {
         localStorage.setItem('faqih_orders', JSON.stringify(updated));
       } catch (e) {}
+      SyncService.push({ orders: updated }).catch(err => console.error(err));
       return updated;
     });
   };
@@ -194,6 +196,7 @@ export default function App() {
     try {
       localStorage.setItem('faqih_articles', JSON.stringify(updatedArticles));
     } catch (e) {}
+    await SyncService.push({ articles: updatedArticles });
   };
 
   const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
@@ -269,40 +272,33 @@ export default function App() {
       try {
         const central = await SyncService.pull();
         if (central && isMounted) {
-          if (central.books && central.books.length > 0) {
-            setBooks(prev => {
-              const updated = central.books;
-              try { localStorage.setItem('faqih_books', JSON.stringify(updated)); } catch (e) {}
-              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
-            });
+          if (Array.isArray(central.books)) {
+            setBooks(central.books);
+            try { localStorage.setItem('faqih_books', JSON.stringify(central.books)); } catch (e) {}
           }
-          if (central.projects && central.projects.length > 0) {
-            setProjects(prev => {
-              const updated = central.projects;
-              try { localStorage.setItem('faqih_projects', JSON.stringify(updated)); } catch (e) {}
-              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
-            });
+          if (Array.isArray(central.projects)) {
+            setProjects(central.projects);
+            try { localStorage.setItem('faqih_projects', JSON.stringify(central.projects)); } catch (e) {}
           }
-          if (central.packages && central.packages.length > 0) {
-            setPackages(prev => {
-              const updated = central.packages;
-              try { localStorage.setItem('faqih_packages', JSON.stringify(updated)); } catch (e) {}
-              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
-            });
+          if (Array.isArray(central.packages)) {
+            setPackages(central.packages);
+            try { localStorage.setItem('faqih_packages', JSON.stringify(central.packages)); } catch (e) {}
           }
-          if (central.royalties) {
-            setRoyalties(prev => {
-              const updated = central.royalties;
-              try { localStorage.setItem('faqih_royalties', JSON.stringify(updated)); } catch (e) {}
-              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
-            });
+          if (Array.isArray(central.royalties)) {
+            setRoyalties(central.royalties);
+            try { localStorage.setItem('faqih_royalties', JSON.stringify(central.royalties)); } catch (e) {}
+          }
+          if (Array.isArray(central.articles)) {
+            setArticles(central.articles);
+            try { localStorage.setItem('faqih_articles', JSON.stringify(central.articles)); } catch (e) {}
+          }
+          if (Array.isArray(central.orders)) {
+            setOrders(central.orders);
+            try { localStorage.setItem('faqih_orders', JSON.stringify(central.orders)); } catch (e) {}
           }
           if (central.cms) {
-            setSiteCMS(prev => {
-              const updated = central.cms;
-              try { localStorage.setItem('faqih_cms', JSON.stringify(updated)); } catch (e) {}
-              return JSON.stringify(prev) !== JSON.stringify(updated) ? updated : prev;
-            });
+            setSiteCMS(central.cms);
+            try { localStorage.setItem('faqih_cms', JSON.stringify(central.cms)); } catch (e) {}
           }
         }
       } catch (err) {
@@ -312,28 +308,42 @@ export default function App() {
     
     loadData();
 
-    // Setup real-time Firestore listener
-    const unsubscribe = SyncService.subscribe((central) => {
-      if (!isMounted || !central) return;
-      if (central.books && central.books.length > 0) {
-        setBooks(central.books);
-        try { localStorage.setItem('faqih_books', JSON.stringify(central.books)); } catch (e) {}
-      }
-      if (central.projects) {
-        setProjects(central.projects);
-        try { localStorage.setItem('faqih_projects', JSON.stringify(central.projects)); } catch (e) {}
-      }
-      if (central.packages && central.packages.length > 0) {
-        setPackages(central.packages);
-        try { localStorage.setItem('faqih_packages', JSON.stringify(central.packages)); } catch (e) {}
-      }
-      if (central.royalties) {
-        setRoyalties(central.royalties);
-        try { localStorage.setItem('faqih_royalties', JSON.stringify(central.royalties)); } catch (e) {}
-      }
-      if (central.cms) {
-        setSiteCMS(central.cms);
-        try { localStorage.setItem('faqih_cms', JSON.stringify(central.cms)); } catch (e) {}
+    // Setup real-time Firestore listener with granular entity callbacks
+    const unsubscribe = SyncService.subscribe({
+      onBooks: (newBooks) => {
+        if (!isMounted) return;
+        setBooks(newBooks);
+        try { localStorage.setItem('faqih_books', JSON.stringify(newBooks)); } catch (e) {}
+      },
+      onProjects: (newProjects) => {
+        if (!isMounted) return;
+        setProjects(newProjects);
+        try { localStorage.setItem('faqih_projects', JSON.stringify(newProjects)); } catch (e) {}
+      },
+      onPackages: (newPackages) => {
+        if (!isMounted) return;
+        setPackages(newPackages);
+        try { localStorage.setItem('faqih_packages', JSON.stringify(newPackages)); } catch (e) {}
+      },
+      onRoyalties: (newRoyalties) => {
+        if (!isMounted) return;
+        setRoyalties(newRoyalties);
+        try { localStorage.setItem('faqih_royalties', JSON.stringify(newRoyalties)); } catch (e) {}
+      },
+      onArticles: (newArticles) => {
+        if (!isMounted) return;
+        setArticles(newArticles);
+        try { localStorage.setItem('faqih_articles', JSON.stringify(newArticles)); } catch (e) {}
+      },
+      onOrders: (newOrders) => {
+        if (!isMounted) return;
+        setOrders(newOrders);
+        try { localStorage.setItem('faqih_orders', JSON.stringify(newOrders)); } catch (e) {}
+      },
+      onCms: (newCms) => {
+        if (!isMounted) return;
+        setSiteCMS(newCms);
+        try { localStorage.setItem('faqih_cms', JSON.stringify(newCms)); } catch (e) {}
       }
     });
 
