@@ -176,6 +176,10 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   // State for active view tab inside portal
   const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history' | 'profile'>('progress');
 
+  // Statement Document Upload State
+  const [statementFile, setStatementFile] = useState<File | null>(null);
+  const [isUploadingStatement, setIsUploadingStatement] = useState<boolean>(false);
+
   // Author Profile Edit State
   const [editAuthorName, setEditAuthorName] = useState(session.authorName || activeProject?.authorName || '');
   const [editAuthorEmail, setEditAuthorEmail] = useState(session.email || activeProject?.authorEmail || '');
@@ -473,6 +477,33 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     setShowRevisionModal(null);
     setRevisionNote('');
     alert(`Catatan revisi ${type === 'cover' ? 'Cover' : 'Layout'} berhasil dikirim ke tim Redaksi Faqih Publishing.`);
+  };
+
+  // Upload Surat Pernyataan Keaslian Karya
+  const handleSaveStatementDocument = async () => {
+    if (!activeProject || !onUpdateProjectDetails) return;
+    if (!statementFile) {
+      alert('Silakan pilih file Surat Pernyataan Keaslian Karya (PDF/Word/Gambar) terlebih dahulu.');
+      return;
+    }
+
+    setIsUploadingStatement(true);
+    try {
+      const uploadedUrl = await uploadToStorage(statementFile, `statements/${Date.now()}_${statementFile.name}`);
+      const updatedProject: BookProject = {
+        ...activeProject,
+        statementFileUrl: uploadedUrl,
+        updatedAt: new Date().toISOString()
+      };
+      onUpdateProjectDetails(updatedProject);
+      setStatementFile(null);
+      alert('✓ Berhasil mengunggah Surat Pernyataan Keaslian Karya! Tim admin/redaksi dapat mengunduh dokumen Anda.');
+    } catch (err) {
+      console.error('Error uploading statement document:', err);
+      alert('Gagal mengunggah file. Silakan coba lagi.');
+    } finally {
+      setIsUploadingStatement(false);
+    }
   };
 
   // Author send chat message
@@ -1156,6 +1187,78 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                     Draf layout dummy PDF belum diunggah oleh tim layouter.
                   </p>
                 )}
+              </div>
+
+              {/* Surat Pernyataan Keaslian Karya Box */}
+              <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    3. Surat Pernyataan Keaslian Karya (Bermaterai Rp 10.000)
+                  </h3>
+                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
+                    activeProject.statementFileUrl
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {activeProject.statementFileUrl ? '✓ Dokumen Telah Diunggah' : '⚠️ Belum Diunggah'}
+                  </span>
+                </div>
+
+                <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3 text-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-slate-950 border border-slate-800">
+                    <div>
+                      <p className="font-semibold text-slate-200">Template Resmi Surat Pernyataan Keaslian Karya:</p>
+                      <p className="text-[11px] text-slate-400">Unduh template, isi data, tanda tangani di atas materai Rp 10.000, lalu unggah berkasnya di bawah ini.</p>
+                    </div>
+                    <a
+                      href={siteCMS?.templateStatementUrl || 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-bold text-xs border border-amber-500/30 shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Unduh Template CMS</span>
+                    </a>
+                  </div>
+
+                  {activeProject.statementFileUrl && (
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                      <span className="font-semibold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4" /> Dokumen Surat Pernyataan Berhasil Diunggah
+                      </span>
+                      <a
+                        href={activeProject.statementFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Lihat / Unduh Dokumen
+                      </a>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 pt-2 border-t border-slate-800">
+                    <label className="font-semibold text-slate-300 block">Unggah Dokumen Surat Pernyataan Penulis (.pdf / .docx / .jpg):</label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                        onChange={(e) => setStatementFile(e.target.files?.[0] || null)}
+                        className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-xs focus:outline-none file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-amber-400 hover:file:bg-slate-700"
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingStatement}
+                        onClick={handleSaveStatementDocument}
+                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{isUploadingStatement ? 'Mengunggah...' : 'Upload Dokumen'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
             </div>

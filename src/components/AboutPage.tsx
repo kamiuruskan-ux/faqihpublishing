@@ -22,6 +22,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, siteCMS }) => 
   const legalCompany = siteCMS?.aboutLegalCompany || 'CV Faqih Karya Publishing';
   const legalIsbnId = siteCMS?.aboutLegalIsbnId || 'ID-623-FAQIH';
   const legalNib = siteCMS?.aboutLegalNib || '912030491208';
+  const testimonials = siteCMS?.testimonials || INITIAL_TESTIMONIALS;
   const teamMembers = siteCMS?.aboutTeamMembers || [
     { name: 'Aradhana Putra, M.Psi.', role: 'Chief Executive & Editor-in-Chief', img: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=300' },
     { name: 'Dian Permana, S.S.', role: 'Senior Content & Substantive Editor', img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=300' },
@@ -125,7 +126,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, siteCMS }) => 
         <div className="space-y-6">
           <h3 className="font-serif text-2xl font-bold text-white text-center">Apa Kata Para Penulis Kami?</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {INITIAL_TESTIMONIALS.map(t => (
+            {testimonials.map(t => (
               <div key={t.id} className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
                 <div className="flex items-center gap-1 text-amber-400">
                   {[...Array(t.rating)].map((_, i) => <Star key={i} className="w-4 h-4 fill-amber-400" />)}

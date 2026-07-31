@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article, BookOrder } from '../types';
-import { DEFAULT_SITE_CMS, INITIAL_ARTICLES } from '../data/mockData';
+import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article, BookOrder, Testimonial } from '../types';
+import { DEFAULT_SITE_CMS, INITIAL_ARTICLES, INITIAL_TESTIMONIALS, INITIAL_PACKAGES } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
 import { AdminManuscriptMonitoring } from './AdminManuscriptMonitoring';
@@ -677,7 +677,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'royalties', label: '9. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
               { id: 'articles', label: '10. Artikel & Blog', desc: 'Kelola Artikel Edukasi', badge: localArticles.length, icon: <FileText className="w-4 h-4 text-cyan-400" /> },
             ]
-              .filter(tab => isSuperAdmin || !tab.superOnly)
+              .filter(tab => (isSuperAdmin || !tab.superOnly) && tab.id !== 'isbn')
               .map(tab => {
               const isActive = activeTab === tab.id;
               return (
@@ -2028,6 +2028,153 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
+                  {/* Testimonial Section Editor */}
+                  <div className="pt-6 border-t border-slate-800 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-serif font-bold text-lg text-amber-400">
+                          Ubah "Apa Kata Penulis" (Testimoni Penulis Kami - { (cmsForm.testimonials || INITIAL_TESTIMONIALS).length } Testimoni)
+                        </h4>
+                        <p className="text-xs text-slate-400">Kelola daftar ulasan dan pengalaman para penulis yang menerbitkan buku di Faqih Publishing.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentList = cmsForm.testimonials || INITIAL_TESTIMONIALS;
+                          const newTesti: Testimonial = {
+                            id: `testi-${Date.now()}`,
+                            name: 'Nama Penulis Baru',
+                            authorTitle: 'Dosen / Penulis Buku',
+                            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+                            bookCover: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=300',
+                            quote: 'Pengalaman menerbitkan buku di Faqih Publishing sangat memuaskan dan profesional.',
+                            rating: 5,
+                            packageName: 'Paket Reguler'
+                          };
+                          setCmsForm({
+                            ...cmsForm,
+                            testimonials: [...currentList, newTesti]
+                          });
+                        }}
+                        className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>+ Tambah Testimoni Baru</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-4">
+                      {(cmsForm.testimonials || INITIAL_TESTIMONIALS).map((t, idx) => (
+                        <div key={t.id || idx} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 relative">
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                            <span className="font-bold text-xs text-amber-400">Testimoni Penulis #{idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const currentList = cmsForm.testimonials || INITIAL_TESTIMONIALS;
+                                const updated = currentList.filter((_, i) => i !== idx);
+                                setCmsForm({ ...cmsForm, testimonials: updated });
+                              }}
+                              className="px-2 py-1 rounded bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition text-xs font-bold flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Hapus
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-1">Nama Penulis & Gelar</label>
+                              <input
+                                type="text"
+                                value={t.name}
+                                onChange={(e) => {
+                                  const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                  list[idx] = { ...list[idx], name: e.target.value };
+                                  setCmsForm({ ...cmsForm, testimonials: list });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-1">Profesi / Jabatan / Insitusi Penulis</label>
+                              <input
+                                type="text"
+                                value={t.authorTitle}
+                                onChange={(e) => {
+                                  const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                  list[idx] = { ...list[idx], authorTitle: e.target.value };
+                                  setCmsForm({ ...cmsForm, testimonials: list });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-amber-300"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="text-xs">
+                            <label className="text-[10px] text-slate-400 block mb-1">Kutipan Ulasan (Quote Testimoni)</label>
+                            <textarea
+                              rows={2}
+                              value={t.quote}
+                              onChange={(e) => {
+                                const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                list[idx] = { ...list[idx], quote: e.target.value };
+                                setCmsForm({ ...cmsForm, testimonials: list });
+                              }}
+                              className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 font-serif italic"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-1">Rating Bintang (1-5)</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={5}
+                                value={t.rating}
+                                onChange={(e) => {
+                                  const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                  list[idx] = { ...list[idx], rating: Number(e.target.value) };
+                                  setCmsForm({ ...cmsForm, testimonials: list });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-amber-400 font-bold"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-1">Paket Terbit Terpilih</label>
+                              <input
+                                type="text"
+                                value={t.packageName}
+                                onChange={(e) => {
+                                  const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                  list[idx] = { ...list[idx], packageName: e.target.value };
+                                  setCmsForm({ ...cmsForm, testimonials: list });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-1">URL Foto Profil Penulis</label>
+                              <input
+                                type="text"
+                                value={t.avatar}
+                                onChange={(e) => {
+                                  const list = [...(cmsForm.testimonials || INITIAL_TESTIMONIALS)];
+                                  list[idx] = { ...list[idx], avatar: e.target.value };
+                                  setCmsForm({ ...cmsForm, testimonials: list });
+                                }}
+                                className="w-full px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 font-mono text-[10px]"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                 </div>
               </div>
 
@@ -2214,21 +2361,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Card 4: Penjualan & Royalti */}
-              <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-purple-500/30 transition-all space-y-3 relative overflow-hidden group">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Buku Terjual & Royalti</span>
-                  <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400">
-                    <BarChart3 className="w-5 h-5" />
+              {(() => {
+                const totalCopiesSold = (royalties || []).reduce((sum, r) => sum + (r.copiesSold || 0), 0)
+                  + (orders || []).reduce((sum, o) => sum + (o.items || []).reduce((is, item) => is + (item.quantity || 0), 0), 0)
+                  + (books || []).reduce((sum, b) => sum + (b.soldCount || 0), 0);
+                const totalRoyaltyAmount = (royalties || []).reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+                const formattedRoyalty = totalRoyaltyAmount >= 1000000
+                  ? `Rp ${(totalRoyaltyAmount / 1000000).toFixed(1)} Juta Royalti`
+                  : `Rp ${totalRoyaltyAmount.toLocaleString('id-ID')} Royalti`;
+
+                return (
+                  <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 hover:border-purple-500/30 transition-all space-y-3 relative overflow-hidden group">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-400 font-medium uppercase font-mono tracking-wider">Buku Terjual & Royalti</span>
+                      <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400">
+                        <BarChart3 className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="font-serif text-4xl font-extrabold text-amber-400">
+                        {totalCopiesSold.toLocaleString('id-ID')} <span className="text-xs font-sans text-slate-400 font-normal">Kopi</span>
+                      </p>
+                      <div className="flex items-center justify-between mt-2 text-[11px]">
+                        <span className="text-purple-300 font-medium">Shopee, Tokopedia & Web</span>
+                        <span className="text-emerald-400 font-bold">{formattedRoyalty}</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <p className="font-serif text-4xl font-extrabold text-amber-400">1,310 <span className="text-xs font-sans text-slate-400 font-normal">Kopi</span></p>
-                  <div className="flex items-center justify-between mt-2 text-[11px]">
-                    <span className="text-purple-300 font-medium">Shopee, Tokopedia & Web</span>
-                    <span className="text-emerald-400 font-bold">Rp 12.8 Juta Royalti</span>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
             </div>
 
@@ -2474,6 +2635,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </span>
                   </div>
 
+                  {/* Surat Statement Keaslian Document Info */}
+                  <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-400 font-semibold block">Dokumen Surat Pernyataan Keaslian Karya:</span>
+                      <span className={`font-bold ${selectedProject.statementFileUrl ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        {selectedProject.statementFileUrl ? '✓ Dokumen Sudah Diunggah Penulis' : '⚠️ Belum Diunggah oleh Penulis'}
+                      </span>
+                    </div>
+                    {selectedProject.statementFileUrl && (
+                      <a
+                        href={selectedProject.statementFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Unduh Surat Pernyataan</span>
+                      </a>
+                    )}
+                  </div>
+
                   <div className="space-y-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-300 mb-2">
@@ -2715,7 +2897,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => {
+                      if (confirm('Kembalikan pengurutan & data paket terbit ke urutan semula (Paket Hemat, Paket Reguler, Paket Premium)?')) {
+                        setLocalPackages(INITIAL_PACKAGES);
+                        if (onUpdatePackages) {
+                          onUpdatePackages(INITIAL_PACKAGES);
+                        }
+                        setPackageSaveMsg('✓ Pengurutan paket berhasil dikembalikan ke urutan semula.');
+                        setTimeout(() => setPackageSaveMsg(null), 3000);
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-4 h-4 text-amber-400" />
+                    <span>Kembalikan Urutan Semula</span>
+                  </button>
+
                   <button
                     onClick={handleAddPackage}
                     className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all flex items-center gap-1.5"

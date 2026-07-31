@@ -81,6 +81,7 @@ export interface SiteCMSConfig {
   footerLegalBadgeText?: string;
   templateStatementUrl?: string;
   templateManuscriptUrl?: string;
+  testimonials?: Testimonial[];
   adminPassword?: string;
   enablePRDMenu: boolean;
   navMenuVisibility: {
@@ -351,6 +352,7 @@ export interface BookProject {
   authorPrintOrderStatus?: 'None' | 'PendingPayment' | 'Paid' | 'InProduction' | 'Shipped';
   authorPrintOrderReceiptUrl?: string; // Bukti transfer cetak dari penulis
   authorPrintOrderAddress?: string; // Alamat pengiriman buku cetak
+  statementFileUrl?: string; // Surat Pernyataan Keaslian Karya (Bermaterai) uploaded by author
 }
 
 export interface PublishingPackage {

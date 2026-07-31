@@ -33,6 +33,48 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   footerLegalBadgeText: 'CV Faqih Karya Publishing',
   templateStatementUrl: 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing',
   templateManuscriptUrl: 'https://docs.google.com/document/d/1Template_Naskah_Buku_CV_Faqih_Publishing/edit?usp=sharing',
+  testimonials: [
+    {
+      id: 'testi-1',
+      name: 'Dr. Hj. Nurjanah, M.Pd.',
+      authorTitle: 'Dosen UIN Sunan Kalijaga & Penulis Buku Ajar',
+      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=200',
+      bookCover: 'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&q=80&w=300',
+      quote: 'Proses pengurusan ISBN Perpusnas di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
+      rating: 5,
+      packageName: 'Paket Reguler'
+    },
+    {
+      id: 'testi-2',
+      name: 'Ahmad Fauzi, S.S., M.Hum.',
+      authorTitle: 'Penulis Sastra & Sastrawan Muda',
+      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
+      bookCover: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=300',
+      quote: 'Sangat puas dengan kualitas cetakan bookpaper dan finishing cover spot UV-nya. Royalti 100% dari penjualan mandiri dicatat rapi dan ditransfer tepat waktu setiap bulan.',
+      rating: 5,
+      packageName: 'Paket Premium'
+    },
+    {
+      id: 'testi-3',
+      name: 'Siska Amanda, M.Psi.',
+      authorTitle: 'Psikolog Klinis & Penulis Buku Best Seller',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+      bookCover: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=300',
+      quote: 'Tim redaksi Faqih Publishing komunikatif sekali. Draf naskah dibimbing dari awal editing EBI hingga masuk etalase Shopee & Tokopedia. Recommended penerbit indie!',
+      rating: 5,
+      packageName: 'Paket Reguler'
+    },
+    {
+      id: 'testi-4',
+      name: 'Dr. Ir. Budi Santoso, M.M.',
+      authorTitle: 'Konsultan Bisnis & Penulis Buku Strategi',
+      avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=200',
+      bookCover: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=300',
+      quote: 'Layanan terpadu yang sangat efisien bagi praktisi. Aplikasi portal penulisnya memungkinkan saya memantau status naskah dari draf hingga cetak vendor secara real-time.',
+      rating: 5,
+      packageName: 'Paket Premium'
+    }
+  ],
 
   workflowTitle: '11 Tahap Mudah Menerbitkan Buku',
   workflowDescription: 'Proses penerbitan kami dirancang sangat sistematis dan transparan. Anda dapat memantau posisi proyek buku Anda kapan pun melalui Portal Penulis Faqih Publishing.',
