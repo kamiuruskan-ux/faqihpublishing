@@ -2,6 +2,24 @@ import { db } from './firebaseClient';
 import { collection, getDocs, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, DEFAULT_SITE_CMS } from '../data/mockData';
 
+// Recursive helper to clean object properties before saving to Firestore (Firestore setDoc throws error on undefined)
+function sanitizeForFirestore<T>(data: T): T {
+  if (data === null || data === undefined) return null as any;
+  if (Array.isArray(data)) {
+    return data.map(item => sanitizeForFirestore(item)) as any;
+  }
+  if (typeof data === 'object') {
+    const cleaned: any = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        cleaned[key] = sanitizeForFirestore(value);
+      }
+    }
+    return cleaned;
+  }
+  return data;
+}
+
 export class SyncService {
   static async pull() {
     try {
@@ -123,15 +141,15 @@ export class SyncService {
     try {
       const promises = [];
       for (const book of INITIAL_BOOKS) {
-        promises.push(setDoc(doc(db, 'books', String(book.id)), book));
+        promises.push(setDoc(doc(db, 'books', String(book.id)), sanitizeForFirestore(book)));
       }
       for (const proj of INITIAL_PROJECTS) {
-        promises.push(setDoc(doc(db, 'book_projects', String(proj.id)), proj));
+        promises.push(setDoc(doc(db, 'book_projects', String(proj.id)), sanitizeForFirestore(proj)));
       }
       for (const pkg of INITIAL_PACKAGES) {
-        promises.push(setDoc(doc(db, 'publishing_packages', String(pkg.id)), pkg));
+        promises.push(setDoc(doc(db, 'publishing_packages', String(pkg.id)), sanitizeForFirestore(pkg)));
       }
-      promises.push(setDoc(doc(db, 'site_cms_config', 'default'), DEFAULT_SITE_CMS));
+      promises.push(setDoc(doc(db, 'site_cms_config', 'default'), sanitizeForFirestore(DEFAULT_SITE_CMS)));
       await Promise.all(promises);
     } catch (e) {
       console.error('Error seeding initial data:', e);
@@ -154,7 +172,7 @@ export class SyncService {
         promises.push(this.syncTable('royalty_records', newData.royalties));
       }
       if (newData.cms) {
-        const cmsData = { id: 'default', ...newData.cms };
+        const cmsData = sanitizeForFirestore({ id: 'default', ...newData.cms });
         promises.push(setDoc(doc(db, 'site_cms_config', cmsData.id), cmsData, { merge: true }));
       }
       await Promise.all(promises);
@@ -169,11 +187,11 @@ export class SyncService {
     try {
       const snapshot = await getDocs(collection(db, tableName));
       const existingIds = new Set(snapshot.docs.map(d => d.id));
-      const newItemsMap = new Map(newItems.map(item => [String(item.id), item]));
+      const newItemsMap = new Map(newItems.map(item => [String(item.id), sanitizeForFirestore(item)]));
 
       const promises = [];
       for (const [id, item] of newItemsMap) {
-        promises.push(setDoc(doc(db, tableName, id), { ...item }));
+        promises.push(setDoc(doc(db, tableName, id), item));
       }
 
       for (const existingId of existingIds) {

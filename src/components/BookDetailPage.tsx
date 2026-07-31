@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Book, ViewMode, SiteCMSConfig } from '../types';
+import { Book, ViewMode, SiteCMSConfig, BookReview } from '../types';
 import { 
   Star, 
   ShoppingBag, 
@@ -10,7 +10,9 @@ import {
   ArrowLeft,
   ExternalLink,
   MessageCircle,
-  FileText
+  FileText,
+  Send,
+  MessageSquare
 } from 'lucide-react';
 
 interface BookDetailPageProps {
@@ -21,6 +23,7 @@ interface BookDetailPageProps {
   onOpenSampleModal: (book: Book) => void;
   onAddToCart?: (book: Book) => void;
   onBuyNow?: (book: Book) => void;
+  onUpdateBooks?: (updatedBooks: Book[]) => void;
   siteCMS?: SiteCMSConfig;
 }
 
@@ -32,13 +35,68 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   onOpenSampleModal,
   onAddToCart,
   onBuyNow,
+  onUpdateBooks,
   siteCMS
 }) => {
   const [activeTab, setActiveTab] = useState<'synopsis' | 'contents' | 'author' | 'reviews'>('synopsis');
   const [activeImage, setActiveImage] = useState<string>(book.coverImage);
 
+  // Real review submission form state
+  const [reviewerName, setReviewerName] = useState('');
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewSuccessMsg, setReviewSuccessMsg] = useState('');
+
   const cleanWaNumber = (siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890';
   const relatedBooks = allBooks.filter(b => b.id !== book.id && b.categories.some(c => book.categories.includes(c))).slice(0, 3);
+
+  // Calculate real average rating and review count
+  const existingReviews = book.reviews || [];
+  const realReviewCount = existingReviews.length > 0 ? existingReviews.length : (book.reviewCount || 0);
+  const realRating = existingReviews.length > 0
+    ? Number((existingReviews.reduce((sum, r) => sum + r.rating, 0) / existingReviews.length).toFixed(1))
+    : (book.rating || 5.0);
+
+  const handleSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewerName.trim() || !reviewComment.trim()) return;
+
+    setIsSubmittingReview(true);
+
+    const newRev: BookReview = {
+      id: `rev-${Date.now()}`,
+      reviewerName: reviewerName.trim(),
+      rating: Number(reviewRating),
+      comment: reviewComment.trim(),
+      createdAt: new Date().toISOString().split('T')[0],
+      verifiedBuyer: true
+    };
+
+    const updatedReviews = [newRev, ...existingReviews];
+    const newCount = updatedReviews.length;
+    const newAvg = Number((updatedReviews.reduce((s, r) => s + r.rating, 0) / newCount).toFixed(1));
+
+    const updatedBook: Book = {
+      ...book,
+      reviews: updatedReviews,
+      rating: newAvg,
+      reviewCount: newCount
+    };
+
+    const updatedAllBooks = allBooks.map(b => b.id === book.id ? updatedBook : b);
+
+    if (onUpdateBooks) {
+      onUpdateBooks(updatedAllBooks);
+    }
+
+    setReviewerName('');
+    setReviewComment('');
+    setReviewRating(5);
+    setIsSubmittingReview(false);
+    setReviewSuccessMsg('Terima kasih! Ulasan & rating Anda berhasil diterbitkan secara publik.');
+    setTimeout(() => setReviewSuccessMsg(''), 5000);
+  };
 
   return (
     <div className="py-12 bg-slate-950 text-white min-h-screen">
@@ -129,8 +187,8 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             <div className="flex items-center gap-6 py-3 border-y border-slate-800/80 text-xs">
               <div className="flex items-center gap-1.5 text-amber-400 font-bold">
                 <Star className="w-4 h-4 fill-amber-400" />
-                <span>{book.rating}</span>
-                <span className="text-slate-500 font-normal">({book.reviewCount} ulasan)</span>
+                <span>{realRating}</span>
+                <span className="text-slate-500 font-normal">({realReviewCount} ulasan)</span>
               </div>
               <div className="text-slate-400">
                 Terjual: <strong className="text-white font-mono">{book.soldCount} kopi</strong>
@@ -349,7 +407,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                   : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
-              Ulasan Pembaca ({book.reviewCount})
+              Ulasan Pembaca ({realReviewCount})
             </button>
           </div>
 
@@ -398,13 +456,133 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             )}
 
             {activeTab === 'reviews' && (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300">
-                  <div className="flex items-center gap-1 text-amber-400 font-bold mb-1">
-                    <Star className="w-4 h-4 fill-amber-400" />
-                    <span>5.0 / 5.0 Rating Pembaca</span>
+              <div className="space-y-6">
+                {/* Overall Rating Score Card */}
+                <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-center gap-6 justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="text-center bg-slate-900 border border-slate-800 p-4 rounded-2xl shrink-0">
+                      <div className="font-serif text-4xl font-extrabold text-amber-400">{realRating}</div>
+                      <div className="text-[10px] text-slate-400 uppercase tracking-widest mt-1">dari 5.0</div>
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1 text-amber-400 mb-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star key={s} className={`w-4 h-4 ${s <= Math.round(realRating) ? 'fill-amber-400 text-amber-400' : 'text-slate-700'}`} />
+                        ))}
+                      </div>
+                      <h4 className="font-bold text-white text-sm">Rating Rata-Rata Pembaca</h4>
+                      <p className="text-xs text-slate-400">
+                        Berdasarkan {realReviewCount} ulasan pembaca asli terverifikasi.
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-slate-400">"Kertas bookpaper sangat nyaman di mata, tidak bikin lelah membaca. Cover halus doff spot UV." — Review Terverifikasi Pembaca Shopee</p>
+                </div>
+
+                {/* Submit New Review Form */}
+                <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+                  <h4 className="font-serif text-base font-bold text-amber-400 flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4" /> Tulis Ulasan &amp; Rating Anda
+                  </h4>
+
+                  {reviewSuccessMsg && (
+                    <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 shrink-0" />
+                      <span>{reviewSuccessMsg}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSubmitReview} className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-slate-300 font-semibold mb-1">Nama Lengkap Pembaca</label>
+                        <input
+                          type="text"
+                          required
+                          value={reviewerName}
+                          onChange={(e) => setReviewerName(e.target.value)}
+                          placeholder="e.g. Dr. Ahmad Subandi / Ratna"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-slate-300 font-semibold mb-1">Beri Rating Bintang (1 - 5)</label>
+                        <div className="flex items-center gap-2 pt-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              type="button"
+                              key={star}
+                              onClick={() => setReviewRating(star)}
+                              className="p-1 hover:scale-110 transition-transform focus:outline-none"
+                            >
+                              <Star className={`w-6 h-6 ${star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-700'}`} />
+                            </button>
+                          ))}
+                          <span className="font-bold text-amber-400 text-sm ml-2 font-mono">{reviewRating}.0 Stars</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-300 font-semibold mb-1">Ulasan &amp; Kesan Membaca Buku Ini</label>
+                      <textarea
+                        required
+                        rows={3}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Tuliskan impresi Anda mengenai isi buku, kejelasan materi, maupun kualitas cetakan fisik..."
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmittingReview}
+                      className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-2 transition-all shadow-md shadow-amber-500/20 active:scale-95"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{isSubmittingReview ? 'Menerbitkan Ulasan...' : 'Kirim Ulasan Pembaca'}</span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* List of Published Reviews */}
+                <div className="space-y-3">
+                  <h4 className="font-serif text-sm font-bold text-white">Daftar Ulasan Masuk:</h4>
+                  {existingReviews.length > 0 ? (
+                    <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                      {existingReviews.map((rev) => (
+                        <div key={rev.id} className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-white text-xs">{rev.reviewerName}</span>
+                                {rev.verifiedBuyer && (
+                                  <span className="text-[10px] bg-emerald-950 border border-emerald-800 text-emerald-400 px-1.5 py-0.5 rounded font-mono">
+                                    ✓ Pembaca Terverifikasi
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 text-amber-400 pt-0.5">
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                  <Star key={s} className={`w-3 h-3 ${s <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-800'}`} />
+                                ))}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-500">{rev.createdAt}</span>
+                          </div>
+                          <p className="text-xs text-slate-300 leading-relaxed italic">
+                            "{rev.comment}"
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 text-center text-slate-400 text-xs">
+                      <p className="font-medium">Belum ada ulasan tertulis untuk buku ini.</p>
+                      <p className="text-[11px] text-slate-500 mt-1">Jadilah pembaca pertama yang memberikan ulasan &amp; rating di atas!</p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

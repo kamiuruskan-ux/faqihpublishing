@@ -161,6 +161,15 @@ export type BookProjectStatus =
   | 'Terbit'
   | string;
 
+export interface BookReview {
+  id: string;
+  reviewerName: string;
+  rating: number; // 1 to 5 stars
+  comment: string;
+  createdAt: string;
+  verifiedBuyer?: boolean;
+}
+
 export interface Book {
   id: string;
   title: string;
@@ -192,6 +201,7 @@ export interface Book {
   discountPrice?: number;
   rating: number;
   reviewCount: number;
+  reviews?: BookReview[];
   isBestSeller?: boolean;
   isNewRelease?: boolean;
   shopeeUrl?: string;
@@ -220,7 +230,7 @@ export interface RoyaltyRecord {
   totalGrossRevenue: number;
   authorRoyaltyAmount: number;
   publisherNetProfit: number;
-  payoutStatus: 'Menunggu Pencairan' | 'Lunas Ditransfer' | 'Proses Bank';
+  payoutStatus: 'Menunggu Pencairan' | 'Lunas Ditransfer' | 'Proses Bank' | 'Terpotong Diskon Penulis' | string;
   payoutDate?: string;
   bankAccountDetails?: string;
 }
@@ -301,6 +311,7 @@ export interface BookProject {
   actualPageCount?: number;
   isbnNumber?: string;
   targetCopies: number;
+  retailPrice?: number;
   editorAssigned?: string;
   designerAssigned?: string;
   progressPercent: number;

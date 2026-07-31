@@ -610,6 +610,7 @@ export default function App() {
             onOpenSampleModal={(b) => setSampleModalBook(b)}
             onAddToCart={handleAddToCart}
             onBuyNow={handleBuyNow}
+            onUpdateBooks={handleUpdateBooks}
           />
         )}
 
