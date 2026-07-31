@@ -10,7 +10,8 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuthModal, siteCMS }) => {
   const brandName = siteCMS?.brandName || 'Faqih Publishing';
-  const legalName = siteCMS?.companyLegalName || 'CV Faqih Karya Publishing';
+  const legalName = siteCMS?.footerLegalBadgeText || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing';
+  const isbnBadgeText = siteCMS?.footerBadgeText || '240+ ISBN Terbit';
   const footerDesc = siteCMS?.footerDescription || 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.';
   const address = siteCMS?.footerAddress || siteCMS?.address || 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta';
   const phone = siteCMS?.footerPhone || siteCMS?.phone || '+62 812-3456-7890 (WA Redaksi)';
@@ -49,7 +50,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAuthModal, sit
                 <ShieldCheck className="w-4 h-4" /> {legalName}
               </span>
               <span className="flex items-center gap-1 text-emerald-400">
-                <Award className="w-4 h-4" /> 240+ ISBN Terbit
+                <Award className="w-4 h-4" /> {isbnBadgeText}
               </span>
             </div>
           </div>

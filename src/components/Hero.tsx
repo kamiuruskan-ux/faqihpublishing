@@ -12,13 +12,20 @@ interface HeroProps {
 }
 
 export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects, featuredBook, onSelectBook }) => {
-  const activeBook = featuredBook || (books && books.length > 0 ? (books.find(b => b.isBestSeller) || books[0]) : null);
+  // Select active bestseller book sorted by highest sales (soldCount) in the last month
+  const sortedBooksBySales = React.useMemo(() => {
+    if (!books || books.length === 0) return [];
+    return [...books].sort((a, b) => (b.soldCount || 0) - (a.soldCount || 0));
+  }, [books]);
+
+  const activeBook = featuredBook || sortedBooksBySales[0] || (books && books.length > 0 ? books[0] : null);
 
   const displayTitle = activeBook?.title || 'Langkah Kecil Memeluk Hari';
   const displayAuthor = activeBook?.authorName || 'Aradhana Putra, M.Psi.';
   const displayCategory = activeBook?.category || 'Buku Pengembangan Diri';
   const displayIsbn = activeBook?.isbn || '978-623-98765-1-2';
   const displayCover = activeBook?.coverImage || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800';
+  const displaySoldCount = activeBook?.soldCount || 340;
 
   const showStats = siteCMS?.showStats ?? false;
   const statsMode = siteCMS?.statsMode || 'manual';
@@ -159,8 +166,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects
               
               {/* Featured Book Badge */}
               <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  Rilisan Bestseller Terbaru
+                <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
+                  <span>Rilisan Bestseller Terbaru</span>
+                  <span className="text-[10px] bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded font-mono font-extrabold">{displaySoldCount} Terjual/Bln</span>
                 </span>
                 <span className="text-xs text-slate-400 font-mono">ISBN: {displayIsbn}</span>
               </div>

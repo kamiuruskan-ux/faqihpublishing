@@ -77,6 +77,8 @@ export interface SiteCMSConfig {
   footerPhone?: string;
   footerEmail?: string;
   footerCopyright?: string;
+  footerBadgeText?: string;
+  footerLegalBadgeText?: string;
   templateStatementUrl?: string;
   templateManuscriptUrl?: string;
   adminPassword?: string;

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
-import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession } from './types';
-import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES } from './data/mockData';
-import { Article } from './types';
+import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession, Article, BookOrder } from './types';
+import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from './data/mockData';
 import { SyncService } from './lib/syncService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
@@ -145,11 +144,36 @@ export default function App() {
   const [royalties, setRoyalties] = useState<any[]>(() => {
     try {
       const saved = localStorage.getItem('faqih_royalties');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? JSON.parse(saved) : INITIAL_ROYALTY_RECORDS;
     } catch (e) {
-      return [];
+      return INITIAL_ROYALTY_RECORDS;
     }
   });
+  const [orders, setOrders] = useState<BookOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_orders');
+      return saved ? JSON.parse(saved) : INITIAL_ORDERS;
+    } catch (e) {
+      return INITIAL_ORDERS;
+    }
+  });
+
+  const handleUpdateOrders = (updatedOrders: BookOrder[]) => {
+    setOrders(updatedOrders);
+    try {
+      localStorage.setItem('faqih_orders', JSON.stringify(updatedOrders));
+    } catch (e) {}
+  };
+
+  const handleCompleteOrder = (newOrder: BookOrder) => {
+    setOrders(prev => {
+      const updated = [newOrder, ...prev];
+      try {
+        localStorage.setItem('faqih_orders', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
   const [articles, setArticles] = useState<Article[]>(() => {
     try {
       const saved = localStorage.getItem('faqih_articles');
@@ -624,6 +648,7 @@ export default function App() {
             packages={packages}
             siteCMS={siteCMS}
             articles={articles}
+            orders={orders}
             userSession={userSession}
             onNavigate={handleNavigate}
             onUpdateProjectStatus={handleUpdateProjectStatus}
@@ -633,6 +658,7 @@ export default function App() {
             onUpdatePackages={handleUpdatePackages}
             onUpdateRoyalties={handleUpdateRoyalties}
             onUpdateArticles={handleUpdateArticles}
+            onUpdateOrders={handleUpdateOrders}
             onLogout={handleLogout}
           />
         )}
@@ -705,6 +731,7 @@ export default function App() {
         items={cartItems}
         siteCMS={siteCMS}
         onClose={() => setIsCheckoutOpen(false)}
+        onCompleteOrder={handleCompleteOrder}
         onSuccessOrder={() => {
           setCartItems([]);
           try { localStorage.removeItem('faqih_cart'); } catch (e) {}

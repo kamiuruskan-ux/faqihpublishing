@@ -89,7 +89,6 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
   // Calculate Royalty Statistics for current author matching email, name, or project titles
   const authorRoyaltyRecords = useMemo(() => {
-    if (!royalties || royalties.length === 0) return [];
     const authorEmails = new Set<string>();
     const authorNames = new Set<string>();
     const projectTitles = new Set<string>();
@@ -105,19 +104,74 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
       if (p.title) projectTitles.add(p.title.toLowerCase());
     });
 
-    return royalties.filter(r => {
+    const matchingFromProps = (royalties || []).filter(r => {
       if (r.projectId && projectIds.has(r.projectId)) return true;
       if (r.authorEmail && authorEmails.has(r.authorEmail.toLowerCase())) return true;
       if (r.authorName && authorNames.has(r.authorName.toLowerCase())) return true;
       if (r.bookTitle && projectTitles.has(r.bookTitle.toLowerCase())) return true;
       return false;
     });
+
+    // Dynamically inject royalty records for paid extra print orders (Biaya Cetak Penulis)
+    // Formula: Royalti = (Harga Jual Buku Umum - Harga Diskon Khusus Penulis) * jumlah eksemplar
+    // Catatan: Royalti ini langsung memotong harga beli cetak penulis (tidak ditransfer tunai)
+    const dynamicPrintRecords: RoyaltyRecord[] = [];
+    authorProjects.forEach(p => {
+      const isPaidPrint = p.authorPrintOrderCopies && p.authorPrintOrderCopies > 0 &&
+        ['Paid', 'InProduction', 'Shipped'].includes(p.authorPrintOrderStatus || '');
+
+      if (isPaidPrint) {
+        const alreadyExists = matchingFromProps.some(
+          r => r.projectId === p.id && (r.channel === 'harga_penulis' || r.payoutStatus === 'Terpotong Diskon Penulis')
+        );
+
+        if (!alreadyExists) {
+          const publicPrice = p.retailPrice || 85000;
+          const authorPrice = p.authorPrintPricePerCopy || 45000;
+          const copies = p.authorPrintOrderCopies || 20;
+          const royaltyPerCopy = Math.max(0, publicPrice - authorPrice);
+          const totalRoyalty = royaltyPerCopy * copies;
+
+          dynamicPrintRecords.push({
+            id: `roy-print-${p.id}`,
+            projectId: p.id,
+            authorName: p.authorName || session.authorName || 'Penulis',
+            authorEmail: p.authorEmail || session.email || '',
+            bookTitle: p.title || 'Buku Penulis',
+            channel: 'harga_penulis',
+            copiesSold: copies,
+            unitPrice: publicPrice,
+            totalGrossRevenue: publicPrice * copies,
+            authorRoyaltyAmount: totalRoyalty,
+            publisherNetProfit: p.authorPrintOrderTotalAmount || (authorPrice * copies),
+            payoutStatus: 'Terpotong Diskon Penulis',
+            payoutDate: 'Terpotong di Pembayaran Cetak',
+            bankAccountDetails: 'Langsung Terpotong Diskon Penulis'
+          });
+        }
+      }
+    });
+
+    return [...matchingFromProps, ...dynamicPrintRecords];
   }, [royalties, session, authorProjects]);
 
   const authorTotalCopiesSold = authorRoyaltyRecords.reduce((sum, r) => sum + (r.copiesSold || 0), 0);
   const authorTotalRoyaltyAmount = authorRoyaltyRecords.reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
-  const authorPaidRoyaltyAmount = authorRoyaltyRecords.filter(r => r.payoutStatus === 'Lunas Ditransfer').reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
-  const authorPendingRoyaltyAmount = authorRoyaltyRecords.filter(r => r.payoutStatus !== 'Lunas Ditransfer').reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+  
+  // Paid Cash Royalties
+  const authorPaidRoyaltyAmount = authorRoyaltyRecords
+    .filter(r => r.payoutStatus === 'Lunas Ditransfer')
+    .reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+
+  // Author Discount Royalty Value (Terpotong langsung dari Biaya Cetak / Harga Penulis)
+  const authorDiscountDeductedAmount = authorRoyaltyRecords
+    .filter(r => r.channel === 'harga_penulis' || r.payoutStatus === 'Terpotong Diskon Penulis')
+    .reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
+
+  // Pending Cash Royalty Payouts (Retail Sales only, excluding upfront author print discounts)
+  const authorPendingRoyaltyAmount = authorRoyaltyRecords
+    .filter(r => r.payoutStatus !== 'Lunas Ditransfer' && r.channel !== 'harga_penulis' && r.payoutStatus !== 'Terpotong Diskon Penulis')
+    .reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
 
   // State for active view tab inside portal
   const [activePortalTab, setActivePortalTab] = useState<'progress' | 'approval' | 'billing' | 'chat' | 'history' | 'profile'>('progress');
@@ -2150,14 +2204,14 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
 
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex justify-between items-end border-b border-slate-800/80 pb-2">
-                <span className="text-xs text-slate-400">Total Buku Terjual:</span>
+                <span className="text-xs text-slate-400">Total Buku Terjual & Cetak:</span>
                 <span className="font-mono font-bold text-white text-sm">
                   {authorTotalCopiesSold} Eksemplar
                 </span>
               </div>
 
               <div className="flex justify-between items-end border-b border-slate-800/80 pb-2">
-                <span className="text-xs text-slate-400">Total Hak Royalti Anda:</span>
+                <span className="text-xs text-slate-400">Total Hak Royalti & Diskon Penulis:</span>
                 <span className="font-mono font-extrabold text-emerald-400 text-base">
                   Rp {authorTotalRoyaltyAmount.toLocaleString('id-ID')}
                 </span>
@@ -2165,16 +2219,27 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
 
               <div className="flex justify-between items-center text-[11px]">
                 <span className="text-emerald-400 flex items-center gap-1 font-semibold">
-                  <CheckCircle2 className="w-3 h-3" /> Lunas Ditransfer:
+                  <CheckCircle2 className="w-3 h-3" /> Lunas Ditransfer Tunai:
                 </span>
                 <span className="font-mono font-bold text-emerald-300">
                   Rp {authorPaidRoyaltyAmount.toLocaleString('id-ID')}
                 </span>
               </div>
 
+              {authorDiscountDeductedAmount > 0 && (
+                <div className="flex justify-between items-center text-[11px] bg-sky-950/40 p-1.5 rounded-lg border border-sky-800/40">
+                  <span className="text-sky-300 flex items-center gap-1 font-semibold">
+                    <CheckCircle2 className="w-3 h-3 text-sky-400" /> Terpotong Diskon Penulis (Biaya Cetak):
+                  </span>
+                  <span className="font-mono font-bold text-sky-300">
+                    Rp {authorDiscountDeductedAmount.toLocaleString('id-ID')}
+                  </span>
+                </div>
+              )}
+
               <div className="flex justify-between items-center text-[11px]">
                 <span className="text-amber-400 flex items-center gap-1 font-semibold">
-                  <Clock className="w-3 h-3" /> Menunggu Transfer:
+                  <Clock className="w-3 h-3" /> Menunggu Transfer Tunai:
                 </span>
                 <span className="font-mono font-bold text-amber-300">
                   Rp {authorPendingRoyaltyAmount.toLocaleString('id-ID')}
@@ -2188,22 +2253,23 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                   <span>Rincian Per Periode & Kanal Penjualan:</span>
                   <span className="text-emerald-400 font-normal text-[9px]">Tersinkron Otomatis</span>
                 </p>
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {authorRoyaltyRecords.map((r) => {
+                    const isAuthorDiscount = r.channel === 'harga_penulis' || r.payoutStatus === 'Terpotong Diskon Penulis';
                     const getChannelLabel = (ch: string) => {
                       switch (ch) {
                         case 'whatsapp': return 'WhatsApp Direct Order';
                         case 'website': return 'Website Resmi Direct';
                         case 'shopee': return 'Shopee / Tokopedia Official';
                         case 'google_play': return 'Google Play Books';
-                        case 'harga_penulis': return 'Order Harga Penulis / Bulk';
+                        case 'harga_penulis': return 'Order Cetak Penulis (Diskon Khusus)';
                         case 'konsinyasi': return 'Konsinyasi Toko Buku';
                         default: return ch.toUpperCase();
                       }
                     };
 
                     return (
-                      <div key={r.id} className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
+                      <div key={r.id} className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] space-y-1.5">
                         <div className="flex justify-between items-center text-slate-300">
                           <span className="font-bold text-amber-300">{r.bookTitle}</span>
                           <span className="font-mono font-bold text-emerald-400">Rp {r.authorRoyaltyAmount.toLocaleString('id-ID')}</span>
@@ -2212,10 +2278,21 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                           <span className="bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded text-slate-300">
                             {getChannelLabel(r.channel)} • {r.copiesSold} eks
                           </span>
-                          <span className={r.payoutStatus === 'Lunas Ditransfer' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
-                            {r.payoutStatus}
-                          </span>
+                          {isAuthorDiscount ? (
+                            <span className="text-sky-300 font-bold bg-sky-950/80 border border-sky-800/60 px-1.5 py-0.5 rounded">
+                              Terpotong Diskon Penulis
+                            </span>
+                          ) : (
+                            <span className={r.payoutStatus === 'Lunas Ditransfer' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                              {r.payoutStatus}
+                            </span>
+                          )}
                         </div>
+                        {isAuthorDiscount && (
+                          <p className="text-[10px] text-sky-300/90 bg-sky-950/40 p-1.5 rounded border border-sky-900/50 italic">
+                            💡 Hak royalti (Rp {r.authorRoyaltyAmount.toLocaleString('id-ID')}) dihitung dari selisih Harga Umum (Rp {r.unitPrice.toLocaleString('id-ID')}) &amp; langsung terpotong dari harga beli khusus penulis. Tidak ada pencairan tunai.
+                          </p>
+                        )}
                       </div>
                     );
                   })}

@@ -1,4 +1,4 @@
-import { Book, Author, BookProject, PublishingPackage, Article, Testimonial, PRDDocumentData, SiteCMSConfig, RoyaltyRecord } from '../types';
+import { Book, Author, BookProject, PublishingPackage, Article, Testimonial, PRDDocumentData, SiteCMSConfig, RoyaltyRecord, BookOrder } from '../types';
 
 export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   brandName: 'Faqih Publishing',
@@ -29,6 +29,8 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   footerPhone: '+62 812-3456-7890 (WA Redaksi)',
   footerEmail: 'redaksi@faqihpublishing.com',
   footerCopyright: '© 2026 CV Faqih Karya Publishing (Faqih Publishing). Hak Cipta Dilindungi Undang-Undang.',
+  footerBadgeText: '240+ ISBN Terbit',
+  footerLegalBadgeText: 'CV Faqih Karya Publishing',
   templateStatementUrl: 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing',
   templateManuscriptUrl: 'https://docs.google.com/document/d/1Template_Naskah_Buku_CV_Faqih_Publishing/edit?usp=sharing',
 
@@ -420,6 +422,15 @@ export const INITIAL_PROJECTS: BookProject[] = [
     startDate: '2026-07-15',
     updatedAt: '2026-07-22',
     estimatedCompletionDate: '2026-08-10',
+    publishingFeeAmount: 1750000,
+    publishingFeeStatus: 'Verified',
+    publishingFeeReceiptUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    publishingFeeNote: 'Lunas via Transfer Bank BCA CV Faqih Karya Publishing. Terverifikasi oleh Kasir.',
+    authorPrintPricePerCopy: 35000,
+    authorPrintOrderCopies: 50,
+    authorPrintOrderTotalAmount: 1750000,
+    authorPrintOrderStatus: 'Paid',
+    authorPrintOrderReceiptUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
     notes: 'Naskah sudah selesai disunting editor. Saat ini tim desainer membuat 2 opsi konsep cover buku.',
     stageDeadlines: {
       'Draft': '2026-07-16',
@@ -498,6 +509,10 @@ export const INITIAL_PROJECTS: BookProject[] = [
     startDate: '2026-07-10',
     updatedAt: '2026-07-23',
     estimatedCompletionDate: '2026-08-05',
+    publishingFeeAmount: 850000,
+    publishingFeeStatus: 'Verified',
+    publishingFeeReceiptUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    publishingFeeNote: 'Lunas via Mandiri Transfer Bank. Terverifikasi oleh Kasir.',
     notes: 'Cover sudah disetujui penulis. Menunggu persetujuan (ACC) draf layout isi PDF.',
     stageDeadlines: {
       'Draft': '2026-07-11',
@@ -541,6 +556,38 @@ export const INITIAL_PROJECTS: BookProject[] = [
         timestamp: '2026-07-22 09:05'
       }
     ]
+  },
+  {
+    id: 'proj-3',
+    projectNumber: 'FQP-2026-003',
+    title: 'Panduan Praktis Parenting Islami Generasi Z',
+    genre: 'Buku Agama / Parenting',
+    authorName: 'Dr. Hj. Nurjanah, M.Pd.',
+    authorEmail: 'nurjanah@example.com',
+    authorPhone: '081398765432',
+    authorPassword: '123456',
+    status: 'Terbit',
+    selectedPackage: 'Paket Platinum / Akademik',
+    publishingType: 'ISBN & QRCBN',
+    estimatedPageCount: 240,
+    actualPageCount: 242,
+    targetCopies: 100,
+    editorAssigned: 'Tim Redaksi Senior',
+    designerAssigned: 'Faqih Creative',
+    progressPercent: 100,
+    startDate: '2026-06-01',
+    updatedAt: '2026-07-05',
+    estimatedCompletionDate: '2026-07-05',
+    publishingFeeAmount: 3500000,
+    publishingFeeStatus: 'Verified',
+    publishingFeeReceiptUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    publishingFeeNote: 'Lunas via Bank BSI Transfer. Terverifikasi.',
+    authorPrintPricePerCopy: 32000,
+    authorPrintOrderCopies: 200,
+    authorPrintOrderTotalAmount: 6400000,
+    authorPrintOrderStatus: 'Paid',
+    authorPrintOrderReceiptUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    notes: 'Buku telah sukses terbit ISBN Perpusnas dan terdistribusi nasional.'
   }
 ];
 
@@ -915,4 +962,154 @@ export const PRD_DATA: PRDDocumentData = {
   ]
 };
 
-export const INITIAL_ROYALTY_RECORDS: RoyaltyRecord[] = [];
+export const INITIAL_ROYALTY_RECORDS: RoyaltyRecord[] = [
+  {
+    id: 'roy-101',
+    projectId: 'proj-1',
+    authorName: 'Drs. Budi Santoso',
+    authorEmail: 'budi.santoso@example.com',
+    bookTitle: 'Metodologi Penelitian Kuantitatif & Kualitatif',
+    channel: 'shopee',
+    copiesSold: 85,
+    unitPrice: 85000,
+    totalGrossRevenue: 7225000,
+    authorRoyaltyAmount: 1445000,
+    publisherNetProfit: 4335000,
+    payoutStatus: 'Lunas Ditransfer',
+    payoutDate: '2026-07-15',
+    bankAccountDetails: 'BCA 8830192831 a.n. Budi Santoso'
+  },
+  {
+    id: 'roy-102',
+    projectId: 'proj-1',
+    authorName: 'Drs. Budi Santoso',
+    authorEmail: 'budi.santoso@example.com',
+    bookTitle: 'Metodologi Penelitian Kuantitatif & Kualitatif',
+    channel: 'whatsapp',
+    copiesSold: 40,
+    unitPrice: 85000,
+    totalGrossRevenue: 3400000,
+    authorRoyaltyAmount: 680000,
+    publisherNetProfit: 2040000,
+    payoutStatus: 'Menunggu Pencairan',
+    bankAccountDetails: 'BCA 8830192831 a.n. Budi Santoso'
+  },
+  {
+    id: 'roy-103',
+    projectId: 'proj-2',
+    authorName: 'Siska Amanda',
+    authorEmail: 'siska.amanda@example.com',
+    bookTitle: 'Langkah Kecil Memeluk Hari',
+    channel: 'google_play',
+    copiesSold: 120,
+    unitPrice: 65000,
+    totalGrossRevenue: 7800000,
+    authorRoyaltyAmount: 1560000,
+    publisherNetProfit: 4290000,
+    payoutStatus: 'Lunas Ditransfer',
+    payoutDate: '2026-07-20',
+    bankAccountDetails: 'Mandiri 1370018273641 a.n. Siska Amanda'
+  },
+  {
+    id: 'roy-104',
+    projectId: 'proj-2',
+    authorName: 'Siska Amanda',
+    authorEmail: 'siska.amanda@example.com',
+    bookTitle: 'Langkah Kecil Memeluk Hari',
+    channel: 'website',
+    copiesSold: 65,
+    unitPrice: 85000,
+    totalGrossRevenue: 5525000,
+    authorRoyaltyAmount: 1105000,
+    publisherNetProfit: 3315000,
+    payoutStatus: 'Menunggu Pencairan',
+    bankAccountDetails: 'Mandiri 1370018273641 a.n. Siska Amanda'
+  }
+];
+
+export const INITIAL_ORDERS: BookOrder[] = [
+  {
+    id: 'ORD-FAQIH-882190',
+    invoiceNumber: 'INV/20260720/FQP/882190',
+    customerName: 'Ahmad Fauzi, S.T.',
+    customerEmail: 'ahmad.fauzi@email.com',
+    customerPhone: '081298765432',
+    shippingAddress: 'Jl. Merdeka No. 45, Kebayoran Baru, Jakarta Selatan, DKI Jakarta 12110',
+    province: 'DKI Jakarta',
+    city: 'Jakarta Selatan',
+    postalCode: '12110',
+    courier: 'JNE REG (2-3 Hari)',
+    courierCost: 18000,
+    shippingCost: 18000,
+    items: [
+      {
+        book: INITIAL_BOOKS[0],
+        quantity: 2
+      }
+    ],
+    subtotal: 170000,
+    totalAmount: 188000,
+    grandTotal: 188000,
+    paymentMethod: 'Transfer Bank BCA (Cek Otomatis)',
+    paymentProofUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    paymentStatus: 'Paid',
+    orderStatus: 'Selesai',
+    createdAt: '2026-07-20T10:15:00Z'
+  },
+  {
+    id: 'ORD-FAQIH-901234',
+    invoiceNumber: 'INV/20260724/FQP/901234',
+    customerName: 'Prof. Dr. Ratna Kusuma',
+    customerEmail: 'ratna.kusuma@univ.ac.id',
+    customerPhone: '085611223344',
+    shippingAddress: 'Komplek Dosen UI No. 12, Beji, Kota Depok, Jawa Barat 16425',
+    province: 'Jawa Barat',
+    city: 'Depok',
+    postalCode: '16425',
+    courier: 'J&T Express',
+    courierCost: 22000,
+    shippingCost: 22000,
+    items: [
+      {
+        book: INITIAL_BOOKS[1] || INITIAL_BOOKS[0],
+        quantity: 5
+      }
+    ],
+    subtotal: 425000,
+    totalAmount: 447000,
+    grandTotal: 447000,
+    paymentMethod: 'QRIS / E-Wallet',
+    paymentProofUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    paymentStatus: 'Paid',
+    orderStatus: 'Shipped',
+    createdAt: '2026-07-24T14:30:00Z'
+  },
+  {
+    id: 'ORD-FAQIH-921882',
+    invoiceNumber: 'INV/20260728/FQP/921882',
+    customerName: 'Dra. Endang Rahayu',
+    customerEmail: 'endang.r@school.sch.id',
+    customerPhone: '081377889900',
+    shippingAddress: 'Jl. Pemuda No. 88, Semarang Tengah, Kota Semarang, Jawa Tengah 50132',
+    province: 'Jawa Tengah',
+    city: 'Semarang',
+    postalCode: '50132',
+    courier: 'SiCepat REG',
+    courierCost: 25000,
+    shippingCost: 25000,
+    items: [
+      {
+        book: INITIAL_BOOKS[0],
+        quantity: 10
+      }
+    ],
+    subtotal: 850000,
+    totalAmount: 875000,
+    grandTotal: 875000,
+    paymentMethod: 'Transfer Bank Mandiri',
+    paymentProofUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600',
+    paymentStatus: 'Paid',
+    orderStatus: 'Completed',
+    createdAt: '2026-07-28T09:00:00Z'
+  }
+];

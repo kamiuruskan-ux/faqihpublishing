@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article } from '../types';
+import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article, BookOrder } from '../types';
 import { DEFAULT_SITE_CMS, INITIAL_ARTICLES } from '../data/mockData';
 import { AdminBookCatalogManager } from './AdminBookCatalogManager';
 import { AdminFinancialRoyaltyManager } from './AdminFinancialRoyaltyManager';
@@ -79,6 +79,8 @@ interface AdminDashboardProps {
   onUpdateArticles?: (updatedArticles: Article[]) => void;
   royalties?: any[];
   onUpdateRoyalties?: (royalties: any[]) => void;
+  orders?: BookOrder[];
+  onUpdateOrders?: (orders: BookOrder[]) => void;
   onLogout?: () => void;
 }
 
@@ -88,6 +90,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   packages = [],
   siteCMS = DEFAULT_SITE_CMS,
   articles = INITIAL_ARTICLES,
+  orders = [],
   userSession,
   onNavigate,
   onUpdateProjectStatus,
@@ -99,6 +102,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateRoyalties,
   onUpdatePackages,
   onUpdateArticles,
+  onUpdateOrders,
   onLogout
 }) => {
   const safeProjects = Array.isArray(projects) ? projects : [];
@@ -106,6 +110,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const safePackages = Array.isArray(packages) ? packages : [];
   const safeArticles = Array.isArray(articles) ? articles : INITIAL_ARTICLES;
   const safeCMS = siteCMS || DEFAULT_SITE_CMS;
+  const isSuperAdmin = userSession?.role === 'superadmin';
 
   const [activeTab, setActiveTab] = useState<
     'dashboard' | 'projects' | 'manuscripts-monitoring' | 'cms' | 'packages' | 'isbn' | 'marketplace' | 'books' | 'royalties' | 'articles' | 'settings'
@@ -661,17 +666,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-10 gap-2">
             {[
-              { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" /> },
+              { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" />, superOnly: true },
               { id: 'dashboard', label: '2. Ringkasan', desc: 'Statistik & Overview', icon: <LayoutDashboard className="w-4 h-4 text-emerald-400" /> },
               { id: 'projects', label: '3. Progres Naskah', desc: '9 Status Alur Terbit', badge: projects.length, icon: <Layers className="w-4 h-4 text-amber-400" /> },
               { id: 'manuscripts-monitoring', label: '4. Pemantauan SLA', desc: 'SLA, History & Chat', badge: projects.length, icon: <Clock className="w-4 h-4 text-amber-300" /> },
-              { id: 'packages', label: '5. Paket & Tarif', desc: 'Atur Benefit & Harga', icon: <Tag className="w-4 h-4 text-purple-400" /> },
+              { id: 'packages', label: '5. Paket & Tarif', desc: 'Atur Benefit & Harga', icon: <Tag className="w-4 h-4 text-purple-400" />, superOnly: true },
               { id: 'isbn', label: '6. ISBN & QRCBN', desc: 'Legalitas Perpusnas', icon: <Award className="w-4 h-4 text-blue-400" /> },
               { id: 'marketplace', label: '7. Saluran Jual', desc: 'WA, Shopee, Google', icon: <ShoppingBag className="w-4 h-4 text-emerald-400" /> },
               { id: 'books', label: '8. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
               { id: 'royalties', label: '9. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
               { id: 'articles', label: '10. Artikel & Blog', desc: 'Kelola Artikel Edukasi', badge: localArticles.length, icon: <FileText className="w-4 h-4 text-cyan-400" /> },
-            ].map(tab => {
+            ]
+              .filter(tab => isSuperAdmin || !tab.superOnly)
+              .map(tab => {
               const isActive = activeTab === tab.id;
               return (
                 <button
@@ -1552,6 +1559,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         value={cmsForm.footerEmail || cmsForm.email || ''}
                         onChange={(e) => setCmsForm({ ...cmsForm, footerEmail: e.target.value })}
                         className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-slate-300 block">Teks Badge Legalitas Footer (Kiri)</label>
+                      <input
+                        type="text"
+                        value={cmsForm.footerLegalBadgeText || cmsForm.companyLegalName || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, footerLegalBadgeText: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sky-300 font-semibold focus:outline-none focus:border-sky-500"
+                        placeholder="e.g. CV Faqih Karya Publishing"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="font-semibold text-slate-300 block">Teks Badge ISBN / Terbitan Footer (Kanan)</label>
+                      <input
+                        type="text"
+                        value={cmsForm.footerBadgeText || ''}
+                        onChange={(e) => setCmsForm({ ...cmsForm, footerBadgeText: e.target.value })}
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 font-semibold focus:outline-none focus:border-emerald-500"
+                        placeholder="e.g. 240+ ISBN Terbit"
                       />
                     </div>
                   </div>
@@ -3321,7 +3352,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* TAB 7: ROYALTIES & FINANCIAL REPORT */}
         {activeTab === 'royalties' && (
-          <AdminFinancialRoyaltyManager books={books || []} royalties={royalties || []} onUpdateRoyalties={onUpdateRoyalties} />
+          <AdminFinancialRoyaltyManager
+            books={books || []}
+            projects={projects || []}
+            packages={packages || []}
+            orders={orders || []}
+            royalties={royalties || []}
+            userSession={userSession}
+            onUpdateRoyalties={onUpdateRoyalties}
+            onUpdateOrders={onUpdateOrders}
+            onUpdateProjectDetails={onUpdateProjectDetails}
+          />
         )}
 
         {/* TAB 10: ARTICLE & BLOG MANAGEMENT */}
