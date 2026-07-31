@@ -369,6 +369,7 @@ export const INITIAL_BOOKS: Book[] = [
 export const INITIAL_PACKAGES: PublishingPackage[] = [
   {
     id: 'pkg-1',
+    order: 0,
     name: 'Paket Hemat (Basic)',
     tagline: 'Solusi terjangkau bagi penulis pemula yang ingin langsung memiliki buku ber-ISBN.',
     price: 950000,
@@ -391,6 +392,7 @@ export const INITIAL_PACKAGES: PublishingPackage[] = [
   },
   {
     id: 'pkg-2',
+    order: 1,
     name: 'Paket Reguler (Best Value)',
     tagline: 'Paket paling populer dengan pendampingan editor profesional dan cetakan lebih banyak.',
     price: 1850000,
@@ -415,6 +417,7 @@ export const INITIAL_PACKAGES: PublishingPackage[] = [
   },
   {
     id: 'pkg-3',
+    order: 2,
     name: 'Paket Premium (Eksklusif)',
     tagline: 'Layanan terpadu kelas VIP lengkap dengan pers rilis, audiobook/e-book & promosi intensif.',
     price: 3450000,

@@ -165,12 +165,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   // Package Management State
-  const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(safePackages);
+  const [localPackages, setLocalPackages] = useState<PublishingPackage[]>(() => {
+    return [...safePackages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  });
   const [packageSaveMsg, setPackageSaveMsg] = useState('');
 
   React.useEffect(() => {
     if (Array.isArray(packages) && packages.length > 0) {
-      setLocalPackages(packages);
+      const sorted = [...packages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      setLocalPackages(sorted);
     }
   }, [packages]);
 
@@ -399,8 +402,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Package Management Handlers
   const handleSavePackages = () => {
+    const pkgsWithOrder = localPackages.map((p, idx) => ({ ...p, order: idx }));
+    setLocalPackages(pkgsWithOrder);
     if (onUpdatePackages) {
-      onUpdatePackages(localPackages);
+      onUpdatePackages(pkgsWithOrder);
     }
     setPackageSaveMsg('Manajemen paket & tarif penerbitan berhasil disimpan & tersinkronkan!');
     setTimeout(() => setPackageSaveMsg(''), 3500);
@@ -408,7 +413,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleUpdatePackage = (pkgId: string, fields: Partial<PublishingPackage>) => {
     setLocalPackages(prev => {
-      const updated = prev.map(p => p.id === pkgId ? { ...p, ...fields } : p);
+      const updated = prev.map((p, idx) => p.id === pkgId ? { ...p, ...fields, order: idx } : { ...p, order: idx });
       if (onUpdatePackages) onUpdatePackages(updated);
       return updated;
     });
@@ -417,6 +422,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleAddPackage = () => {
     const newPkg: PublishingPackage = {
       id: `pkg-${Date.now()}`,
+      order: localPackages.length,
       name: 'Paket Custom Baru',
       tagline: 'Solusi terbit fleksibel sesuai kebutuhan penulis',
       targetAuthor: 'Penulis Baru & Pemula',
@@ -433,7 +439,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ]
     };
     setLocalPackages(prev => {
-      const updated = [...prev, newPkg];
+      const updated = [...prev, newPkg].map((p, idx) => ({ ...p, order: idx }));
       if (onUpdatePackages) onUpdatePackages(updated);
       return updated;
     });
@@ -444,7 +450,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleDeletePackage = (pkgId: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus paket penerbitan ini?')) {
       setLocalPackages(prev => {
-        const updated = prev.filter(p => p.id !== pkgId);
+        const updated = prev.filter(p => p.id !== pkgId).map((p, idx) => ({ ...p, order: idx }));
         if (onUpdatePackages) onUpdatePackages(updated);
         return updated;
       });
@@ -460,8 +466,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const temp = updated[index];
       updated[index] = updated[index - 1];
       updated[index - 1] = temp;
-      if (onUpdatePackages) onUpdatePackages(updated);
-      return updated;
+      const reordered = updated.map((p, idx) => ({ ...p, order: idx }));
+      if (onUpdatePackages) onUpdatePackages(reordered);
+      return reordered;
     });
     setPackageSaveMsg('Urutan paket berhasil diperbarui!');
     setTimeout(() => setPackageSaveMsg(''), 3000);
@@ -474,8 +481,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const temp = updated[index];
       updated[index] = updated[index + 1];
       updated[index + 1] = temp;
-      if (onUpdatePackages) onUpdatePackages(updated);
-      return updated;
+      const reordered = updated.map((p, idx) => ({ ...p, order: idx }));
+      if (onUpdatePackages) onUpdatePackages(reordered);
+      return reordered;
     });
     setPackageSaveMsg('Urutan paket berhasil diperbarui!');
     setTimeout(() => setPackageSaveMsg(''), 3000);

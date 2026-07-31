@@ -136,7 +136,13 @@ export default function App() {
   const [packages, setPackages] = useState<PublishingPackage[]>(() => {
     try {
       const saved = localStorage.getItem('faqih_packages');
-      return saved ? JSON.parse(saved) : INITIAL_PACKAGES;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+        }
+      }
+      return INITIAL_PACKAGES;
     } catch (e) {
       return INITIAL_PACKAGES;
     }
@@ -349,9 +355,10 @@ export default function App() {
     await SyncService.push({ projects: newProjects });
   };
   const handleUpdatePackages = async (newPkgs: PublishingPackage[]) => {
-    setPackages(newPkgs);
-    try { localStorage.setItem('faqih_packages', JSON.stringify(newPkgs)); } catch (e) {}
-    await SyncService.push({ packages: newPkgs });
+    const pkgsWithOrder = newPkgs.map((pkg, idx) => ({ ...pkg, order: idx }));
+    setPackages(pkgsWithOrder);
+    try { localStorage.setItem('faqih_packages', JSON.stringify(pkgsWithOrder)); } catch (e) {}
+    await SyncService.push({ packages: pkgsWithOrder });
   };
   const handleUpdateRoyalties = async (newRoyalties: any[]) => {
     setRoyalties(newRoyalties);

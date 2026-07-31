@@ -357,6 +357,7 @@ export interface BookProject {
 
 export interface PublishingPackage {
   id: string;
+  order?: number;
   name: string;
   tagline: string;
   price: number;

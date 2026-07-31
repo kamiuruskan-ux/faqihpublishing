@@ -44,7 +44,7 @@ export class SyncService {
         return {
           books: bS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
           projects: prS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-          packages: paS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+          packages: paS.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any,
           royalties: rS.docs.map(d => ({ id: d.id, ...d.data() })) as any,
           cms: (cS.docs.length > 0 ? { id: cS.docs[0].id, ...cS.docs[0].data() } : DEFAULT_SITE_CMS) as any
         };
@@ -53,7 +53,7 @@ export class SyncService {
       return {
         books: booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
         projects: projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
-        packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
+        packages: packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any,
         royalties: royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any,
         cms: (cmsSnap.docs.length > 0 ? { id: cmsSnap.docs[0].id, ...cmsSnap.docs[0].data() } : DEFAULT_SITE_CMS) as any
       };
@@ -101,7 +101,7 @@ export class SyncService {
     const unsubPackages = onSnapshot(
       collection(db, 'publishing_packages'),
       (snap) => {
-        currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        currentPackages = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
         notify();
       },
       (err) => console.warn('Firestore packages listener error:', err)
@@ -146,7 +146,8 @@ export class SyncService {
       for (const proj of INITIAL_PROJECTS) {
         promises.push(setDoc(doc(db, 'book_projects', String(proj.id)), sanitizeForFirestore(proj)));
       }
-      for (const pkg of INITIAL_PACKAGES) {
+      for (let i = 0; i < INITIAL_PACKAGES.length; i++) {
+        const pkg = { ...INITIAL_PACKAGES[i], order: i };
         promises.push(setDoc(doc(db, 'publishing_packages', String(pkg.id)), sanitizeForFirestore(pkg)));
       }
       promises.push(setDoc(doc(db, 'site_cms_config', 'default'), sanitizeForFirestore(DEFAULT_SITE_CMS)));
