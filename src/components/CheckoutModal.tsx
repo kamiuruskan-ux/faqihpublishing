@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CartItem, BookOrder, SiteCMSConfig } from '../types';
+import { uploadToStorage } from '../lib/storageService';
 import { 
   X, 
   CheckCircle2, 
@@ -567,6 +568,67 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                   )}
                   <p className="text-[10px] text-slate-400">Scan via GoPay, OVO, ShopeePay, DANA, BCA, Mandiri, BRI, dll.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Proof of Payment Upload Block */}
+            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-200 text-xs">Unggah Bukti Transfer Pembayaran:</span>
+                {completedOrder.transferReceiptUrl || completedOrder.paymentProofUrl ? (
+                  <span className="text-emerald-400 font-bold text-[11px] flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Sudah Terunggah
+                  </span>
+                ) : (
+                  <span className="text-amber-400 text-[11px] font-medium">⚠️ Opsional (Bisa langsung via WA)</span>
+                )}
+              </div>
+
+              {completedOrder.transferReceiptUrl || completedOrder.paymentProofUrl ? (
+                <div className="p-3 bg-slate-900 rounded-xl border border-emerald-500/30 flex items-center justify-between text-xs">
+                  <span className="text-emerald-300 font-mono truncate max-w-[200px]">
+                    {completedOrder.transferReceiptUrl || completedOrder.paymentProofUrl}
+                  </span>
+                  <a
+                    href={completedOrder.transferReceiptUrl || completedOrder.paymentProofUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold text-[11px] hover:bg-emerald-400"
+                  >
+                    Lihat File
+                  </a>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={async (e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        const file = e.target.files[0];
+                        try {
+                          alert("Mengunggah bukti transfer...");
+                          const url = await uploadToStorage(file, `payments/order_${completedOrder.id}_${Date.now()}_${file.name}`);
+                          const updated = {
+                            ...completedOrder,
+                            transferReceiptUrl: url,
+                            paymentProofUrl: url,
+                            paymentStatus: 'Paid' as const
+                          };
+                          setCompletedOrder(updated);
+                          if (onCompleteOrder) {
+                            onCompleteOrder(updated);
+                          }
+                          alert("✓ Bukti transfer pembayaran berhasil diunggah!");
+                        } catch (err) {
+                          console.error(err);
+                          alert("Gagal mengunggah bukti transfer.");
+                        }
+                      }
+                    }}
+                    className="text-xs text-slate-300 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-amber-500 file:text-slate-950 file:font-bold hover:file:bg-amber-400"
+                  />
                 </div>
               )}
             </div>

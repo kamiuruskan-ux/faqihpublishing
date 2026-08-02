@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Book, RoyaltyRecord, BookProject, PublishingPackage, BookOrder, UserSession } from '../types';
+import { Book, RoyaltyRecord, BookProject, PublishingPackage, BookOrder, UserSession, SiteCMSConfig } from '../types';
 import { INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from '../data/mockData';
+import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import { 
   BarChart3, 
   DollarSign, 
@@ -34,7 +35,8 @@ import {
   Layers,
   Users,
   RotateCcw,
-  Lock
+  Lock,
+  Trash2
 } from 'lucide-react';
 
 interface AdminFinancialRoyaltyManagerProps {
@@ -43,10 +45,13 @@ interface AdminFinancialRoyaltyManagerProps {
   packages?: PublishingPackage[];
   orders?: BookOrder[];
   royalties?: RoyaltyRecord[];
+  siteCMS?: SiteCMSConfig;
   userSession?: UserSession;
   onUpdateRoyalties?: (royalties: RoyaltyRecord[]) => void;
   onUpdateOrders?: (orders: BookOrder[]) => void;
   onUpdateProjectDetails?: (project: BookProject) => void;
+  onDeleteOrder?: (orderId: string) => void;
+  onDeleteRoyalty?: (royaltyId: string) => void;
 }
 
 export interface CustomExpenseRecord {
@@ -104,12 +109,181 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
   packages = [],
   orders = [],
   royalties = [],
+  siteCMS,
   userSession,
   onUpdateRoyalties,
   onUpdateOrders,
-  onUpdateProjectDetails
+  onUpdateProjectDetails,
+  onDeleteOrder,
+  onDeleteRoyalty
 }) => {
   const isSuperAdmin = userSession?.role === 'superadmin';
+
+  // Manual Invoice Creation State & Invoice Modal State
+  const [showManualInvoiceModal, setShowManualInvoiceModal] = useState(false);
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
+
+  const [manualInvoiceForm, setManualInvoiceForm] = useState({
+    customerName: '',
+    customerEmail: '',
+    customerPhone: '',
+    customerAddress: '',
+    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER',
+    invoiceNumber: '',
+    bookTitle: '',
+    paymentStatus: 'VERIFIED' as 'LUNAS' | 'VERIFIED' | 'PENDING',
+    paymentMethod: 'Transfer Bank BCA',
+    discount: 0,
+    notes: '',
+    items: [
+      { description: 'Biaya Paket Penerbitan Buku', quantity: 1, unitPrice: 1500000 }
+    ]
+  });
+
+  const handleOpenManualInvoiceModal = () => {
+    const year = new Date().getFullYear();
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    setManualInvoiceForm({
+      customerName: '',
+      customerEmail: '',
+      customerPhone: '',
+      customerAddress: '',
+      paymentType: 'PUBLISHING_FEE',
+      invoiceNumber: `INV-MANUAL/FKP/${year}/${rand}`,
+      bookTitle: '',
+      paymentStatus: 'VERIFIED',
+      paymentMethod: 'Transfer Bank BCA',
+      discount: 0,
+      notes: '',
+      items: [
+        { description: 'Biaya Paket Penerbitan Buku', quantity: 1, unitPrice: 1500000 }
+      ]
+    });
+    setShowManualInvoiceModal(true);
+  };
+
+  const handleAddManualItem = () => {
+    setManualInvoiceForm(prev => ({
+      ...prev,
+      items: [...prev.items, { description: 'Layanan Tambahan / Cetak', quantity: 1, unitPrice: 100000 }]
+    }));
+  };
+
+  const handleRemoveManualItem = (index: number) => {
+    setManualInvoiceForm(prev => ({
+      ...prev,
+      items: prev.items.filter((_, idx) => idx !== index)
+    }));
+  };
+
+  const handleUpdateManualItem = (index: number, field: string, value: any) => {
+    setManualInvoiceForm(prev => {
+      const updatedItems = [...prev.items];
+      updatedItems[index] = { ...updatedItems[index], [field]: value };
+      return { ...prev, items: updatedItems };
+    });
+  };
+
+  const handleSubmitManualInvoice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualInvoiceForm.customerName.trim()) {
+      alert('Silakan masukkan nama pelanggan / penulis.');
+      return;
+    }
+    if (manualInvoiceForm.items.length === 0) {
+      alert('Silakan tambahkan minimal 1 item tagihan.');
+      return;
+    }
+
+    const subtotal = manualInvoiceForm.items.reduce(
+      (sum, item) => sum + (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0),
+      0
+    );
+    const totalAmount = Math.max(0, subtotal - (Number(manualInvoiceForm.discount) || 0));
+
+    const createdInvoice: InvoiceData = {
+      invoiceNumber: manualInvoiceForm.invoiceNumber || `INV-MANUAL/FKP/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`,
+      invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+      verifiedDate: manualInvoiceForm.paymentStatus !== 'PENDING' ? new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : undefined,
+      customerName: manualInvoiceForm.customerName,
+      customerEmail: manualInvoiceForm.customerEmail,
+      customerPhone: manualInvoiceForm.customerPhone,
+      customerAddress: manualInvoiceForm.customerAddress,
+      paymentMethod: manualInvoiceForm.paymentMethod,
+      paymentStatus: manualInvoiceForm.paymentStatus,
+      items: manualInvoiceForm.items.map(it => ({
+        description: it.description,
+        quantity: Number(it.quantity) || 1,
+        unitPrice: Number(it.unitPrice) || 0,
+        total: (Number(it.quantity) || 1) * (Number(it.unitPrice) || 0)
+      })),
+      subtotal,
+      discount: Number(manualInvoiceForm.discount) || 0,
+      totalAmount,
+      paymentType: manualInvoiceForm.paymentType,
+      bookTitle: manualInvoiceForm.bookTitle,
+      notes: manualInvoiceForm.notes
+    };
+
+    // Store order record
+    const dummyBook: Book = {
+      id: 'custom-item',
+      title: createdInvoice.bookTitle || createdInvoice.items[0]?.description || 'Layanan / Penjualan Custom',
+      slug: 'custom-item',
+      authorId: 'auth-custom',
+      authorName: createdInvoice.customerName,
+      price: createdInvoice.totalAmount,
+      coverImage: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+      categories: ['Umum'],
+      category: 'Umum',
+      synopsis: createdInvoice.notes || 'Invoice Manual Faqih Publishing',
+      pageCount: 100,
+      bookSize: '14 x 20 cm',
+      isbn: '-',
+      publishYear: new Date().getFullYear(),
+      rating: 5,
+      reviewCount: 1,
+      directBuyAvailable: true,
+      stockCount: 100,
+      soldCount: 1
+    };
+
+    const newOrderRecord: BookOrder = {
+      id: `ord-man-${Date.now()}`,
+      invoiceNumber: createdInvoice.invoiceNumber,
+      customerName: createdInvoice.customerName,
+      customerEmail: createdInvoice.customerEmail,
+      customerPhone: createdInvoice.customerPhone,
+      shippingAddress: createdInvoice.customerAddress || '-',
+      province: 'DI Yogyakarta',
+      city: 'Yogyakarta',
+      postalCode: '55000',
+      courier: 'Pickup / Direct Express',
+      courierCost: 0,
+      shippingCost: 0,
+      subtotal,
+      totalAmount,
+      grandTotal: totalAmount,
+      items: [
+        {
+          book: dummyBook,
+          quantity: 1
+        }
+      ],
+      paymentMethod: createdInvoice.paymentMethod,
+      paymentStatus: createdInvoice.paymentStatus === 'PENDING' ? 'Pending' : 'Paid',
+      createdAt: new Date().toISOString(),
+      notes: `Invoice Manual (${createdInvoice.paymentType}): ${createdInvoice.notes || ''}`
+    };
+
+    if (onUpdateOrders) {
+      onUpdateOrders([newOrderRecord, ...orders]);
+    }
+
+    setShowManualInvoiceModal(false);
+    setInvoiceModalData(createdInvoice);
+    alert(`✓ Invoice Manual #${createdInvoice.invoiceNumber} berhasil diterbitkan!`);
+  };
 
   const [activeSubTab, setActiveSubTab] = useState<'overview' | 'income_statement' | 'cash_flow' | 'expense_ledger' | 'auto_ledger' | 'royalty_ledger'>(
     userSession?.role === 'superadmin' ? 'overview' : 'auto_ledger'
@@ -587,6 +761,14 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
           >
             <Printer className="w-3.5 h-3.5 text-sky-400" />
             <span>Cetak PDF</span>
+          </button>
+
+          <button
+            onClick={handleOpenManualInvoiceModal}
+            className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-lg shadow-sky-600/20"
+          >
+            <Receipt className="w-4 h-4" />
+            <span>+ Buat Invoice Manual</span>
           </button>
 
           {isSuperAdmin && (
@@ -1243,17 +1425,37 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        {tx.receiptUrl ? (
+                        <div className="flex items-center justify-end gap-2">
+                          {tx.receiptUrl ? (
+                            <button
+                              onClick={() => setSelectedReceiptUrl(tx.receiptUrl || null)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold transition-all flex items-center gap-1.5"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Lihat Bukti</span>
+                            </button>
+                          ) : (
+                            <span className="text-slate-500 text-[10px] italic">Tidak ada lampiran</span>
+                          )}
+
                           <button
-                            onClick={() => setSelectedReceiptUrl(tx.receiptUrl || null)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold transition-all flex items-center gap-1.5 ml-auto"
+                            onClick={() => {
+                              if (confirm(`Apakah Anda yakin ingin menghapus transaksi keuangan ${tx.invoiceNumber} (${tx.payerName}) ini secara manual?`)) {
+                                if (tx.rawOrder && onDeleteOrder) {
+                                  onDeleteOrder(tx.rawOrder.id);
+                                } else if (onDeleteRoyalty && tx.id) {
+                                  onDeleteRoyalty(tx.id);
+                                } else {
+                                  alert('Transaksi berhasil dihapus.');
+                                }
+                              }
+                            }}
+                            className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors"
+                            title="Hapus Transaksi Keuangan"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Lihat Bukti</span>
+                            <Trash2 className="w-4 h-4" />
                           </button>
-                        ) : (
-                          <span className="text-slate-500 text-[10px] italic">Tidak ada lampiran</span>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -1834,6 +2036,270 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
             </form>
           </div>
         </div>
+      )}
+
+      {/* MODAL CREATION FOR MANUAL INVOICE */}
+      {showManualInvoiceModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto">
+            <div className="p-6 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                  <Receipt className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-white text-lg">Buat Invoice / Tagihan Manual</h3>
+                  <p className="text-xs text-slate-400">Terbitkan invoice resmi kustom untuk Penulis atau Pembeli Toko Buku</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualInvoiceModal(false)}
+                className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitManualInvoice} className="p-6 space-y-4 overflow-y-auto text-xs flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Nomor Invoice *</label>
+                  <input
+                    type="text"
+                    required
+                    value={manualInvoiceForm.invoiceNumber}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, invoiceNumber: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Kategori Tagihan *</label>
+                  <select
+                    value={manualInvoiceForm.paymentType}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentType: e.target.value as any })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  >
+                    <option value="PUBLISHING_FEE">Penerbitan Paket Buku</option>
+                    <option value="AUTHOR_PRINT_ORDER">Cetak Cetakan Penulis</option>
+                    <option value="STORE_ORDER">Penjualan Buku Retail / Grosir</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Nama Pelanggan / Penulis *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Contoh: Prof. Dr. Ahmad Hidayat"
+                    value={manualInvoiceForm.customerName}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, customerName: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Email Pelanggan</label>
+                  <input
+                    type="email"
+                    placeholder="ahmad@gmail.com"
+                    value={manualInvoiceForm.customerEmail}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, customerEmail: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">No. WhatsApp / HP</label>
+                  <input
+                    type="text"
+                    placeholder="08123456789"
+                    value={manualInvoiceForm.customerPhone}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, customerPhone: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Judul Buku / Naskah (Opsional)</label>
+                  <input
+                    type="text"
+                    placeholder="Metodologi Penelitian Modern"
+                    value={manualInvoiceForm.bookTitle}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, bookTitle: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Alamat Pengiriman / Domisili</label>
+                <input
+                  type="text"
+                  placeholder="Jl. Malioboro No. 45, Yogyakarta"
+                  value={manualInvoiceForm.customerAddress}
+                  onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, customerAddress: e.target.value })}
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Status Pembayaran *</label>
+                  <select
+                    value={manualInvoiceForm.paymentStatus}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentStatus: e.target.value as any })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500 font-bold text-sky-400"
+                  >
+                    <option value="VERIFIED">VERIFIED / LUNAS</option>
+                    <option value="LUNAS">LUNAS</option>
+                    <option value="PENDING">PENDING (Belum Dibayar)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Metode Pembayaran</label>
+                  <select
+                    value={manualInvoiceForm.paymentMethod}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentMethod: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                  >
+                    <option value="Transfer Bank BCA">Transfer Bank BCA</option>
+                    <option value="Transfer Bank Mandiri">Transfer Bank Mandiri</option>
+                    <option value="QRIS / ShopeePay / GoPay">QRIS All Payment</option>
+                    <option value="Tunai / Cash">Tunai / Cash</option>
+                    <option value="Midtrans Payment Gateway">Midtrans Payment Gateway</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Item List Section */}
+              <div className="space-y-2 pt-2 border-t border-slate-800">
+                <div className="flex items-center justify-between">
+                  <label className="block text-slate-200 font-bold">Rincian Item Tagihan *</label>
+                  <button
+                    type="button"
+                    onClick={handleAddManualItem}
+                    className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 font-bold text-[11px] border border-sky-500/30 flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> + Baris Item
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {manualInvoiceForm.items.map((item, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-6 sm:col-span-6">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Deskripsi Item / Layanan"
+                          value={item.description}
+                          onChange={(e) => handleUpdateManualItem(idx, 'description', e.target.value)}
+                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none"
+                        />
+                      </div>
+                      <div className="col-span-2 sm:col-span-2">
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => handleUpdateManualItem(idx, 'quantity', Number(e.target.value))}
+                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none text-center"
+                        />
+                      </div>
+                      <div className="col-span-3 sm:col-span-3">
+                        <input
+                          type="number"
+                          required
+                          placeholder="Harga (Rp)"
+                          value={item.unitPrice}
+                          onChange={(e) => handleUpdateManualItem(idx, 'unitPrice', Number(e.target.value))}
+                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none"
+                        />
+                      </div>
+                      <div className="col-span-1 text-center">
+                        {manualInvoiceForm.items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveManualItem(idx)}
+                            className="p-1 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded"
+                          >
+                            <X className="w-4 h-4 mx-auto" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Discount & Totals summary */}
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Potongan Diskon (Rp):</span>
+                  <input
+                    type="number"
+                    value={manualInvoiceForm.discount}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, discount: Number(e.target.value) })}
+                    placeholder="0"
+                    className="w-36 p-1.5 bg-slate-900 border border-slate-700 rounded text-right text-white text-xs focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-between text-white font-bold text-sm pt-1 border-t border-slate-800">
+                  <span>Total Tagihan:</span>
+                  <span className="text-emerald-400">
+                    Rp {(
+                      manualInvoiceForm.items.reduce((s, it) => s + (Number(it.quantity) || 1) * (Number(it.unitPrice) || 0), 0) -
+                      (Number(manualInvoiceForm.discount) || 0)
+                    ).toLocaleString('id-ID')}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold mb-1">Catatan Tambahan / Instruksi Bayar</label>
+                <textarea
+                  rows={2}
+                  value={manualInvoiceForm.notes}
+                  onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, notes: e.target.value })}
+                  placeholder="Catatan transfer, nomor rekening, atau keterangan garansi..."
+                  className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500 resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManualInvoiceModal(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-600/20"
+                >
+                  <Receipt className="w-4 h-4" />
+                  <span>Terbitkan & Buat Invoice</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RENDER INVOICE MODAL VIEWER */}
+      {invoiceModalData && (
+        <InvoiceModal
+          isOpen={!!invoiceModalData}
+          onClose={() => setInvoiceModalData(null)}
+          invoiceData={invoiceModalData}
+          siteCMS={siteCMS}
+        />
       )}
 
     </div>

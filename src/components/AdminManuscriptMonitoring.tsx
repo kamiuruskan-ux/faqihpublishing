@@ -30,7 +30,8 @@ import {
   AlertCircle,
   CreditCard,
   Printer,
-  DollarSign
+  DollarSign,
+  Trash2
 } from 'lucide-react';
 
 interface AdminManuscriptMonitoringProps {
@@ -39,6 +40,7 @@ interface AdminManuscriptMonitoringProps {
   packages?: PublishingPackage[];
   onUpdateProjectDetails: (updatedProject: BookProject) => void;
   onUpdateSiteCMS?: (updatedCMS: SiteCMSConfig) => void;
+  onDeleteProject?: (projectId: string) => void;
 }
 
 const STAGES: BookProjectStatus[] = [
@@ -58,7 +60,8 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
   siteCMS,
   packages = [],
   onUpdateProjectDetails,
-  onUpdateSiteCMS
+  onUpdateSiteCMS,
+  onDeleteProject
 }) => {
   const stagesList = useMemo(() => {
     if (siteCMS?.workflowSteps && siteCMS.workflowSteps.length > 0) {
@@ -536,6 +539,18 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                       title="Lihat Detail & History Lintas Tahap"
                     >
                       <Eye className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        if (confirm(`Apakah Anda yakin ingin menghapus proyek naskah dan akun penulis "${project.authorName}" (${project.projectNumber}) secara permanen?`)) {
+                          if (onDeleteProject) onDeleteProject(project.id);
+                        }
+                      }}
+                      className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors"
+                      title="Hapus Proyek & Akun Penulis"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

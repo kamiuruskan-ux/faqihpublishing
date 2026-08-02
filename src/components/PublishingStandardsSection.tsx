@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import { Award, QrCode, FileText, CheckCircle2, Download, Copy, ExternalLink, AlertCircle, ShieldCheck, X } from 'lucide-react';
 
 export const PublishingStandardsSection: React.FC = () => {
@@ -203,11 +204,18 @@ ________________________
 
                 <div className="flex items-center gap-3">
                   <button
+                    onClick={() => downloadSuratKeaslianDoc()}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download .doc</span>
+                  </button>
+                  <button
                     onClick={handleCopy}
-                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow"
+                    className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow"
                   >
                     <Copy className="w-4 h-4" />
-                    <span>{copied ? 'Tersalin!' : 'Salin Teks Template'}</span>
+                    <span>{copied ? 'Tersalin!' : 'Salin Teks'}</span>
                   </button>
                   <button
                     onClick={() => setShowTemplateModal(false)}

@@ -478,5 +478,6 @@ export interface BookOrder {
   transferReceiptUrl?: string;
   paymentProofUrl?: string;
   createdAt: string;
+  notes?: string;
 }
 

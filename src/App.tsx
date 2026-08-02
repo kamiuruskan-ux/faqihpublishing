@@ -272,8 +272,9 @@ export default function App() {
       try {
         const central = await SyncService.pull();
         if (central && isMounted) {
-          if (Array.isArray(central.books)) {
+          if (Array.isArray(central.books) && central.books.length > 0) {
             setBooks(central.books);
+            setSelectedBook(prev => (prev && central.books.some(b => b.id === prev.id)) ? prev : central.books[0]);
             try { localStorage.setItem('faqih_books', JSON.stringify(central.books)); } catch (e) {}
           }
           if (Array.isArray(central.projects)) {
@@ -313,6 +314,9 @@ export default function App() {
       onBooks: (newBooks) => {
         if (!isMounted) return;
         setBooks(newBooks);
+        if (newBooks.length > 0) {
+          setSelectedBook(prev => (prev && newBooks.some(b => b.id === prev.id)) ? prev : newBooks[0]);
+        }
         try { localStorage.setItem('faqih_books', JSON.stringify(newBooks)); } catch (e) {}
       },
       onProjects: (newProjects) => {
@@ -379,6 +383,27 @@ export default function App() {
     setSiteCMS(newCMS);
     try { localStorage.setItem('faqih_cms', JSON.stringify(newCMS)); } catch (e) {}
     await SyncService.push({ cms: newCMS });
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    const next = projects.filter(p => p.id !== projectId);
+    setProjects(next);
+    try { localStorage.setItem('faqih_projects', JSON.stringify(next)); } catch (e) {}
+    await SyncService.push({ projects: next });
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    const next = orders.filter(o => o.id !== orderId);
+    setOrders(next);
+    try { localStorage.setItem('faqih_orders', JSON.stringify(next)); } catch (e) {}
+    await SyncService.push({ orders: next });
+  };
+
+  const handleDeleteRoyalty = async (royaltyId: string) => {
+    const next = royalties.filter(r => r.id !== royaltyId);
+    setRoyalties(next);
+    try { localStorage.setItem('faqih_royalties', JSON.stringify(next)); } catch (e) {}
+    await SyncService.push({ royalties: next });
   };
 
 
@@ -677,6 +702,9 @@ export default function App() {
             onUpdateRoyalties={handleUpdateRoyalties}
             onUpdateArticles={handleUpdateArticles}
             onUpdateOrders={handleUpdateOrders}
+            onDeleteProject={handleDeleteProject}
+            onDeleteOrder={handleDeleteOrder}
+            onDeleteRoyalty={handleDeleteRoyalty}
             onLogout={handleLogout}
           />
         )}

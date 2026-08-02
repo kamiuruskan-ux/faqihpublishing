@@ -58,9 +58,14 @@ import {
   Upload,
   Truck,
   Key,
-  Scale
+  Scale,
+  Database,
+  Flame,
+  AlertCircle
 } from 'lucide-react';
 import { syncToGoogleSheets } from '../lib/googleSheetsService';
+import { SyncService } from '../lib/syncService';
+import { isSupabaseConfigured, getDatabasePreference, setDatabasePreference } from '../lib/supabaseClient';
 
 interface AdminDashboardProps {
   projects?: BookProject[];
@@ -81,6 +86,9 @@ interface AdminDashboardProps {
   onUpdateRoyalties?: (royalties: any[]) => void;
   orders?: BookOrder[];
   onUpdateOrders?: (orders: BookOrder[]) => void;
+  onDeleteProject?: (projectId: string) => void;
+  onDeleteOrder?: (orderId: string) => void;
+  onDeleteRoyalty?: (royaltyId: string) => void;
   onLogout?: () => void;
 }
 
@@ -103,6 +111,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdatePackages,
   onUpdateArticles,
   onUpdateOrders,
+  onDeleteProject,
+  onDeleteOrder,
+  onDeleteRoyalty,
   onLogout
 }) => {
   const safeProjects = Array.isArray(projects) ? projects : [];
@@ -123,6 +134,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSyncingSheets, setIsSyncingSheets] = useState(false);
   const [sheetsSyncResult, setSheetsSyncResult] = useState<{ url: string; msg: string } | null>(null);
   const [showSheetsModal, setShowSheetsModal] = useState(false);
+
+  // Database Preference Toggling
+  const [dbPreference, setDbPrefState] = useState<'supabase' | 'firestore'>(getDatabasePreference);
+
+  const handleToggleDatabase = (pref: 'supabase' | 'firestore') => {
+    setDatabasePreference(pref);
+    setDbPrefState(pref);
+    window.location.reload();
+  };
+
+  // Supabase Migration State
+  const [migrationStatus, setMigrationStatus] = useState<'idle' | 'running' | 'success' | 'error'>('idle');
+  const [migrationError, setMigrationError] = useState<string | null>(null);
+  const [migrationCounts, setMigrationCounts] = useState<{ [key: string]: number } | null>(null);
+
+  const handleMigrateToSupabase = async () => {
+    if (migrationStatus === 'running') return;
+
+    setMigrationStatus('running');
+    setMigrationError(null);
+    setMigrationCounts(null);
+
+    try {
+      const result = await SyncService.migrateFirestoreToSupabase();
+      if (result.success && result.counts) {
+        setMigrationStatus('success');
+        setMigrationCounts(result.counts);
+
+        // Pull merged central state so state is live immediately
+        const central = await SyncService.pull();
+        if (central) {
+          if (Array.isArray(central.books) && onUpdateBooks) onUpdateBooks(central.books);
+          if (central.cms && onUpdateSiteCMS) onUpdateSiteCMS(central.cms);
+          if (Array.isArray(central.packages) && onUpdatePackages) onUpdatePackages(central.packages);
+          if (Array.isArray(central.royalties) && onUpdateRoyalties) onUpdateRoyalties(central.royalties);
+          if (Array.isArray(central.articles) && onUpdateArticles) onUpdateArticles(central.articles);
+          if (Array.isArray(central.orders) && onUpdateOrders) onUpdateOrders(central.orders);
+        }
+      } else {
+        setMigrationStatus('error');
+        setMigrationError(result.error || 'Terjadi kesalahan tidak dikenal saat migrasi.');
+      }
+    } catch (err: any) {
+      setMigrationStatus('error');
+      setMigrationError(err?.message || String(err));
+    }
+  };
 
   // Download Spreadsheet CSV function
   const handleDownloadSpreadsheetCSV = () => {
@@ -672,7 +730,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-10 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-11 gap-2">
             {[
               { id: 'cms', label: '1. Edit CMS', desc: 'Slogan, Menu & Footer', icon: <Sliders className="w-4 h-4 text-sky-400" />, superOnly: true },
               { id: 'dashboard', label: '2. Ringkasan', desc: 'Statistik & Overview', icon: <LayoutDashboard className="w-4 h-4 text-emerald-400" /> },
@@ -684,6 +742,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'books', label: '8. Katalog Buku', desc: 'Data Buku Terbit', badge: books.length, icon: <BookOpen className="w-4 h-4 text-pink-400" /> },
               { id: 'royalties', label: '9. Keuangan', desc: 'Sales & Royalti', icon: <BarChart3 className="w-4 h-4 text-amber-400" /> },
               { id: 'articles', label: '10. Artikel & Blog', desc: 'Kelola Artikel Edukasi', badge: localArticles.length, icon: <FileText className="w-4 h-4 text-cyan-400" /> },
+              { id: 'settings', label: '11. Database & Migrasi', desc: 'Pilih & Salin Database', icon: <Database className="w-4 h-4 text-indigo-400" />, superOnly: true },
             ]
               .filter(tab => (isSuperAdmin || !tab.superOnly) && tab.id !== 'isbn')
               .map(tab => {
@@ -777,6 +836,170 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <Save className="w-4 h-4" />
                     <span>Simpan Perubahan Website</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Supabase Database Migration Portal */}
+              <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-indigo-500/30 shadow-xl space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                      <Database className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-white">Database Migration & Storage Control</h3>
+                      <p className="text-xs text-slate-400">Pilih database aktif atau sinkronisasikan Firestore ke SQL Supabase.</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className={`px-3 py-1 rounded-full text-[11px] font-bold border ${
+                      isSupabaseConfigured 
+                        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' 
+                        : 'bg-rose-500/10 text-rose-300 border-rose-500/20'
+                    }`}>
+                      {isSupabaseConfigured ? '● Supabase Terhubung' : '○ Supabase Belum Dikonfigurasi'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Database Toggle Control */}
+                <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-400 block mb-1">Pilih Mode Database Aktif</span>
+                      <p className="text-xs text-slate-300 font-semibold">Saat ini menggunakan: <span className="text-indigo-300 font-mono font-bold bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">{dbPreference.toUpperCase()} MODE</span></p>
+                    </div>
+                    <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 self-start">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleDatabase('firestore')}
+                        className={`px-4 py-2 rounded-lg font-bold text-xs transition-all ${
+                          dbPreference === 'firestore'
+                            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/10'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Firestore / Local
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isSupabaseConfigured}
+                        onClick={() => handleToggleDatabase('supabase')}
+                        className={`px-4 py-2 rounded-lg font-bold text-xs transition-all disabled:opacity-40 ${
+                          dbPreference === 'supabase'
+                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Supabase (SQL)
+                      </button>
+                    </div>
+                  </div>
+                  {dbPreference === 'firestore' && (
+                    <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/10 text-[11px] text-amber-300/90 leading-relaxed">
+                      💡 <strong>Firestore Mode:</strong> Aplikasi membaca naskah dan buku Anda langsung dari Firestore. Jika data Anda tampak kosong saat ini, hal tersebut disebabkan karena kuota pembacaan gratis harian Firebase Firestore Anda telah habis terlampaui hari ini. Data Anda 100% aman dan akan tampil kembali secara otomatis setelah kuota di-reset besok.
+                    </div>
+                  )}
+                  {dbPreference === 'supabase' && (
+                    <div className="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/10 text-[11px] text-indigo-300/90 leading-relaxed">
+                      ✨ <strong>Supabase Mode:</strong> Aplikasi terhubung ke database relasional SQL Supabase yang cepat tanpa batas kuota. Anda dapat menyalin data Anda dari Firestore ke Supabase di bawah ini setelah kuota Firestore Anda pulih besok.
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4 text-xs">
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                    <p className="font-semibold text-slate-200">Bagaimana cara kerja migrasi ini?</p>
+                    <ol className="list-decimal list-inside space-y-1 text-slate-400 leading-relaxed">
+                      <li>Sistem membaca semua naskah, katalog buku, paket terbit, keuangan, artikel, dan order dari Firestore.</li>
+                      <li>Data disaring & disesuaikan tipenya untuk kompatibilitas database relasional Supabase.</li>
+                      <li>Data di-upsert langsung ke tabel Supabase tujuan secara aman.</li>
+                    </ol>
+                  </div>
+
+                  {migrationStatus === 'idle' && (
+                    <button
+                      type="button"
+                      disabled={!isSupabaseConfigured}
+                      onClick={handleMigrateToSupabase}
+                      className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Migrasikan Semua Data Sekarang</span>
+                    </button>
+                  )}
+
+                  {migrationStatus === 'running' && (
+                    <div className="p-5 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 flex items-center gap-3">
+                      <RefreshCw className="w-5 h-5 text-indigo-400 animate-spin shrink-0" />
+                      <div>
+                        <p className="font-bold text-indigo-300">Sedang memproses migrasi data...</p>
+                        <p className="text-slate-400 mt-0.5">Mengunduh dari Firestore dan mengunggah langsung ke tabel Supabase Anda. Mohon tunggu beberapa detik.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {migrationStatus === 'success' && migrationCounts && (
+                    <div className="space-y-4">
+                      <div className="p-5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold text-emerald-300">Migrasi Data Berhasil Diselesaikan!</p>
+                          <p className="text-slate-400 mt-0.5">Semua koleksi data dari database Firestore telah berhasil disalin secara utuh ke database Supabase.</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                          <span className="text-[10px] text-slate-500 block font-mono">Buku Terbit</span>
+                          <span className="font-mono text-lg font-bold text-emerald-400">{migrationCounts.books}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                          <span className="text-[10px] text-slate-500 block font-mono">Proyek Naskah</span>
+                          <span className="font-mono text-lg font-bold text-emerald-400">{migrationCounts.book_projects}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                          <span className="text-[10px] text-slate-500 block font-mono">Paket Terbit</span>
+                          <span className="font-mono text-lg font-bold text-emerald-400">{migrationCounts.publishing_packages}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                          <span className="text-[10px] text-slate-500 block font-mono">Artikel</span>
+                          <span className="font-mono text-lg font-bold text-emerald-400">{migrationCounts.articles}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMigrationStatus('idle')}
+                          className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
+                        >
+                          Selesai
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {migrationStatus === 'error' && (
+                    <div className="space-y-4">
+                      <div className="p-5 rounded-2xl bg-rose-950/40 border border-rose-500/30 flex items-start gap-3">
+                        <X className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold text-rose-300">Gagal Melakukan Migrasi Data</p>
+                          <p className="text-rose-400/80 mt-1 font-mono text-[11px] whitespace-pre-wrap">{migrationError}</p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleMigrateToSupabase}
+                        className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                      >
+                        Coba Lagi
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2884,6 +3107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }
             }}
             onUpdateSiteCMS={onUpdateSiteCMS}
+            onDeleteProject={onDeleteProject}
           />
         )}
 
@@ -3569,6 +3793,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onUpdateRoyalties={onUpdateRoyalties}
             onUpdateOrders={onUpdateOrders}
             onUpdateProjectDetails={onUpdateProjectDetails}
+            onDeleteOrder={onDeleteOrder}
+            onDeleteRoyalty={onDeleteRoyalty}
           />
         )}
 
@@ -3688,6 +3914,222 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ))}
             </div>
 
+          </div>
+        )}
+
+        {/* TAB 11: DATABASE & MIGRATION PORTAL */}
+        {activeTab === 'settings' && (
+          <div className="pt-8 space-y-8 animate-fadeIn">
+            <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Database className="w-6 h-6 text-indigo-400" />
+                    <h2 className="font-serif text-2xl font-bold text-white">Panel Konfigurasi & Migrasi Database</h2>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Atur preferensi penyimpanan utama (Supabase SQL vs Firestore NoSQL) dan migrasikan seluruh data secara komprehensif.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800">
+                  <span className="text-[11px] font-mono font-bold text-slate-400 px-3">Mode Database Aktif:</span>
+                  <span className={`px-3 py-1 rounded-xl text-xs font-bold font-mono ${
+                    dbPreference === 'supabase'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                  }`}>
+                    {dbPreference === 'supabase' ? '⚡ Supabase SQL' : '🔥 Firebase Firestore'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Database Mode Switcher Card */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className={`p-6 rounded-2xl border transition-all space-y-4 ${
+                  dbPreference === 'firestore'
+                    ? 'bg-amber-950/20 border-amber-500/40 ring-1 ring-amber-500/30'
+                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                        <Flame className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-white text-sm">Firebase Firestore (NoSQL)</h3>
+                        <p className="text-[11px] text-slate-400">Real-time Cloud Database default</p>
+                      </div>
+                    </div>
+                    {dbPreference === 'firestore' && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-bold text-[10px]">Aktif</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Menyimpan data dokumen secara fleksibel di cloud Firestore. Cocok untuk sinkronisasi real-time instan dan penyimpanan lokal otomatis.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleDatabase('firestore')}
+                    disabled={dbPreference === 'firestore'}
+                    className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all ${
+                      dbPreference === 'firestore'
+                        ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                    }`}
+                  >
+                    {dbPreference === 'firestore' ? 'Gunakan Mode Firestore (Saat Ini)' : 'Beralih ke Firestore NoSQL'}
+                  </button>
+                </div>
+
+                <div className={`p-6 rounded-2xl border transition-all space-y-4 ${
+                  dbPreference === 'supabase'
+                    ? 'bg-emerald-950/20 border-emerald-500/40 ring-1 ring-emerald-500/30'
+                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        <Database className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-white text-sm">Supabase PostgreSQL (SQL)</h3>
+                        <p className="text-[11px] text-slate-400">Relational Database Terstruktur</p>
+                      </div>
+                    </div>
+                    {dbPreference === 'supabase' && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-bold text-[10px]">Aktif</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Menyimpan data terstruktur dalam tabel relational PostgreSQL. Mendukung query performa tinggi, filtering tingkat lanjut, dan kepatuhan SQL standar.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleDatabase('supabase')}
+                    disabled={dbPreference === 'supabase'}
+                    className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all ${
+                      dbPreference === 'supabase'
+                        ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20'
+                    }`}
+                  >
+                    {dbPreference === 'supabase' ? 'Gunakan Mode Supabase (Saat Ini)' : 'Beralih ke Supabase SQL'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Full Migration Tool Card */}
+              <div className="p-6 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-5">
+                <div className="flex items-start gap-4">
+                  <div className="p-3 rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 shrink-0">
+                    <RefreshCw className={`w-6 h-6 ${migrationStatus === 'running' ? 'animate-spin' : ''}`} />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="font-serif text-lg font-bold text-white">Alat Salin & Migrasi Lengkap dari Firebase ke Supabase</h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Menyalin 100% koleksi data dari Firebase Firestore (Buku, Proyek Naskah, Paket Terbit, Artikel, Royalti, Order, CMS Config) ke tabel Supabase SQL secara aman dengan deduplikasi otomatis.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Status Banners */}
+                {migrationStatus === 'running' && (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-3">
+                    <RefreshCw className="w-4 h-4 animate-spin text-amber-400 shrink-0" />
+                    <span>Sedang memproses penyalinan seluruh data dari Firestore ke Supabase... Mohon tunggu sebentar.</span>
+                  </div>
+                )}
+
+                {migrationStatus === 'error' && (
+                  <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs space-y-1">
+                    <p className="font-bold flex items-center gap-2 text-rose-400">
+                      <AlertCircle className="w-4 h-4 shrink-0" /> Migrasi Mengalami Kendala:
+                    </p>
+                    <p className="font-mono text-[11px]">{migrationError}</p>
+                  </div>
+                )}
+
+                {migrationStatus === 'success' && migrationCounts && (
+                  <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs space-y-3">
+                    <div className="flex items-center gap-2 font-bold text-emerald-400 text-sm">
+                      <CheckCircle2 className="w-5 h-5 shrink-0" />
+                      <span>Migrasi & Penyalinan Data dari Firebase ke Supabase Berhasil 100%!</span>
+                    </div>
+                    <p className="text-xs text-slate-300">Rincian data yang berhasil disalin dan diperbarui di Supabase:</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px] pt-1">
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Akun Penulis (Users):</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.users || 0} User</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Profil Penulis:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.authors || 0} Author</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Katalog Buku:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.books || 0} Record</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Proyek Naskah:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.book_projects || 0} Record</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Paket Penerbitan:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.publishing_packages || 0} Record</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Artikel Edukasi:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.articles || 0} Record</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Catatan Royalti:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.royalty_records || 0} Record</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/20">
+                        <span className="text-slate-400 block text-[10px]">Pesanan Buku:</span>
+                        <strong className="text-emerald-300 text-sm">{migrationCounts.book_orders || 0} Record</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleMigrateToSupabase}
+                    disabled={migrationStatus === 'running'}
+                    className={`px-6 py-3.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 shadow-lg ${
+                      migrationStatus === 'running'
+                        ? 'bg-slate-800 text-slate-500 cursor-wait'
+                        : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/20'
+                    }`}
+                  >
+                    <RefreshCw className={`w-4 h-4 ${migrationStatus === 'running' ? 'animate-spin' : ''}`} />
+                    <span>{migrationStatus === 'running' ? 'Memproses Salin Data...' : 'Jalankan Migrasi & Salin Semua dari Firebase ke Supabase'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const central = await SyncService.pull();
+                      if (central) {
+                        if (Array.isArray(central.books) && onUpdateBooks) onUpdateBooks(central.books);
+                        if (central.cms && onUpdateSiteCMS) onUpdateSiteCMS(central.cms);
+                        if (Array.isArray(central.packages) && onUpdatePackages) onUpdatePackages(central.packages);
+                        if (Array.isArray(central.royalties) && onUpdateRoyalties) onUpdateRoyalties(central.royalties);
+                        if (Array.isArray(central.articles) && onUpdateArticles) onUpdateArticles(central.articles);
+                        if (Array.isArray(central.orders) && onUpdateOrders) onUpdateOrders(central.orders);
+                        alert('✅ Sinkronisasi ulang data terbaru berhasil dilakukan!');
+                      }
+                    }}
+                    className="px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-4 h-4 text-slate-400" />
+                    <span>Tarik Data Terbaru (Sync Memory)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

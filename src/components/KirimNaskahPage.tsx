@@ -1,4 +1,5 @@
 import { uploadToStorage } from '../lib/storageService';
+import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import React, { useState, useEffect } from 'react';
 import { ViewMode, SiteCMSConfig, UserSession, BookProject, PublishingPackage } from '../types';
 import { INITIAL_PACKAGES } from '../data/mockData';
@@ -84,6 +85,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
   const [publishingType, setPublishingType] = useState<string>('ISBN_QRCBN');
   const [fileName, setFileName] = useState('');
+  const [uploadedManuscriptUrl, setUploadedManuscriptUrl] = useState('');
   const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
   const [suratKeaslianLink, setSuratKeaslianLink] = useState('');
 
@@ -152,6 +154,8 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       estimatedPageCount: Number(pageCount),
       targetCopies,
       progressPercent: 15,
+      manuscriptFileUrl: uploadedManuscriptUrl || undefined,
+      statementFileUrl: suratKeaslianLink || undefined,
       coverApprovalStatus: 'Pending' as const,
       layoutApprovalStatus: 'Pending' as const,
       startDate: new Date().toISOString().split('T')[0],
@@ -579,8 +583,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                           alert("Mengunggah naskah...");
                           const url = await uploadToStorage(file, `naskah/${Date.now()}_${file.name}`);
                           setFileName(file.name);
-                          // Kita pakai setLinkGoogleDriveGDocs untuk menyimpan URL hasil upload
-                          // setLinkGoogleDriveGDocs(url);
+                          setUploadedManuscriptUrl(url);
                           alert("Upload naskah berhasil!");
                         } catch (err) {
                           console.error(err);
@@ -608,16 +611,19 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     </div>
                   </div>
 
-                  <a
-                    href="#template"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      alert(`SURAT PERNYATAAN KEASLIAN KARYA CV FAQIH:\n\nSaya menyatakan dengan sesungguhnya bahwa naskah "${bookTitle || 'Judul Naskah'}" adalah asli karya saya sendiri, bebas dari plagiarisme & sengketa hak cipta.\n\nDemikian surat ini dibuat untuk pengurusan ISBN Perpusnas RI.\n\n[Tanda tangan Penulis + Materai 10.000]`);
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 text-center"
+                  <button
+                    type="button"
+                    onClick={() => downloadSuratKeaslianDoc({
+                      authorName,
+                      bookTitle,
+                      authorAddress: city,
+                      authorPhone: phone
+                    })}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 text-center flex items-center gap-1.5 shadow transition"
                   >
-                    Salin Template Surat Keaslian
-                  </a>
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Template Surat (.doc)</span>
+                  </button>
                 </div>
 
                 {/* Switcher Mode: Link vs Upload File */}

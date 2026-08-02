@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage } from '../types';
 import { uploadToStorage } from '../lib/storageService';
+import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import { RajaOngkirCalculator } from './RajaOngkirCalculator';
 import { 
@@ -1211,15 +1212,19 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                       <p className="font-semibold text-slate-200">Template Resmi Surat Pernyataan Keaslian Karya:</p>
                       <p className="text-[11px] text-slate-400">Unduh template, isi data, tanda tangani di atas materai Rp 10.000, lalu unggah berkasnya di bawah ini.</p>
                     </div>
-                    <a
-                      href={siteCMS?.templateStatementUrl || 'https://docs.google.com/document/d/1Template_Surat_Pernyataan_Keaslian_Karya_CV_Faqih/edit?usp=sharing'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-bold text-xs border border-amber-500/30 shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => downloadSuratKeaslianDoc({
+                        authorName: activeProject?.authorName || session.authorName,
+                        bookTitle: activeProject?.title,
+                        authorAddress: activeProject?.authorAddress,
+                        authorPhone: activeProject?.authorPhone
+                      })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs border border-amber-500/30 shrink-0 shadow transition"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Unduh Template CMS</span>
-                    </a>
+                      <span>Unduh Surat Keaslian (.doc)</span>
+                    </button>
                   </div>
 
                   {activeProject.statementFileUrl && (

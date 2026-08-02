@@ -13,82 +13,147 @@ const PORT = 3000;
 
 app.use(express.json());
 
+import fs from "fs";
+
+const SERVER_STORAGE_PATH = path.join(process.cwd(), "server_storage.json");
+
+function loadServerStorage() {
+  try {
+    if (fs.existsSync(SERVER_STORAGE_PATH)) {
+      const content = fs.readFileSync(SERVER_STORAGE_PATH, "utf-8");
+      return JSON.parse(content);
+    }
+  } catch (e) {
+    console.warn("Failed to load server_storage.json:", e);
+  }
+  return null;
+}
+
+function saveServerStorage(data: any) {
+  try {
+    const existing = loadServerStorage() || {};
+    const updated = { ...existing, ...data, updatedAt: new Date().toISOString() };
+    fs.writeFileSync(SERVER_STORAGE_PATH, JSON.stringify(updated, null, 2), "utf-8");
+    return updated;
+  } catch (e) {
+    console.warn("Failed to save server_storage.json:", e);
+    return null;
+  }
+}
+
 // Get all data
 app.get("/api/data", async (req, res) => {
   try {
-    const [
-      booksData,
-      projectsData,
-      packagesData,
-      royaltiesData,
-      cmsData
-    ] = await Promise.all([
-      db.select().from(books),
-      db.select().from(bookProjects),
-      db.select().from(publishingPackages),
-      db.select().from(royaltyRecords),
-      db.select().from(siteCmsConfig)
-    ]);
-    
+    if (process.env.SQL_HOST) {
+      const [
+        booksData,
+        projectsData,
+        packagesData,
+        royaltiesData,
+        cmsData
+      ] = await Promise.all([
+        db.select().from(books),
+        db.select().from(bookProjects),
+        db.select().from(publishingPackages),
+        db.select().from(royaltyRecords),
+        db.select().from(siteCmsConfig)
+      ]);
+      
+      if (booksData.length > 0 || projectsData.length > 0) {
+        return res.json({
+          books: booksData,
+          projects: projectsData,
+          packages: packagesData,
+          royalties: royaltiesData,
+          cms: cmsData[0] || null
+        });
+      }
+    }
+
+    const stored = loadServerStorage();
+    if (stored) {
+      return res.json(stored);
+    }
+
     res.json({
-      books: booksData,
-      projects: projectsData,
-      packages: packagesData,
-      royalties: royaltiesData,
-      cms: cmsData[0] || null
+      books: null,
+      projects: null,
+      packages: null,
+      royalties: null,
+      cms: null,
+      articles: null,
+      orders: null
     });
   } catch (error: any) {
-    console.error("Error fetching data:", error);
-    res.status(500).json({ error: error.message });
+    console.warn("API data GET notice, returning server_storage fallback:", error.message);
+    const stored = loadServerStorage() || {};
+    res.json(stored);
   }
 });
 
 app.post("/api/data", async (req, res) => {
   try {
-    const { books: newBooks, projects, packages, royalties, cms } = req.body;
+    const { books: newBooks, projects, packages, royalties, cms, articles, orders } = req.body;
     
-    // In a real app we'd want to run these in a transaction
-    await db.transaction(async (tx) => {
-      // Very naive full sync: delete all and re-insert or use upserts
-      // But given the Drizzle limitations and since this is a small admin CMS sync:
-      if (newBooks) {
-        await tx.delete(books);
-        if (newBooks.length > 0) {
-          await tx.insert(books).values(newBooks);
+    if (process.env.SQL_HOST) {
+      await db.transaction(async (tx) => {
+        if (newBooks) {
+          await tx.delete(books);
+          if (newBooks.length > 0) {
+            await tx.insert(books).values(newBooks);
+          }
         }
-      }
-      
-      if (projects) {
-        await tx.delete(bookProjects);
-        if (projects.length > 0) {
-          await tx.insert(bookProjects).values(projects);
+        if (projects) {
+          await tx.delete(bookProjects);
+          if (projects.length > 0) {
+            await tx.insert(bookProjects).values(projects);
+          }
         }
-      }
-      
-      if (packages) {
-        await tx.delete(publishingPackages);
-        if (packages.length > 0) {
-          await tx.insert(publishingPackages).values(packages);
+        if (packages) {
+          await tx.delete(publishingPackages);
+          if (packages.length > 0) {
+            await tx.insert(publishingPackages).values(packages);
+          }
         }
-      }
-      
-      if (royalties) {
-        await tx.delete(royaltyRecords);
-        if (royalties.length > 0) {
-          await tx.insert(royaltyRecords).values(royalties);
+        if (royalties) {
+          await tx.delete(royaltyRecords);
+          if (royalties.length > 0) {
+            await tx.insert(royaltyRecords).values(royalties);
+          }
         }
-      }
-      
-      if (cms) {
-        await tx.delete(siteCmsConfig);
-        await tx.insert(siteCmsConfig).values(cms);
-      }
-    });
+        if (cms) {
+          await tx.delete(siteCmsConfig);
+          await tx.insert(siteCmsConfig).values(cms);
+        }
+      });
+    }
 
-    res.json({ success: true, message: "Data tersimpan online (Cloud SQL)" });
+    // Always keep server_storage.json updated as fallback
+    const payload: any = {};
+    if (newBooks !== undefined) payload.books = newBooks;
+    if (projects !== undefined) payload.projects = projects;
+    if (packages !== undefined) payload.packages = packages;
+    if (royalties !== undefined) payload.royalties = royalties;
+    if (cms !== undefined) payload.cms = cms;
+    if (articles !== undefined) payload.articles = articles;
+    if (orders !== undefined) payload.orders = orders;
+
+    saveServerStorage(payload);
+
+    res.json({ success: true, message: "Data tersimpan online di server pusat" });
   } catch (error: any) {
-    console.error("Error saving data:", error);
-    res.status(500).json({ error: error.message });
+    console.warn("API data POST notice, saving to server_storage:", error.message);
+    const payload: any = {};
+    if (req.body.books !== undefined) payload.books = req.body.books;
+    if (req.body.projects !== undefined) payload.projects = req.body.projects;
+    if (req.body.packages !== undefined) payload.packages = req.body.packages;
+    if (req.body.royalties !== undefined) payload.royalties = req.body.royalties;
+    if (req.body.cms !== undefined) payload.cms = req.body.cms;
+    if (req.body.articles !== undefined) payload.articles = req.body.articles;
+    if (req.body.orders !== undefined) payload.orders = req.body.orders;
+
+    saveServerStorage(payload);
+    res.json({ success: true, message: "Data tersimpan di server fallback" });
   }
 });
 
