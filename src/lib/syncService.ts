@@ -7,6 +7,20 @@ const MOCK_BOOK_IDS = new Set(['book-mock-dummy-only']);
 const MOCK_ROYALTY_IDS = new Set(['roy-mock-dummy-only']);
 const MOCK_ORDER_IDS = new Set(['ord-mock-dummy-only']);
 
+// Global in-memory document hash cache to prevent redundant Firestore setDoc writes
+const itemCacheMap = new Map<string, string>();
+
+function cacheDocHash(collectionName: string, docId: string, itemData: any): string {
+  const hash = JSON.stringify(itemData);
+  itemCacheMap.set(`${collectionName}:${docId}`, hash);
+  return hash;
+}
+
+function isDocUnchanged(collectionName: string, docId: string, itemData: any): boolean {
+  const hash = JSON.stringify(itemData);
+  return itemCacheMap.get(`${collectionName}:${docId}`) === hash;
+}
+
 function filterOutMockData(items: any[], mockIds: Set<string>): any[] {
   if (!Array.isArray(items)) return [];
   const realItems = items.filter(i => i && i.id && !mockIds.has(String(i.id)));
@@ -152,26 +166,42 @@ export class SyncService {
         getDocs(collection(db, 'book_orders'))
       ]);
 
-      let books = booksSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      let books = booksSnap.docs.map(d => {
+        const data = { id: d.id, ...d.data() };
+        cacheDocHash('books', d.id, sanitizeData(data));
+        return data;
+      }) as any[];
       if (booksSnap.empty) {
         books = INITIAL_BOOKS;
       } else {
         books = filterOutMockData(books, MOCK_BOOK_IDS);
       }
 
-      let projects = projectsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      let projects = projectsSnap.docs.map(d => {
+        const data = normalizeProject({ id: d.id, ...d.data() });
+        cacheDocHash('book_projects', d.id, sanitizeData(data));
+        return data;
+      }) as any[];
       if (projectsSnap.empty) {
         projects = INITIAL_PROJECTS;
       } else {
-        projects = filterOutMockData(projects.map(normalizeProject), MOCK_PROJECT_IDS);
+        projects = filterOutMockData(projects, MOCK_PROJECT_IDS);
       }
 
-      let packages = packagesSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any[];
+      let packages = packagesSnap.docs.map(d => {
+        const data = { id: d.id, ...d.data() };
+        cacheDocHash('publishing_packages', d.id, sanitizeData(data));
+        return data;
+      }).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any[];
       if (packagesSnap.empty) {
         packages = INITIAL_PACKAGES.map((pkg, idx) => ({ ...pkg, order: idx }));
       }
 
-      let royalties = royaltiesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      let royalties = royaltiesSnap.docs.map(d => {
+        const data = { id: d.id, ...d.data() };
+        cacheDocHash('royalty_records', d.id, sanitizeData(data));
+        return data;
+      }) as any[];
       if (royaltiesSnap.empty && INITIAL_ROYALTY_RECORDS.length > 0) {
         royalties = INITIAL_ROYALTY_RECORDS;
       } else {
@@ -180,13 +210,22 @@ export class SyncService {
 
       const rawCms = cmsSnap.docs.length > 0 ? cmsSnap.docs[0].data() : null;
       let cms = rawCms ? { ...DEFAULT_SITE_CMS, ...rawCms, id: cmsSnap.docs[0].id } : DEFAULT_SITE_CMS;
+      cacheDocHash('site_cms_config', 'default', sanitizeData(cms));
 
-      let articles = articlesSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      let articles = articlesSnap.docs.map(d => {
+        const data = { id: d.id, ...d.data() };
+        cacheDocHash('articles', d.id, sanitizeData(data));
+        return data;
+      }) as any[];
       if (articlesSnap.empty && INITIAL_ARTICLES.length > 0) {
         articles = INITIAL_ARTICLES;
       }
 
-      let orders = ordersSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+      let orders = ordersSnap.docs.map(d => {
+        const data = { id: d.id, ...d.data() };
+        cacheDocHash('book_orders', d.id, sanitizeData(data));
+        return data;
+      }) as any[];
       if (ordersSnap.empty && INITIAL_ORDERS.length > 0) {
         orders = INITIAL_ORDERS;
       } else {
@@ -233,7 +272,11 @@ export class SyncService {
       collection(db, 'books'),
       (snap) => {
         if (!snap.empty && callbacks.onBooks) {
-          const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const items = snap.docs.map(d => {
+            const data = { id: d.id, ...d.data() };
+            cacheDocHash('books', d.id, sanitizeData(data));
+            return data;
+          });
           callbacks.onBooks(filterOutMockData(items, MOCK_BOOK_IDS));
         }
       },
@@ -244,7 +287,11 @@ export class SyncService {
       collection(db, 'book_projects'),
       (snap) => {
         if (!snap.empty && callbacks.onProjects) {
-          const items = snap.docs.map(d => normalizeProject({ id: d.id, ...d.data() }));
+          const items = snap.docs.map(d => {
+            const data = normalizeProject({ id: d.id, ...d.data() });
+            cacheDocHash('book_projects', d.id, sanitizeData(data));
+            return data;
+          });
           callbacks.onProjects(filterOutMockData(items, MOCK_PROJECT_IDS));
         }
       },
@@ -255,7 +302,11 @@ export class SyncService {
       collection(db, 'publishing_packages'),
       (snap) => {
         if (!snap.empty && callbacks.onPackages) {
-          const pkgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+          const pkgs = snap.docs.map(d => {
+            const data = { id: d.id, ...d.data() };
+            cacheDocHash('publishing_packages', d.id, sanitizeData(data));
+            return data;
+          }).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
           callbacks.onPackages(pkgs);
         }
       },
@@ -266,7 +317,11 @@ export class SyncService {
       collection(db, 'royalty_records'),
       (snap) => {
         if (!snap.empty && callbacks.onRoyalties) {
-          const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const items = snap.docs.map(d => {
+            const data = { id: d.id, ...d.data() };
+            cacheDocHash('royalty_records', d.id, sanitizeData(data));
+            return data;
+          });
           callbacks.onRoyalties(filterOutMockData(items, MOCK_ROYALTY_IDS));
         }
       },
@@ -278,7 +333,9 @@ export class SyncService {
       (snap) => {
         if (!snap.empty && callbacks.onCms) {
           const docSnap = snap.docs[0];
-          callbacks.onCms({ ...DEFAULT_SITE_CMS, ...docSnap.data(), id: docSnap.id });
+          const cmsData = { ...DEFAULT_SITE_CMS, ...docSnap.data(), id: docSnap.id };
+          cacheDocHash('site_cms_config', 'default', sanitizeData(cmsData));
+          callbacks.onCms(cmsData);
         }
       },
       (err) => console.warn('Firestore CMS listener notice:', err)
@@ -288,7 +345,12 @@ export class SyncService {
       collection(db, 'articles'),
       (snap) => {
         if (!snap.empty && callbacks.onArticles) {
-          callbacks.onArticles(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          const items = snap.docs.map(d => {
+            const data = { id: d.id, ...d.data() };
+            cacheDocHash('articles', d.id, sanitizeData(data));
+            return data;
+          });
+          callbacks.onArticles(items);
         }
       },
       (err) => console.warn('Firestore articles listener notice:', err)
@@ -298,7 +360,11 @@ export class SyncService {
       collection(db, 'book_orders'),
       (snap) => {
         if (!snap.empty && callbacks.onOrders) {
-          const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const items = snap.docs.map(d => {
+            const data = { id: d.id, ...d.data() };
+            cacheDocHash('book_orders', d.id, sanitizeData(data));
+            return data;
+          });
           callbacks.onOrders(filterOutMockData(items, MOCK_ORDER_IDS));
         }
       },
@@ -335,7 +401,7 @@ export class SyncService {
       if (Array.isArray(apiData.orders) && apiData.orders.length > 0 && callbacks.onOrders) {
         callbacks.onOrders(filterOutMockData(apiData.orders, MOCK_ORDER_IDS));
       }
-    }, 3000);
+    }, 30000);
 
     return () => {
       unsubBooks();
@@ -381,7 +447,10 @@ export class SyncService {
       }
       if (newData.cms) {
         const cmsData = sanitizeData({ id: 'default', ...newData.cms });
-        promises.push(setDoc(doc(db, 'site_cms_config', cmsData.id), cmsData, { merge: true }));
+        if (!isDocUnchanged('site_cms_config', 'default', cmsData)) {
+          cacheDocHash('site_cms_config', 'default', cmsData);
+          promises.push(setDoc(doc(db, 'site_cms_config', cmsData.id), cmsData, { merge: true }));
+        }
       }
       await Promise.all(promises);
       console.log('✅ Changes successfully saved to Firebase Firestore.');
@@ -393,6 +462,9 @@ export class SyncService {
   private static async syncTable(collectionName: string, items: any[]) {
     try {
       const promises = [];
+      let skippedCount = 0;
+      let writeCount = 0;
+
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         const docId = String(item.id || `item_${i}`);
@@ -400,11 +472,23 @@ export class SyncService {
           ...item,
           ...(collectionName === 'publishing_packages' ? { order: i } : {})
         });
+
+        if (isDocUnchanged(collectionName, docId, cleanItem)) {
+          skippedCount++;
+          continue;
+        }
+
+        cacheDocHash(collectionName, docId, cleanItem);
+        writeCount++;
         promises.push(setDoc(doc(db, collectionName, docId), cleanItem));
       }
-      await Promise.all(promises);
-    } catch (e) {
-      console.warn(`Firestore syncTable error for ${collectionName}:`, e);
+
+      if (promises.length > 0) {
+        await Promise.all(promises);
+        console.log(`🔥 Quota Saver: ${writeCount} doc(s) updated in '${collectionName}' (${skippedCount} unchanged doc(s) skipped).`);
+      }
+    } catch (e: any) {
+      console.warn(`Firestore syncTable error for ${collectionName}:`, e?.message || e);
     }
   }
 }

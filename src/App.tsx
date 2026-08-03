@@ -265,49 +265,9 @@ export default function App() {
     setIsCheckoutOpen(true);
   };
 
-  // Initial pull and real-time subscription to Central Cloud Database
+  // Real-time subscription to Central Cloud Database (handles initial load and real-time updates)
   useEffect(() => {
     let isMounted = true;
-    async function loadData() {
-      try {
-        const central = await SyncService.pull();
-        if (central && isMounted) {
-          if (Array.isArray(central.books) && central.books.length > 0) {
-            setBooks(central.books);
-            setSelectedBook(prev => (prev && central.books.some(b => b.id === prev.id)) ? prev : central.books[0]);
-            try { localStorage.setItem('faqih_books', JSON.stringify(central.books)); } catch (e) {}
-          }
-          if (Array.isArray(central.projects)) {
-            setProjects(central.projects);
-            try { localStorage.setItem('faqih_projects', JSON.stringify(central.projects)); } catch (e) {}
-          }
-          if (Array.isArray(central.packages)) {
-            setPackages(central.packages);
-            try { localStorage.setItem('faqih_packages', JSON.stringify(central.packages)); } catch (e) {}
-          }
-          if (Array.isArray(central.royalties)) {
-            setRoyalties(central.royalties);
-            try { localStorage.setItem('faqih_royalties', JSON.stringify(central.royalties)); } catch (e) {}
-          }
-          if (Array.isArray(central.articles)) {
-            setArticles(central.articles);
-            try { localStorage.setItem('faqih_articles', JSON.stringify(central.articles)); } catch (e) {}
-          }
-          if (Array.isArray(central.orders)) {
-            setOrders(central.orders);
-            try { localStorage.setItem('faqih_orders', JSON.stringify(central.orders)); } catch (e) {}
-          }
-          if (central.cms) {
-            setSiteCMS(central.cms);
-            try { localStorage.setItem('faqih_cms', JSON.stringify(central.cms)); } catch (e) {}
-          }
-        }
-      } catch (err) {
-        console.error('Central data sync error:', err);
-      }
-    }
-    
-    loadData();
 
     // Setup real-time Firestore listener with granular entity callbacks
     const unsubscribe = SyncService.subscribe({
