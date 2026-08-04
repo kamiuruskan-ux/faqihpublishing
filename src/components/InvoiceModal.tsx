@@ -58,16 +58,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   const companyAddress = (siteCMS?.footerAddress && siteCMS.footerAddress.trim()) 
     || (siteCMS?.address && siteCMS.address.trim()) 
-    || 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta';
+    || 'Jl. Kebun Sari, Kompleks Kampung Peradaban, Ruko No.3, Petobo, Palu Selatan, Palu, Sulawesi Tengah';
 
   const companyEmail = (siteCMS?.footerEmail && siteCMS.footerEmail.trim()) 
     || (siteCMS?.email && siteCMS.email.trim()) 
-    || 'redaksi@faqihpublishing.com';
+    || 'faqihpublishing@gmail.com';
 
   const companyPhone = (siteCMS?.footerPhone && siteCMS.footerPhone.trim()) 
     || (siteCMS?.whatsappNumber && siteCMS.whatsappNumber.trim()) 
     || (siteCMS?.phone && siteCMS.phone.trim()) 
-    || '0812-3456-7890';
+    || '085155317760';
 
   const companyContact = `${companyEmail} • WA: ${companyPhone}`;
 

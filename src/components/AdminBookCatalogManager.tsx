@@ -193,7 +193,9 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       salesChannels: ['whatsapp', 'shopee', 'google_play', 'website'],
       directBuyAvailable: true,
       stockCount: Number(stockCount),
-      soldCount: Number(soldCount)
+      soldCount: Number(soldCount),
+      createdAt: (editingBook as any)?.createdAt || new Date().toISOString(),
+      createdTimestamp: (editingBook as any)?.createdTimestamp || Date.now()
     };
 
     let updatedList: Book[];

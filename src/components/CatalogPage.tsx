@@ -40,7 +40,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Filter & Sort Logic
   const filteredBooks = useMemo(() => {
-    return books.filter(book => {
+    // Map with original array index to preserve newest-first array order if timestamps are missing
+    const indexed = books.map((book, idx) => ({ book, originalIndex: idx }));
+
+    return indexed.filter(({ book }) => {
       const matchesSearch = 
         book.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         book.authorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -50,13 +53,24 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       const matchesAuthor = selectedAuthor === 'Semua' || book.authorName === selectedAuthor;
 
       return matchesSearch && matchesCategory && matchesAuthor;
-    }).sort((a, b) => {
-      if (sortBy === 'newest') return b.publishYear - a.publishYear;
+    }).sort((itemA, itemB) => {
+      const a = itemA.book;
+      const b = itemB.book;
+
+      if (sortBy === 'newest') {
+        const timeA = (a as any).createdTimestamp || ((a as any).createdAt ? new Date((a as any).createdAt).getTime() : 0);
+        const timeB = (b as any).createdTimestamp || ((b as any).createdAt ? new Date((b as any).createdAt).getTime() : 0);
+        if (timeA && timeB && timeA !== timeB) {
+          return timeB - timeA;
+        }
+        // If timestamps match or are undefined, respect the input array position (index 0 is latest input)
+        return itemA.originalIndex - itemB.originalIndex;
+      }
       if (sortBy === 'rating') return b.rating - a.rating;
       if (sortBy === 'price-asc') return (a.discountPrice || a.price) - (b.discountPrice || b.price);
       if (sortBy === 'price-desc') return (b.discountPrice || b.price) - (a.discountPrice || a.price);
       return 0;
-    });
+    }).map(item => item.book);
   }, [books, searchTerm, selectedCategory, selectedAuthor, sortBy]);
 
   // Pagination

@@ -216,6 +216,8 @@ export interface Book {
   soldCount: number;
   authorEmail?: string;
   projectId?: string;
+  createdAt?: string;
+  createdTimestamp?: number;
 }
 
 export interface RoyaltyRecord {
