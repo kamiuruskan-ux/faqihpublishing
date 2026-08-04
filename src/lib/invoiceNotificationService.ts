@@ -12,6 +12,8 @@ export function formatPhoneNumberForWA(phone: string): string {
 }
 
 export function generateWhatsAppInvoiceMessage(invoiceData: InvoiceData, companyName = 'CV Faqih Karya Publishing'): string {
+  const isPaid = ['LUNAS', 'VERIFIED', 'PAID'].includes((invoiceData.paymentStatus || '').toUpperCase());
+
   const itemsList = invoiceData.items.map((item, idx) => 
     `   ${idx + 1}. *${item.description}* (${item.quantity}x) = Rp ${item.total.toLocaleString('id-ID')}`
   ).join('\n');
@@ -20,10 +22,19 @@ export function generateWhatsAppInvoiceMessage(invoiceData: InvoiceData, company
     invoiceData.paymentType === 'PUBLISHING_FEE' ? 'FEE PAKET PENERBITAN BUKU' :
     invoiceData.paymentType === 'AUTHOR_PRINT_ORDER' ? 'ORDER CETAK EKSKLUSIF PENULIS' : 'PEMBELIAN TOKO/PRODUK';
 
-  return `*INVOICE RESMI LUNAS - ${companyName.toUpperCase()}* 🧾✨
+  const headline = isPaid 
+    ? `*INVOICE RESMI LUNAS - ${companyName.toUpperCase()}* 🧾✨`
+    : `*TAGIHAN INVOICE PENDING - ${companyName.toUpperCase()}* 🧾⏳`;
+
+  const totalLabel = isPaid ? 'TOTAL LUNAS' : 'TOTAL TAGIHAN';
+  const statusLine = isPaid 
+    ? 'STATUS: *✓ LUNAS & TERVERIFIKASI SISTEM REDAKSI*' 
+    : 'STATUS: *⏳ BELUM BAYAR / MENUNGGU TRANSFER*';
+
+  return `${headline}
 
 Yth. Kak *${invoiceData.customerName}*,
-Berikut adalah rincian Invoice Resmi atas pembayaran *${paymentTypeLabel}* yang telah diverifikasi oleh tim keuangan redaksi:
+Berikut adalah rincian Invoice atas *${paymentTypeLabel}*:
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📌 *No. Invoice:* ${invoiceData.invoiceNumber}
@@ -34,11 +45,11 @@ ${invoiceData.customerPhone ? `📱 *No. HP/WA:* ${invoiceData.customerPhone}\n`
 ${itemsList}
 
 💰 *Subtotal:* Rp ${invoiceData.subtotal.toLocaleString('id-ID')}
-${invoiceData.discount ? `🏷️ *Diskon:* - Rp ${invoiceData.discount.toLocaleString('id-ID')}\n` : ''}💵 *TOTAL LUNAS:* *Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}*
-STATUS: *✓ LUNAS & TERVERIFIKASI SISTEM REDAKSI*
+${invoiceData.discount ? `🏷️ *Diskon:* - Rp ${invoiceData.discount.toLocaleString('id-ID')}\n` : ''}💵 *${totalLabel}:* *Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}*
+${statusLine}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Invoice fisik/PDF dapat Anda unduh secara resmi melalui Portal Penulis CV Faqih Karya Publishing.
+Invoice fisik/PDF dapat Anda unduh secara resmi melalui Portal Penulis ${companyName}.
 
 Terima kasih atas kepercayaan Anda bekerjasama dengan kami! 🙏
 
@@ -58,27 +69,33 @@ export function sendInvoiceViaWhatsApp(invoiceData: InvoiceData, overridePhone?:
 }
 
 export function generateEmailInvoiceData(invoiceData: InvoiceData, companyName = 'CV Faqih Karya Publishing') {
+  const isPaid = ['LUNAS', 'VERIFIED', 'PAID'].includes((invoiceData.paymentStatus || '').toUpperCase());
+
   const paymentTypeLabel = 
     invoiceData.paymentType === 'PUBLISHING_FEE' ? 'Pembayaran Paket Penerbitan' :
     invoiceData.paymentType === 'AUTHOR_PRINT_ORDER' ? 'Pembayaran Order Cetak Penulis' : 'Pembayaran Pesanan Buku';
 
-  const subject = `[INVOICE LUNAS] ${paymentTypeLabel} - ${invoiceData.invoiceNumber} - ${invoiceData.customerName}`;
+  const subjectPrefix = isPaid ? '[INVOICE LUNAS]' : '[TAGIHAN INVOICE PENDING]';
+  const subject = `${subjectPrefix} ${paymentTypeLabel} - ${invoiceData.invoiceNumber} - ${invoiceData.customerName}`;
 
   const itemsListText = invoiceData.items.map((item, idx) => 
     `${idx + 1}. ${item.description} - Qty: ${item.quantity} - Total: Rp ${item.total.toLocaleString('id-ID')}`
   ).join('\n');
 
+  const totalLabel = isPaid ? 'TOTAL DIBAYAR    :' : 'TOTAL TAGIHAN    :';
+  const totalSuffix = isPaid ? '(LUNAS)' : '(BELUM BAYAR / PENDING)';
+  const statusLine = isPaid ? 'VERIFIED / LUNAS' : 'PENDING / MENUNGGU PEMBAYARAN';
+
   const bodyText = `Yth. ${invoiceData.customerName},
 
-Terima kasih atas pembayaran Anda. Berikut kami kirimkan konfirmasi dan Rincian Invoice Lunas Resmi dari ${companyName}:
+Berikut kami kirimkan rincian Invoice Resmi dari ${companyName}:
 
 --------------------------------------------------
 INFORMASI INVOICE
 --------------------------------------------------
 No. Invoice      : ${invoiceData.invoiceNumber}
 Tanggal Invoice  : ${invoiceData.invoiceDate}
-Tanggal ACC      : ${invoiceData.verifiedDate || invoiceData.invoiceDate}
-Nama Pelanggan   : ${invoiceData.customerName}
+${isPaid ? `Tanggal ACC      : ${invoiceData.verifiedDate || invoiceData.invoiceDate}\n` : ''}Nama Pelanggan   : ${invoiceData.customerName}
 Email            : ${invoiceData.customerEmail || '-'}
 No. HP / WA      : ${invoiceData.customerPhone || '-'}
 ${invoiceData.bookTitle ? `Judul Buku       : "${invoiceData.bookTitle}"\n` : ''}
@@ -87,15 +104,14 @@ ${itemsListText}
 
 Subtotal         : Rp ${invoiceData.subtotal.toLocaleString('id-ID')}
 ${invoiceData.discount ? `Diskon           : - Rp ${invoiceData.discount.toLocaleString('id-ID')}\n` : ''}--------------------------------------------------
-TOTAL DIBAYAR    : Rp ${invoiceData.totalAmount.toLocaleString('id-ID')} (LUNAS)
-STATUS           : VERIFIED / LUNAS
+${totalLabel} Rp ${invoiceData.totalAmount.toLocaleString('id-ID')} ${totalSuffix}
+STATUS           : ${statusLine}
 --------------------------------------------------
 
 Anda juga dapat mengunduh salinan berkas Invoice PDF lengkap dan melihat perkembangan progres penerbitan buku Anda sewaktu-waktu melalui Portal Resmi Penulis.
 
 Hormat Kami,
-Tim Keuangan & Redaksi ${companyName}
-Website: https://faqihpublishing.com`;
+Tim Keuangan & Redaksi ${companyName}`;
 
   const mailtoUrl = `mailto:${encodeURIComponent(invoiceData.customerEmail || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
 

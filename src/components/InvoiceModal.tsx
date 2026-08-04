@@ -50,12 +50,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   if (!isOpen || !invoiceData) return null;
 
+  const isPaid = ['LUNAS', 'VERIFIED', 'PAID'].includes((invoiceData.paymentStatus || '').toUpperCase());
+
+  const companyName = (siteCMS?.companyLegalName && siteCMS.companyLegalName.trim()) 
+    || (siteCMS?.brandName && siteCMS.brandName.trim()) 
+    || 'CV Faqih Karya Publishing';
+
+  const companyAddress = (siteCMS?.footerAddress && siteCMS.footerAddress.trim()) 
+    || (siteCMS?.address && siteCMS.address.trim()) 
+    || 'Gedung Faqih Publishing, Lt. 3, Jl. Malioboro No. 88, Yogyakarta';
+
+  const companyEmail = (siteCMS?.footerEmail && siteCMS.footerEmail.trim()) 
+    || (siteCMS?.email && siteCMS.email.trim()) 
+    || 'redaksi@faqihpublishing.com';
+
+  const companyPhone = (siteCMS?.footerPhone && siteCMS.footerPhone.trim()) 
+    || (siteCMS?.whatsappNumber && siteCMS.whatsappNumber.trim()) 
+    || (siteCMS?.phone && siteCMS.phone.trim()) 
+    || '0812-3456-7890';
+
+  const companyContact = `${companyEmail} • WA: ${companyPhone}`;
+
   const handlePrint = () => {
     window.print();
   };
 
   const handleDownloadInvoice = () => {
     if (!invoiceData) return;
+    const statusBadgeHtml = isPaid 
+      ? '<div class="status" style="background:#dcfce7; color:#166534; padding:4px 12px; border-radius:99px; font-weight:bold; font-size:12px;">✓ LUNAS / VERIFIED</div>'
+      : '<div class="status" style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:99px; font-weight:bold; font-size:12px;">⏳ BELUM BAYAR / PENDING</div>';
+
+    const stampHtml = isPaid
+      ? '<div class="stamp" style="border: 2px solid #16a34a; color:#166534; padding:6px 16px; font-weight:bold; transform:rotate(-3deg); display:inline-block; text-transform:uppercase;">LUNAS - PAID</div>'
+      : '<div class="stamp" style="border: 2px solid #d97706; color:#b45309; padding:6px 16px; font-weight:bold; transform:rotate(-3deg); display:inline-block; text-transform:uppercase;">BELUM BAYAR - PENDING</div>';
+
+    const totalLabelText = isPaid ? 'TOTAL DIBAYAR:' : 'TOTAL TAGIHAN:';
+    const totalColorStyle = isPaid ? 'color:#15803d;' : 'color:#b45309;';
+    const footerVerifyText = isPaid 
+      ? '<span style="color:#16a34a; font-weight:bold;">★ TERVERIFIKASI SISTEM KEUANGAN REDAKSI ★</span>'
+      : '<span style="color:#d97706; font-weight:bold;">★ MENUNGGU VERIFIKASI PEMBAYARAN ★</span>';
+
     const invoiceHtml = `
       <!DOCTYPE html>
       <html>
@@ -67,15 +102,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px; }
           .title { font-size: 24px; font-weight: bold; color: #0284c7; }
           .company { font-size: 18px; font-weight: bold; text-transform: uppercase; }
-          .status { background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 99px; font-weight: bold; display: inline-block; font-size: 12px; }
           .meta-box { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; }
           table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
           th { background: #f1f5f9; padding: 10px; text-align: left; border-bottom: 2px solid #334155; }
           td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
           .total-box { text-align: right; font-size: 14px; background: #f8fafc; padding: 15px; border-radius: 12px; }
-          .grand-total { font-size: 18px; font-weight: bold; color: #15803d; }
+          .grand-total { font-size: 18px; font-weight: bold; }
           .footer { margin-top: 30px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; }
-          .stamp { border: 2px solid #16a34a; color: #166534; padding: 6px 16px; font-weight: bold; transform: rotate(-3deg); display: inline-block; text-transform: uppercase; }
         </style>
       </head>
       <body>
@@ -86,7 +119,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             <div style="font-size:11px; color:#94a3b8; font-family:monospace;">${companyContact}</div>
           </div>
           <div style="text-align:right;">
-            <div class="status">✓ LUNAS / VERIFIED</div>
+            ${statusBadgeHtml}
             <div class="title" style="margin-top:6px;">INVOICE</div>
             <div style="font-weight:bold; font-size:13px; font-family:monospace;">No: ${invoiceData.invoiceNumber}</div>
           </div>
@@ -102,7 +135,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
           <div style="text-align:right; font-family:monospace;">
             <strong>Tanggal Invoice:</strong> ${invoiceData.invoiceDate}<br/>
-            ${invoiceData.verifiedDate ? `<span style="color:#15803d;"><strong>Tanggal ACC:</strong> ${invoiceData.verifiedDate}</span><br/>` : ''}
+            ${isPaid && invoiceData.verifiedDate ? `<span style="color:#15803d;"><strong>Tanggal ACC Lunas:</strong> ${invoiceData.verifiedDate}</span><br/>` : ''}
+            ${!isPaid ? `<span style="color:#b45309;"><strong>Status:</strong> Menunggu Pembayaran</span><br/>` : ''}
             ${invoiceData.paymentMethod ? `<strong>Metode:</strong> ${invoiceData.paymentMethod}<br/>` : ''}
             ${invoiceData.bookTitle ? `<span style="font-family:sans-serif; font-weight:600;">Naskah: "${invoiceData.bookTitle}"</span>` : ''}
           </div>
@@ -134,16 +168,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         <div class="total-box">
           <div>Subtotal: <strong>Rp ${invoiceData.subtotal.toLocaleString('id-ID')}</strong></div>
           ${invoiceData.discount ? `<div style="color:#15803d;">Diskon: <strong>- Rp ${invoiceData.discount.toLocaleString('id-ID')}</strong></div>` : ''}
-          <div class="grand-total" style="margin-top:8px;">TOTAL BAYAR: Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}</div>
+          <div class="grand-total" style="margin-top:8px; ${totalColorStyle}">${totalLabelText} Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}</div>
         </div>
 
         <div class="footer">
           <div>
-            <strong>CV FAQIH KARYA PUBLISHING</strong><br/>
-            <span style="color:#16a34a; font-weight:bold;">★ TERVERIFIKASI SISTEM KEUANGAN REDAKSI ★</span>
+            <strong>${companyName.toUpperCase()}</strong><br/>
+            ${footerVerifyText}
           </div>
           <div style="text-align:right;">
-            <div class="stamp">LUNAS - PAID</div>
+            ${stampHtml}
           </div>
         </div>
       </body>
@@ -160,10 +194,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
-
-  const companyName = siteCMS?.companyLegalName || siteCMS?.brandName || 'CV Faqih Karya Publishing';
-  const companyAddress = siteCMS?.address || siteCMS?.footerAddress || 'Jl. Penerbitan & Percetakan No. 88, Yogyakarta';
-  const companyContact = `${siteCMS?.email || 'redaksi@faqihpublishing.com'} • WA: ${siteCMS?.whatsappNumber || siteCMS?.phone || '0812-3456-7890'}`;
 
   return (
     <>
@@ -299,9 +329,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
 
             <div className="text-left sm:text-right space-y-1 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 w-full sm:w-auto">
-              <div className="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-[11px] uppercase tracking-wider">
-                ✓ LUNAS / VERIFIED
-              </div>
+              {isPaid ? (
+                <div className="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-[11px] uppercase tracking-wider">
+                  ✓ LUNAS / VERIFIED
+                </div>
+              ) : (
+                <div className="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-[11px] uppercase tracking-wider">
+                  ⏳ BELUM BAYAR / PENDING
+                </div>
+              )}
               <h2 className="font-serif font-black text-2xl text-slate-950 tracking-tight pt-1">
                 INVOICE
               </h2>
@@ -338,9 +374,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <p className="text-slate-700">
                 <span className="text-slate-400 font-sans">Tanggal Invoice:</span> {invoiceData.invoiceDate}
               </p>
-              {invoiceData.verifiedDate && (
+              {isPaid && invoiceData.verifiedDate && (
                 <p className="text-emerald-700 font-semibold">
                   <span className="text-slate-400 font-sans">Tanggal ACC Lunas:</span> {invoiceData.verifiedDate}
+                </p>
+              )}
+              {!isPaid && (
+                <p className="text-amber-700 font-semibold font-sans">
+                  <span className="text-slate-400">Status Pembayaran:</span> Menunggu Pembayaran
                 </p>
               )}
               {invoiceData.paymentMethod && (
@@ -401,7 +442,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               )}
               <div className="text-[10px] text-slate-500 leading-tight">
-                * Invoice ini diterbitkan secara sah oleh sistem portal otomatis {companyName} setelah verifikasi bukti pembayaran lunas.
+                {isPaid
+                  ? `* Invoice ini diterbitkan secara sah oleh sistem portal otomatis ${companyName} setelah verifikasi bukti pembayaran lunas.`
+                  : `* Invoice ini merupakan lembar tagihan resmi ${companyName}. Silakan melakukan pembayaran ke rekening resmi redaksi.`
+                }
               </div>
             </div>
 
@@ -417,30 +461,48 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               )}
               <div className="flex justify-between text-base font-black text-slate-950 border-t-2 border-slate-800 pt-2 mt-1">
-                <span>TOTAL BAYAR:</span>
-                <span className="text-emerald-700">Rp {invoiceData.totalAmount.toLocaleString('id-ID')}</span>
+                <span>{isPaid ? 'TOTAL DIBAYAR:' : 'TOTAL TAGIHAN:'}</span>
+                <span className={isPaid ? "text-emerald-700" : "text-amber-700"}>Rp {invoiceData.totalAmount.toLocaleString('id-ID')}</span>
               </div>
             </div>
           </div>
 
           {/* Stamp & Verification Footer */}
           <div className="flex flex-col sm:flex-row justify-between items-end border-t border-slate-200 pt-6 gap-6">
-            <div className="flex items-center gap-3 bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
-              <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6" />
+            {isPaid ? (
+              <div className="flex items-center gap-3 bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
+                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <div>
+                  <span className="font-bold text-emerald-950 block text-xs">TERVERIFIKASI SISTEM KEUANGAN</span>
+                  <span className="text-[10px] text-emerald-700 block font-mono">{companyName.toUpperCase()}</span>
+                </div>
               </div>
-              <div>
-                <span className="font-bold text-emerald-950 block text-xs">TERVERIFIKASI SISTEM KEUANGAN</span>
-                <span className="text-[10px] text-emerald-700 block font-mono">CV FAQIH KARYA PUBLISHING</span>
+            ) : (
+              <div className="flex items-center gap-3 bg-amber-50 p-3 rounded-2xl border border-amber-200">
+                <div className="w-10 h-10 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <div>
+                  <span className="font-bold text-amber-950 block text-xs">MENUNGGU VERIFIKASI PEMBAYARAN</span>
+                  <span className="text-[10px] text-amber-800 block font-mono">{companyName.toUpperCase()}</span>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="text-center sm:text-right space-y-1">
               <p className="text-[11px] font-bold text-slate-800">{companyName}</p>
               <div className="h-12 flex items-center justify-center sm:justify-end">
-                <div className="px-3 py-1 rounded border-2 border-emerald-600 text-emerald-700 font-black text-[10px] uppercase tracking-widest rotate-[-3deg] opacity-80">
-                  ★ LUNAS - PAID ★
-                </div>
+                {isPaid ? (
+                  <div className="px-3 py-1 rounded border-2 border-emerald-600 text-emerald-700 font-black text-[10px] uppercase tracking-widest rotate-[-3deg] opacity-80">
+                    ★ LUNAS - PAID ★
+                  </div>
+                ) : (
+                  <div className="px-3 py-1 rounded border-2 border-amber-600 text-amber-700 font-black text-[10px] uppercase tracking-widest rotate-[-3deg] opacity-80">
+                    ★ BELUM BAYAR - PENDING ★
+                  </div>
+                )}
               </div>
               <p className="text-[10px] text-slate-500 font-semibold">Tim Keuangan & Redaksi Utama</p>
             </div>
