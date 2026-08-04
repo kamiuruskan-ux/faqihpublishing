@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig, PublishingPackage } from '../types';
+import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig, PublishingPackage, UserSession } from '../types';
 import { uploadToStorage } from '../lib/storageService';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import {
@@ -31,6 +31,7 @@ import {
   CreditCard,
   Printer,
   DollarSign,
+  Receipt,
   Trash2
 } from 'lucide-react';
 
@@ -38,9 +39,11 @@ interface AdminManuscriptMonitoringProps {
   projects: BookProject[];
   siteCMS: SiteCMSConfig;
   packages?: PublishingPackage[];
+  userSession?: UserSession;
   onUpdateProjectDetails: (updatedProject: BookProject) => void;
   onUpdateSiteCMS?: (updatedCMS: SiteCMSConfig) => void;
   onDeleteProject?: (projectId: string) => void;
+  onDeleteAuthorAccount?: (authorEmailOrName: string) => void;
 }
 
 const STAGES: BookProjectStatus[] = [
@@ -59,10 +62,13 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
   projects,
   siteCMS,
   packages = [],
+  userSession,
   onUpdateProjectDetails,
   onUpdateSiteCMS,
-  onDeleteProject
+  onDeleteProject,
+  onDeleteAuthorAccount
 }) => {
+  const isSuperAdmin = userSession?.role === 'superadmin';
   const stagesList = useMemo(() => {
     if (siteCMS?.workflowSteps && siteCMS.workflowSteps.length > 0) {
       return siteCMS.workflowSteps.map(s => s.title);
@@ -534,6 +540,44 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                     </button>
 
                     <button
+                      onClick={() => {
+                        const customAmt = project.publishingFeeAmount || 1500000;
+                        const invData: InvoiceData = {
+                          invoiceNumber: `INV-MANUAL/${project.projectNumber || 'FKP'}/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`,
+                          invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+                          verifiedDate: project.publishingFeeStatus === 'Paid' ? new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : undefined,
+                          customerName: project.authorName,
+                          customerEmail: project.authorEmail,
+                          customerPhone: project.authorPhone,
+                          customerAddress: project.authorAddress || '-',
+                          paymentMethod: 'Transfer Bank / QRIS Resmi',
+                          paymentStatus: project.publishingFeeStatus === 'Paid' ? 'VERIFIED' : 'PENDING',
+                          items: [
+                            {
+                              description: `Tagihan Layanan Penerbitan Naskah "${project.title}" (${(project as any).packageName || project.packageType || 'Paket Standar'})`,
+                              quantity: 1,
+                              unitPrice: customAmt,
+                              total: customAmt,
+                            }
+                          ],
+                          subtotal: customAmt,
+                          totalAmount: customAmt,
+                          paymentType: 'PUBLISHING_FEE',
+                          bookTitle: project.title,
+                          projectNumber: project.projectNumber,
+                          notes: 'Tagihan Invoice Resmi Penerbitan Naskah Faqih Publishing.'
+                        };
+                        setInvoiceModalData(invData);
+                        setIsInvoiceOpen(true);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 font-bold text-xs flex items-center gap-1.5 transition"
+                      title="Buat & Cetak Invoice Tagihan Penulis (Admin & Superadmin)"
+                    >
+                      <Receipt className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Invoice Tagihan</span>
+                    </button>
+
+                    <button
                       onClick={() => setSelectedProjectForDetail(project)}
                       className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700"
                       title="Lihat Detail & History Lintas Tahap"
@@ -543,12 +587,33 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
                     <button
                       onClick={() => {
-                        if (confirm(`Apakah Anda yakin ingin menghapus proyek naskah dan akun penulis "${project.authorName}" (${project.projectNumber}) secara permanen?`)) {
-                          if (onDeleteProject) onDeleteProject(project.id);
+                        if (!isSuperAdmin) {
+                          alert('Hanya Super Admin yang berhak menghapus proyek naskah & akun penulis!');
+                          return;
+                        }
+
+                        const choice = window.prompt(
+                          `MENU HAPUS SUPERADMIN:\n1 = Hapus Naskah Ini Saja ("${project.title}")\n2 = Hapus Akun Penulis & Seluruh Naskahnya ("${project.authorName}" - ${project.authorEmail})\n\nKetik 1 atau 2:`,
+                          '1'
+                        );
+
+                        if (choice === '1') {
+                          if (confirm(`Konfirmasi hapus naskah "${project.title}" (${project.projectNumber})?`)) {
+                            if (onDeleteProject) onDeleteProject(project.id);
+                          }
+                        } else if (choice === '2') {
+                          if (confirm(`PERINGATAN SUPERADMIN: Hapus seluruh akun penulis "${project.authorName}" (${project.authorEmail}) beserta seluruh naskahnya?`)) {
+                            if (onDeleteAuthorAccount) onDeleteAuthorAccount(project.authorEmail || project.authorName);
+                            else if (onDeleteProject) onDeleteProject(project.id);
+                          }
                         }
                       }}
-                      className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-colors"
-                      title="Hapus Proyek & Akun Penulis"
+                      className={`p-2 rounded-xl border transition-colors ${
+                        isSuperAdmin
+                          ? 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/20'
+                          : 'bg-slate-800/50 text-slate-500 border-slate-800 cursor-not-allowed'
+                      }`}
+                      title={isSuperAdmin ? 'Hapus Proyek / Akun Penulis (Superadmin)' : 'Hanya Superadmin yang dapat menghapus'}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

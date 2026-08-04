@@ -86,6 +86,7 @@ interface AdminDashboardProps {
   orders?: BookOrder[];
   onUpdateOrders?: (orders: BookOrder[]) => void;
   onDeleteProject?: (projectId: string) => void;
+  onDeleteAuthorAccount?: (authorEmailOrName: string) => void;
   onDeleteOrder?: (orderId: string) => void;
   onDeleteRoyalty?: (royaltyId: string) => void;
   onLogout?: () => void;
@@ -111,6 +112,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateArticles,
   onUpdateOrders,
   onDeleteProject,
+  onDeleteAuthorAccount,
   onDeleteOrder,
   onDeleteRoyalty,
   onLogout
@@ -2889,6 +2891,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             projects={safeProjects}
             siteCMS={safeCMS}
             packages={localPackages}
+            userSession={userSession}
             onUpdateProjectDetails={(updated) => {
               if (onUpdateProjectDetails) {
                 onUpdateProjectDetails(updated);
@@ -2896,6 +2899,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }}
             onUpdateSiteCMS={onUpdateSiteCMS}
             onDeleteProject={onDeleteProject}
+            onDeleteAuthorAccount={onDeleteAuthorAccount}
           />
         )}
 

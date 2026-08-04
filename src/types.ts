@@ -307,6 +307,8 @@ export interface BookProject {
   authorAvatarUrl?: string;
   status: BookProjectStatus;
   selectedPackage: string;
+  packageName?: string;
+  packageType?: string;
   publishingType?: 'ISBN' | 'QRCBN' | 'ISBN_QRCBN' | 'ISBN & QRCBN' | string;
   estimatedPageCount: number;
   actualPageCount?: number;

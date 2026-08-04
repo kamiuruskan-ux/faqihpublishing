@@ -552,9 +552,90 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     };
   }, [autoIngestedTransactions, royalties, customExpenses, periodFilter]);
 
+  // Combine explicit royalty records with real-time bookstore orders & paid print discounts
+  const combinedRoyaltyRecords = useMemo(() => {
+    const list: RoyaltyRecord[] = [...(royalties || [])];
+
+    // Ingest paid bookstore orders dynamically if not already in list
+    (orders || []).forEach(order => {
+      const isPaidOrder = order.paymentStatus === 'Paid' || order.paymentStatus === 'Completed' || order.paymentStatus === 'Shipped';
+      if (!isPaidOrder) return;
+
+      (order.items || []).forEach((item, idx) => {
+        if (!item || !item.book) return;
+        const b = item.book;
+        const recId = `roy-ord-${order.id}-${idx}`;
+        const alreadyExists = list.some(r => r.id === recId || (r.bookTitle.toLowerCase() === (b.title || '').toLowerCase() && r.copiesSold === item.quantity && r.totalGrossRevenue === item.quantity * b.price));
+
+        if (!alreadyExists) {
+          const copies = item.quantity || 1;
+          const unitPrice = b.price || 85000;
+          const gross = copies * unitPrice;
+          const authorRoyalty = Math.round(gross * 0.20);
+          const publisherProfit = gross - authorRoyalty;
+
+          list.push({
+            id: recId,
+            projectId: b.projectId || 'p1',
+            authorName: b.authorName || 'Penulis',
+            authorEmail: b.authorEmail || `${(b.authorName || 'penulis').toLowerCase().replace(/\s+/g, '')}@email.com`,
+            bookTitle: b.title,
+            channel: 'website',
+            copiesSold: copies,
+            unitPrice: unitPrice,
+            totalGrossRevenue: gross,
+            authorRoyaltyAmount: authorRoyalty,
+            publisherNetProfit: publisherProfit,
+            payoutStatus: order.paymentStatus === 'Completed' ? 'Lunas Ditransfer' : 'Menunggu Pencairan',
+            payoutDate: order.createdAt ? order.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
+            bankAccountDetails: 'Pencairan Otomatis Website / Shopee'
+          });
+        }
+      });
+    });
+
+    // Ingest paid extra print orders dynamically
+    (projects || []).forEach(p => {
+      const isPaidPrint = p.authorPrintOrderCopies && p.authorPrintOrderCopies > 0 &&
+        ['Paid', 'InProduction', 'Shipped'].includes(p.authorPrintOrderStatus || '');
+
+      if (isPaidPrint) {
+        const recId = `roy-print-${p.id}`;
+        const alreadyExists = list.some(r => r.id === recId || (r.projectId === p.id && r.channel === 'harga_penulis'));
+
+        if (!alreadyExists) {
+          const publicPrice = p.retailPrice || 85000;
+          const authorPrice = p.authorPrintPricePerCopy || 45000;
+          const copies = p.authorPrintOrderCopies || 20;
+          const royaltyPerCopy = Math.max(0, publicPrice - authorPrice);
+          const totalRoyalty = royaltyPerCopy * copies;
+
+          list.push({
+            id: recId,
+            projectId: p.id,
+            authorName: p.authorName || 'Penulis',
+            authorEmail: p.authorEmail || '',
+            bookTitle: p.title || 'Buku Penulis',
+            channel: 'harga_penulis',
+            copiesSold: copies,
+            unitPrice: publicPrice,
+            totalGrossRevenue: publicPrice * copies,
+            authorRoyaltyAmount: totalRoyalty,
+            publisherNetProfit: p.authorPrintOrderTotalAmount || (authorPrice * copies),
+            payoutStatus: 'Terpotong Diskon Penulis',
+            payoutDate: 'Terpotong di Pembayaran Cetak',
+            bankAccountDetails: 'Langsung Terpotong Diskon Penulis'
+          });
+        }
+      }
+    });
+
+    return list;
+  }, [royalties, orders, projects]);
+
   // Royalty Records Filtered for Royalty Ledger Tab
   const filteredRoyalties = useMemo(() => {
-    return (royalties || []).filter(r => {
+    return combinedRoyaltyRecords.filter(r => {
       if (!isDateInPeriod(r.payoutDate && r.payoutDate !== '-' ? r.payoutDate : '2026-07-15')) return false;
       if (statusFilter !== 'Semua' && r.payoutStatus !== statusFilter) return false;
       if (searchQuery.trim()) {
@@ -563,7 +644,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       }
       return true;
     });
-  }, [royalties, periodFilter, statusFilter, searchQuery]);
+  }, [combinedRoyaltyRecords, periodFilter, statusFilter, searchQuery]);
 
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
@@ -647,16 +728,33 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 
   const handleExecutePayout = (recId: string) => {
     const today = new Date().toISOString().split('T')[0];
-    onUpdateRoyalties?.((royalties || []).map(r => {
-      if (r.id === recId) {
-        return {
-          ...r,
+    const existingIndex = (royalties || []).findIndex(r => r.id === recId);
+
+    if (existingIndex >= 0) {
+      const updated = (royalties || []).map(r => {
+        if (r.id === recId) {
+          return {
+            ...r,
+            payoutStatus: 'Lunas Ditransfer',
+            payoutDate: today
+          };
+        }
+        return r;
+      });
+      onUpdateRoyalties?.(updated);
+    } else {
+      // Find from combinedRoyaltyRecords
+      const foundDynamic = combinedRoyaltyRecords.find(r => r.id === recId);
+      if (foundDynamic) {
+        const confirmedRec: RoyaltyRecord = {
+          ...foundDynamic,
           payoutStatus: 'Lunas Ditransfer',
           payoutDate: today
         };
+        onUpdateRoyalties?.([confirmedRec, ...(royalties || [])]);
       }
-      return r;
-    }));
+    }
+
     setSelectedRecordForPayout(null);
     alert('Status pembayaran royalti berhasil diubah menjadi Lunas Ditransfer!');
   };

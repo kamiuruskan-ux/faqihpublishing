@@ -352,6 +352,23 @@ export default function App() {
     await SyncService.push({ projects: next });
   };
 
+  const handleDeleteAuthorAccount = async (authorEmailOrName: string) => {
+    const target = authorEmailOrName.trim().toLowerCase();
+    const nextProjects = projects.filter(
+      p => p.authorEmail?.trim().toLowerCase() !== target && p.authorName?.trim().toLowerCase() !== target
+    );
+    const nextBooks = books.filter(
+      b => b.authorEmail?.trim().toLowerCase() !== target && b.authorName?.trim().toLowerCase() !== target
+    );
+    setProjects(nextProjects);
+    setBooks(nextBooks);
+    try {
+      localStorage.setItem('faqih_projects', JSON.stringify(nextProjects));
+      localStorage.setItem('faqih_books', JSON.stringify(nextBooks));
+    } catch (e) {}
+    await SyncService.push({ projects: nextProjects, books: nextBooks });
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     const next = orders.filter(o => o.id !== orderId);
     setOrders(next);
@@ -632,6 +649,8 @@ export default function App() {
         {currentView === 'author-dashboard' && userSession.role === 'author' && (
           <AuthorDashboard
             royalties={royalties}
+            orders={orders}
+            books={books}
             siteCMS={siteCMS}
             session={userSession}
             projects={projects}
@@ -663,6 +682,7 @@ export default function App() {
             onUpdateArticles={handleUpdateArticles}
             onUpdateOrders={handleUpdateOrders}
             onDeleteProject={handleDeleteProject}
+            onDeleteAuthorAccount={handleDeleteAuthorAccount}
             onDeleteOrder={handleDeleteOrder}
             onDeleteRoyalty={handleDeleteRoyalty}
             onLogout={handleLogout}

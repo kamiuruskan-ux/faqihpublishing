@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage } from '../types';
+import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage, BookOrder, Book } from '../types';
 import { uploadToStorage } from '../lib/storageService';
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
@@ -44,6 +44,8 @@ interface AuthorDashboardProps {
   session: UserSession;
   projects: BookProject[];
   royalties?: RoyaltyRecord[];
+  orders?: BookOrder[];
+  books?: Book[];
   siteCMS?: SiteCMSConfig;
   packages?: PublishingPackage[];
   onLogout: () => void;
@@ -68,6 +70,8 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   session,
   projects,
   royalties,
+  orders = [],
+  books = [],
   siteCMS,
   packages = [],
   onLogout,
@@ -153,8 +157,64 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
       }
     });
 
-    return [...matchingFromProps, ...dynamicPrintRecords];
-  }, [royalties, session, authorProjects]);
+    // Dynamically inject real royalty records from paid bookstore orders (Toko Buku Website)
+    const dynamicOrderRecords: RoyaltyRecord[] = [];
+    (orders || []).forEach(order => {
+      const isPaidOrder = order.paymentStatus === 'Paid' || order.paymentStatus === 'Completed' || order.paymentStatus === 'Shipped';
+      if (!isPaidOrder) return;
+
+      (order.items || []).forEach((item, idx) => {
+        if (!item || !item.book) return;
+        const b = item.book;
+        const bookTitleLower = (b.title || '').toLowerCase();
+        const bookAuthorEmailLower = (b.authorEmail || '').toLowerCase();
+        const bookAuthorNameLower = (b.authorName || '').toLowerCase();
+
+        // Check if this ordered book belongs to the logged-in author
+        const isMatch = (
+          (b.authorId && session.email && b.authorId.toLowerCase() === session.email.toLowerCase()) ||
+          (bookAuthorEmailLower && authorEmails.has(bookAuthorEmailLower)) ||
+          (bookAuthorNameLower && authorNames.has(bookAuthorNameLower)) ||
+          (bookTitleLower && projectTitles.has(bookTitleLower))
+        );
+
+        if (isMatch) {
+          // Avoid duplicate if already exists in matchingFromProps or dynamicOrderRecords
+          const orderRecordId = `roy-ord-${order.id}-${idx}`;
+          const alreadyExists = matchingFromProps.some(r => r.id === orderRecordId || (r.bookTitle.toLowerCase() === bookTitleLower && r.copiesSold === item.quantity && r.totalGrossRevenue === item.quantity * b.price)) ||
+            dynamicOrderRecords.some(r => r.id === orderRecordId);
+
+          if (!alreadyExists) {
+            const copies = item.quantity || 1;
+            const unitPrice = b.price || 85000;
+            const gross = copies * unitPrice;
+            // Website sale default royalty = 20% of retail price
+            const authorRoyalty = Math.round(gross * 0.20);
+            const publisherProfit = gross - authorRoyalty;
+
+            dynamicOrderRecords.push({
+              id: orderRecordId,
+              projectId: b.projectId || 'p1',
+              authorName: b.authorName || session.authorName || 'Penulis',
+              authorEmail: b.authorEmail || session.email || '',
+              bookTitle: b.title,
+              channel: 'website',
+              copiesSold: copies,
+              unitPrice: unitPrice,
+              totalGrossRevenue: gross,
+              authorRoyaltyAmount: authorRoyalty,
+              publisherNetProfit: publisherProfit,
+              payoutStatus: order.paymentStatus === 'Completed' ? 'Lunas Ditransfer' : 'Menunggu Pencairan',
+              payoutDate: order.createdAt ? order.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
+              bankAccountDetails: 'Pencairan Otomatal Transfer Bank / E-Wallet'
+            });
+          }
+        }
+      });
+    });
+
+    return [...matchingFromProps, ...dynamicPrintRecords, ...dynamicOrderRecords];
+  }, [royalties, orders, books, session, authorProjects]);
 
   const authorTotalCopiesSold = authorRoyaltyRecords.reduce((sum, r) => sum + (r.copiesSold || 0), 0);
   const authorTotalRoyaltyAmount = authorRoyaltyRecords.reduce((sum, r) => sum + (r.authorRoyaltyAmount || 0), 0);
