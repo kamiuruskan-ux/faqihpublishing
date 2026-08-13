@@ -1,5 +1,5 @@
 import { db } from './firebaseClient';
-import { collection, getDocs, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { collection, getDocs, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ORDERS, INITIAL_ROYALTY_RECORDS, DEFAULT_SITE_CMS } from '../data/mockData';
 
 const MOCK_PROJECT_IDS = new Set(['proj-1-mock-dummy-only']);
@@ -23,8 +23,7 @@ function isDocUnchanged(collectionName: string, docId: string, itemData: any): b
 
 function filterOutMockData(items: any[], mockIds: Set<string>): any[] {
   if (!Array.isArray(items)) return [];
-  const realItems = items.filter(i => i && i.id && !mockIds.has(String(i.id)));
-  return realItems.length > 0 ? realItems : items;
+  return items.filter(i => i && i.id && !mockIds.has(String(i.id)));
 }
 
 // Helper to sanitize object fields (removes undefined or incompatible keys for NoSQL insert)
@@ -166,12 +165,14 @@ export class SyncService {
         getDocs(collection(db, 'book_orders'))
       ]);
 
+      const isDbInitialized = !cmsSnap.empty || !projectsSnap.empty || !booksSnap.empty || !royaltiesSnap.empty;
+
       let books = booksSnap.docs.map(d => {
         const data = { id: d.id, ...d.data() };
         cacheDocHash('books', d.id, sanitizeData(data));
         return data;
       }) as any[];
-      if (booksSnap.empty) {
+      if (booksSnap.empty && !isDbInitialized) {
         books = INITIAL_BOOKS;
       } else {
         books = filterOutMockData(books, MOCK_BOOK_IDS);
@@ -182,7 +183,7 @@ export class SyncService {
         cacheDocHash('book_projects', d.id, sanitizeData(data));
         return data;
       }) as any[];
-      if (projectsSnap.empty) {
+      if (projectsSnap.empty && !isDbInitialized) {
         projects = INITIAL_PROJECTS;
       } else {
         projects = filterOutMockData(projects, MOCK_PROJECT_IDS);
@@ -193,7 +194,7 @@ export class SyncService {
         cacheDocHash('publishing_packages', d.id, sanitizeData(data));
         return data;
       }).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)) as any[];
-      if (packagesSnap.empty) {
+      if (packagesSnap.empty && !isDbInitialized) {
         packages = INITIAL_PACKAGES.map((pkg, idx) => ({ ...pkg, order: idx }));
       }
 
@@ -202,7 +203,7 @@ export class SyncService {
         cacheDocHash('royalty_records', d.id, sanitizeData(data));
         return data;
       }) as any[];
-      if (royaltiesSnap.empty && INITIAL_ROYALTY_RECORDS.length > 0) {
+      if (royaltiesSnap.empty && !isDbInitialized) {
         royalties = INITIAL_ROYALTY_RECORDS;
       } else {
         royalties = filterOutMockData(royalties, MOCK_ROYALTY_IDS);
@@ -217,7 +218,7 @@ export class SyncService {
         cacheDocHash('articles', d.id, sanitizeData(data));
         return data;
       }) as any[];
-      if (articlesSnap.empty && INITIAL_ARTICLES.length > 0) {
+      if (articlesSnap.empty && !isDbInitialized) {
         articles = INITIAL_ARTICLES;
       }
 
@@ -226,7 +227,7 @@ export class SyncService {
         cacheDocHash('book_orders', d.id, sanitizeData(data));
         return data;
       }) as any[];
-      if (ordersSnap.empty && INITIAL_ORDERS.length > 0) {
+      if (ordersSnap.empty && !isDbInitialized) {
         orders = INITIAL_ORDERS;
       } else {
         orders = filterOutMockData(orders, MOCK_ORDER_IDS);
@@ -271,7 +272,7 @@ export class SyncService {
     const unsubBooks = onSnapshot(
       collection(db, 'books'),
       (snap) => {
-        if (!snap.empty && callbacks.onBooks) {
+        if (callbacks.onBooks) {
           const items = snap.docs.map(d => {
             const data = { id: d.id, ...d.data() };
             cacheDocHash('books', d.id, sanitizeData(data));
@@ -286,7 +287,7 @@ export class SyncService {
     const unsubProjects = onSnapshot(
       collection(db, 'book_projects'),
       (snap) => {
-        if (!snap.empty && callbacks.onProjects) {
+        if (callbacks.onProjects) {
           const items = snap.docs.map(d => {
             const data = normalizeProject({ id: d.id, ...d.data() });
             cacheDocHash('book_projects', d.id, sanitizeData(data));
@@ -301,7 +302,7 @@ export class SyncService {
     const unsubPackages = onSnapshot(
       collection(db, 'publishing_packages'),
       (snap) => {
-        if (!snap.empty && callbacks.onPackages) {
+        if (callbacks.onPackages) {
           const pkgs = snap.docs.map(d => {
             const data = { id: d.id, ...d.data() };
             cacheDocHash('publishing_packages', d.id, sanitizeData(data));
@@ -316,7 +317,7 @@ export class SyncService {
     const unsubRoyalties = onSnapshot(
       collection(db, 'royalty_records'),
       (snap) => {
-        if (!snap.empty && callbacks.onRoyalties) {
+        if (callbacks.onRoyalties) {
           const items = snap.docs.map(d => {
             const data = { id: d.id, ...d.data() };
             cacheDocHash('royalty_records', d.id, sanitizeData(data));
@@ -331,10 +332,10 @@ export class SyncService {
     const unsubCms = onSnapshot(
       collection(db, 'site_cms_config'),
       (snap) => {
-        if (!snap.empty && callbacks.onCms) {
+        if (callbacks.onCms) {
           const docSnap = snap.docs[0];
-          const cmsData = { ...DEFAULT_SITE_CMS, ...docSnap.data(), id: docSnap.id };
-          cacheDocHash('site_cms_config', 'default', sanitizeData(cmsData));
+          const cmsData = docSnap ? { ...DEFAULT_SITE_CMS, ...docSnap.data(), id: docSnap.id } : DEFAULT_SITE_CMS;
+          if (docSnap) cacheDocHash('site_cms_config', 'default', sanitizeData(cmsData));
           callbacks.onCms(cmsData);
         }
       },
@@ -344,7 +345,7 @@ export class SyncService {
     const unsubArticles = onSnapshot(
       collection(db, 'articles'),
       (snap) => {
-        if (!snap.empty && callbacks.onArticles) {
+        if (callbacks.onArticles) {
           const items = snap.docs.map(d => {
             const data = { id: d.id, ...d.data() };
             cacheDocHash('articles', d.id, sanitizeData(data));
@@ -359,7 +360,7 @@ export class SyncService {
     const unsubOrders = onSnapshot(
       collection(db, 'book_orders'),
       (snap) => {
-        if (!snap.empty && callbacks.onOrders) {
+        if (callbacks.onOrders) {
           const items = snap.docs.map(d => {
             const data = { id: d.id, ...d.data() };
             cacheDocHash('book_orders', d.id, sanitizeData(data));
@@ -380,25 +381,25 @@ export class SyncService {
       if (currentHash === lastApiHash) return;
       lastApiHash = currentHash;
 
-      if (Array.isArray(apiData.books) && apiData.books.length > 0 && callbacks.onBooks) {
+      if (Array.isArray(apiData.books) && callbacks.onBooks) {
         callbacks.onBooks(filterOutMockData(apiData.books, MOCK_BOOK_IDS));
       }
-      if (Array.isArray(apiData.projects) && apiData.projects.length > 0 && callbacks.onProjects) {
+      if (Array.isArray(apiData.projects) && callbacks.onProjects) {
         callbacks.onProjects(filterOutMockData(apiData.projects.map(normalizeProject), MOCK_PROJECT_IDS));
       }
-      if (Array.isArray(apiData.packages) && apiData.packages.length > 0 && callbacks.onPackages) {
+      if (Array.isArray(apiData.packages) && callbacks.onPackages) {
         callbacks.onPackages(apiData.packages);
       }
-      if (Array.isArray(apiData.royalties) && apiData.royalties.length > 0 && callbacks.onRoyalties) {
+      if (Array.isArray(apiData.royalties) && callbacks.onRoyalties) {
         callbacks.onRoyalties(filterOutMockData(apiData.royalties, MOCK_ROYALTY_IDS));
       }
       if (apiData.cms && callbacks.onCms) {
         callbacks.onCms({ ...DEFAULT_SITE_CMS, ...apiData.cms });
       }
-      if (Array.isArray(apiData.articles) && apiData.articles.length > 0 && callbacks.onArticles) {
+      if (Array.isArray(apiData.articles) && callbacks.onArticles) {
         callbacks.onArticles(apiData.articles);
       }
-      if (Array.isArray(apiData.orders) && apiData.orders.length > 0 && callbacks.onOrders) {
+      if (Array.isArray(apiData.orders) && callbacks.onOrders) {
         callbacks.onOrders(filterOutMockData(apiData.orders, MOCK_ORDER_IDS));
       }
     }, 30000);
@@ -461,9 +462,29 @@ export class SyncService {
 
   private static async syncTable(collectionName: string, items: any[]) {
     try {
-      const promises = [];
+      const promises: Promise<any>[] = [];
       let skippedCount = 0;
       let writeCount = 0;
+      let deleteCount = 0;
+
+      const currentItemIds = new Set(
+        items.map((item, idx) => String(item.id || `item_${idx}`))
+      );
+
+      // Check existing documents in Firestore to delete any removed items
+      try {
+        const existingSnap = await getDocs(collection(db, collectionName));
+        for (const docSnap of existingSnap.docs) {
+          if (!currentItemIds.has(docSnap.id)) {
+            console.log(`🔥 Deleting removed doc '${docSnap.id}' from Firestore collection '${collectionName}'`);
+            deleteCount++;
+            itemCacheMap.delete(`${collectionName}:${docSnap.id}`);
+            promises.push(deleteDoc(doc(db, collectionName, docSnap.id)));
+          }
+        }
+      } catch (err) {
+        console.warn(`Notice checking existing docs for deletion in '${collectionName}':`, err);
+      }
 
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -485,7 +506,7 @@ export class SyncService {
 
       if (promises.length > 0) {
         await Promise.all(promises);
-        console.log(`🔥 Quota Saver: ${writeCount} doc(s) updated in '${collectionName}' (${skippedCount} unchanged doc(s) skipped).`);
+        console.log(`🔥 Sync complete for '${collectionName}': ${writeCount} updated, ${deleteCount} deleted, ${skippedCount} skipped.`);
       }
     } catch (e: any) {
       console.warn(`Firestore syncTable error for ${collectionName}:`, e?.message || e);

@@ -346,10 +346,25 @@ export default function App() {
   };
 
   const handleDeleteProject = async (projectId: string) => {
-    const next = projects.filter(p => p.id !== projectId);
-    setProjects(next);
-    try { localStorage.setItem('faqih_projects', JSON.stringify(next)); } catch (e) {}
-    await SyncService.push({ projects: next });
+    const nextProjects = projects.filter(p => p.id !== projectId);
+    const nextBooks = books.filter(b => b.projectId !== projectId);
+    const nextRoyalties = royalties.filter(r => r.projectId !== projectId && r.id !== `roy-print-${projectId}`);
+
+    setProjects(nextProjects);
+    setBooks(nextBooks);
+    setRoyalties(nextRoyalties);
+
+    try {
+      localStorage.setItem('faqih_projects', JSON.stringify(nextProjects));
+      localStorage.setItem('faqih_books', JSON.stringify(nextBooks));
+      localStorage.setItem('faqih_royalties', JSON.stringify(nextRoyalties));
+    } catch (e) {}
+
+    await SyncService.push({
+      projects: nextProjects,
+      books: nextBooks,
+      royalties: nextRoyalties
+    });
   };
 
   const handleDeleteAuthorAccount = async (authorEmailOrName: string) => {
@@ -360,13 +375,25 @@ export default function App() {
     const nextBooks = books.filter(
       b => b.authorEmail?.trim().toLowerCase() !== target && b.authorName?.trim().toLowerCase() !== target
     );
+    const nextRoyalties = royalties.filter(
+      r => r.authorEmail?.trim().toLowerCase() !== target && r.authorName?.trim().toLowerCase() !== target
+    );
+
     setProjects(nextProjects);
     setBooks(nextBooks);
+    setRoyalties(nextRoyalties);
+
     try {
       localStorage.setItem('faqih_projects', JSON.stringify(nextProjects));
       localStorage.setItem('faqih_books', JSON.stringify(nextBooks));
+      localStorage.setItem('faqih_royalties', JSON.stringify(nextRoyalties));
     } catch (e) {}
-    await SyncService.push({ projects: nextProjects, books: nextBooks });
+
+    await SyncService.push({
+      projects: nextProjects,
+      books: nextBooks,
+      royalties: nextRoyalties
+    });
   };
 
   const handleDeleteOrder = async (orderId: string) => {
