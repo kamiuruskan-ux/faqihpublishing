@@ -1,35 +1,10 @@
 import React, { useState } from 'react';
-import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode, MessageSquare, Mail, Send, Copy, ExternalLink } from 'lucide-react';
-import { SiteCMSConfig } from '../types';
+import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode, MessageSquare, Mail, Send, Copy, ExternalLink, Download, Loader2, Sparkles } from 'lucide-react';
+import { SiteCMSConfig, InvoiceData, InvoiceItem } from '../types';
 import { sendInvoiceViaWhatsApp, generateEmailInvoiceData } from '../lib/invoiceNotificationService';
+import { downloadInvoiceElementAsPdf } from '../lib/pdfInvoiceGenerator';
 
-export interface InvoiceItem {
-  description: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
-}
-
-export interface InvoiceData {
-  invoiceNumber: string;
-  invoiceDate: string;
-  verifiedDate?: string;
-  customerName: string;
-  customerEmail?: string;
-  customerPhone?: string;
-  customerAddress?: string;
-  paymentMethod?: string;
-  paymentStatus: 'LUNAS' | 'VERIFIED' | 'PENDING';
-  items: InvoiceItem[];
-  subtotal: number;
-  discount?: number;
-  discountNote?: string;
-  totalAmount: number;
-  paymentType: 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER';
-  bookTitle?: string;
-  projectNumber?: string | number;
-  notes?: string;
-}
+export type { InvoiceData, InvoiceItem };
 
 interface InvoiceModalProps {
   isOpen: boolean;
@@ -47,6 +22,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [copiedEmailText, setCopiedEmailText] = useState(false);
   const [emailSentStatus, setEmailSentStatus] = useState<string | null>(null);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   if (!isOpen || !invoiceData) return null;
 
@@ -75,124 +51,28 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     window.print();
   };
 
-  const handleDownloadInvoice = () => {
-    if (!invoiceData) return;
-    const statusBadgeHtml = isPaid 
-      ? '<div class="status" style="background:#dcfce7; color:#166534; padding:4px 12px; border-radius:99px; font-weight:bold; font-size:12px;">✓ LUNAS / VERIFIED</div>'
-      : '<div class="status" style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:99px; font-weight:bold; font-size:12px;">⏳ BELUM BAYAR / PENDING</div>';
+  const handleDownloadPdf = async () => {
+    if (!invoiceData || isGeneratingPdf) return;
+    const element = document.getElementById('printable-invoice-sheet');
+    if (!element) {
+      alert('Elemen invoice tidak ditemukan. Menggunakan print browser...');
+      window.print();
+      return;
+    }
 
-    const stampHtml = isPaid
-      ? '<div class="stamp" style="border: 2px solid #16a34a; color:#166534; padding:6px 16px; font-weight:bold; transform:rotate(-3deg); display:inline-block; text-transform:uppercase;">LUNAS - PAID</div>'
-      : '<div class="stamp" style="border: 2px solid #d97706; color:#b45309; padding:6px 16px; font-weight:bold; transform:rotate(-3deg); display:inline-block; text-transform:uppercase;">BELUM BAYAR - PENDING</div>';
-
-    const totalLabelText = isPaid ? 'TOTAL DIBAYAR:' : 'TOTAL TAGIHAN:';
-    const totalColorStyle = isPaid ? 'color:#15803d;' : 'color:#b45309;';
-    const footerVerifyText = isPaid 
-      ? '<span style="color:#16a34a; font-weight:bold;">★ TERVERIFIKASI SISTEM KEUANGAN REDAKSI ★</span>'
-      : '<span style="color:#d97706; font-weight:bold;">★ MENUNGGU VERIFIKASI PEMBAYARAN ★</span>';
-
-    const invoiceHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <title>Invoice ${invoiceData.invoiceNumber} - ${companyName}</title>
-        <style>
-          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 30px; color: #0f172a; max-width: 800px; margin: 0 auto; background: #fff; }
-          .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px; }
-          .title { font-size: 24px; font-weight: bold; color: #0284c7; }
-          .company { font-size: 18px; font-weight: bold; text-transform: uppercase; }
-          .meta-box { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
-          th { background: #f1f5f9; padding: 10px; text-align: left; border-bottom: 2px solid #334155; }
-          td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
-          .total-box { text-align: right; font-size: 14px; background: #f8fafc; padding: 15px; border-radius: 12px; }
-          .grand-total { font-size: 18px; font-weight: bold; }
-          .footer { margin-top: 30px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div>
-            <div class="company">${companyName}</div>
-            <div style="font-size:12px; color:#64748b; margin-top:4px;">${companyAddress}</div>
-            <div style="font-size:11px; color:#94a3b8; font-family:monospace;">${companyContact}</div>
-          </div>
-          <div style="text-align:right;">
-            ${statusBadgeHtml}
-            <div class="title" style="margin-top:6px;">INVOICE</div>
-            <div style="font-weight:bold; font-size:13px; font-family:monospace;">No: ${invoiceData.invoiceNumber}</div>
-          </div>
-        </div>
-
-        <div class="meta-box">
-          <div>
-            <strong>Ditujukan Kepada:</strong><br/>
-            <span style="font-size:15px; font-weight:bold;">${invoiceData.customerName}</span><br/>
-            ${invoiceData.customerEmail ? `${invoiceData.customerEmail}<br/>` : ''}
-            ${invoiceData.customerPhone ? `${invoiceData.customerPhone}<br/>` : ''}
-            ${invoiceData.customerAddress ? `${invoiceData.customerAddress}` : ''}
-          </div>
-          <div style="text-align:right; font-family:monospace;">
-            <strong>Tanggal Invoice:</strong> ${invoiceData.invoiceDate}<br/>
-            ${isPaid && invoiceData.verifiedDate ? `<span style="color:#15803d;"><strong>Tanggal ACC Lunas:</strong> ${invoiceData.verifiedDate}</span><br/>` : ''}
-            ${!isPaid ? `<span style="color:#b45309;"><strong>Status:</strong> Menunggu Pembayaran</span><br/>` : ''}
-            ${invoiceData.paymentMethod ? `<strong>Metode:</strong> ${invoiceData.paymentMethod}<br/>` : ''}
-            ${invoiceData.bookTitle ? `<span style="font-family:sans-serif; font-weight:600;">Naskah: "${invoiceData.bookTitle}"</span>` : ''}
-          </div>
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>No</th>
-              <th>Deskripsi Layanan / Produk</th>
-              <th style="text-align:center;">Qty</th>
-              <th style="text-align:right;">Harga Satuan (Rp)</th>
-              <th style="text-align:right;">Subtotal (Rp)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${invoiceData.items.map((item, idx) => `
-              <tr>
-                <td>${idx + 1}</td>
-                <td><strong>${item.description}</strong></td>
-                <td style="text-align:center;">${item.quantity}</td>
-                <td style="text-align:right;">${item.unitPrice.toLocaleString('id-ID')}</td>
-                <td style="text-align:right;"><strong>${item.total.toLocaleString('id-ID')}</strong></td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-
-        <div class="total-box">
-          <div>Subtotal: <strong>Rp ${invoiceData.subtotal.toLocaleString('id-ID')}</strong></div>
-          ${invoiceData.discount ? `<div style="color:#15803d;">Diskon: <strong>- Rp ${invoiceData.discount.toLocaleString('id-ID')}</strong></div>` : ''}
-          <div class="grand-total" style="margin-top:8px; ${totalColorStyle}">${totalLabelText} Rp ${invoiceData.totalAmount.toLocaleString('id-ID')}</div>
-        </div>
-
-        <div class="footer">
-          <div>
-            <strong>${companyName.toUpperCase()}</strong><br/>
-            ${footerVerifyText}
-          </div>
-          <div style="text-align:right;">
-            ${stampHtml}
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([invoiceHtml], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Invoice_${invoiceData.invoiceNumber}_${invoiceData.customerName.replace(/\s+/g, '_')}.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setIsGeneratingPdf(true);
+    try {
+      const success = await downloadInvoiceElementAsPdf(element, invoiceData, companyName);
+      if (!success) {
+        // Fallback to window.print
+        window.print();
+      }
+    } catch (err) {
+      console.error('Download PDF error:', err);
+      window.print();
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   return (
@@ -270,21 +150,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
               <button
                 type="button"
-                onClick={handleDownloadInvoice}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs flex items-center gap-1.5 transition border border-slate-700"
-                title="Unduh berkas invoice HTML/Dokumen"
+                disabled={isGeneratingPdf}
+                onClick={handleDownloadPdf}
+                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-md shadow-sky-600/20"
+                title="Unduh invoice dalam format dokumen PDF"
               >
-                <FileText className="w-4 h-4 text-sky-400" />
-                <span className="hidden sm:inline">Unduh</span>
+                {isGeneratingPdf ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Membuat PDF...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 text-sky-200" />
+                    <span>Unduh PDF</span>
+                  </>
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={handlePrint}
                 className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-lg shadow-amber-500/20"
+                title="Cetak langsung atau simpan via Print Dialog"
               >
                 <Printer className="w-4 h-4" />
-                <span>Cetak PDF</span>
+                <span>Cetak</span>
               </button>
 
               <button

@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
-import { Book, RoyaltyRecord, BookProject, PublishingPackage, BookOrder, UserSession, SiteCMSConfig } from '../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Book, RoyaltyRecord, BookProject, PublishingPackage, BookOrder, UserSession, SiteCMSConfig, InvoiceData, InvoiceItem } from '../types';
 import { INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from '../data/mockData';
-import { InvoiceModal, InvoiceData } from './InvoiceModal';
+import { InvoiceModal } from './InvoiceModal';
+import { sendInvoiceViaWhatsApp } from '../lib/invoiceNotificationService';
 import { 
   BarChart3, 
   DollarSign, 
@@ -36,7 +37,14 @@ import {
   Users,
   RotateCcw,
   Lock,
-  Trash2
+  Trash2,
+  Edit3,
+  MessageSquare,
+  Mail,
+  FileCheck,
+  FileDown,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
 
 interface AdminFinancialRoyaltyManagerProps {
@@ -85,9 +93,99 @@ const INITIAL_CUSTOM_EXPENSES: CustomExpenseRecord[] = [
   }
 ];
 
+const INITIAL_MANUAL_INVOICES: InvoiceData[] = [
+  {
+    id: 'inv-man-3675',
+    invoiceNumber: 'INV-MANUAL/FKP/2026/3675',
+    invoiceDate: '25 Agustus 2026',
+    verifiedDate: '25 Agustus 2026',
+    customerName: 'Israini',
+    customerEmail: 'israini.author@gmail.com',
+    customerPhone: '+62 822-5940-9730',
+    customerAddress: 'Palu, Sulawesi Tengah',
+    paymentMethod: 'Transfer Bank BCA',
+    paymentStatus: 'VERIFIED',
+    items: [
+      {
+        description: 'Biaya Paket Penerbitan Buku',
+        quantity: 1,
+        unitPrice: 1500000,
+        total: 1500000
+      }
+    ],
+    subtotal: 1500000,
+    discount: 0,
+    totalAmount: 1500000,
+    paymentType: 'PUBLISHING_FEE',
+    bookTitle: 'Kumpulan Naskah Israini',
+    notes: 'Terverifikasi sistem keuangan redaksi CV Faqih Karya Publishing. Lunas transfer BCA.',
+    createdAt: '2026-08-25T08:30:00.000Z'
+  },
+  {
+    id: 'inv-man-2841',
+    invoiceNumber: 'INV-MANUAL/FKP/2026/2841',
+    invoiceDate: '24 Agustus 2026',
+    verifiedDate: '24 Agustus 2026',
+    customerName: 'Dr. Hendra Wijaya, M.Pd.',
+    customerEmail: 'hendra.wijaya@univ.ac.id',
+    customerPhone: '0812-4455-6677',
+    customerAddress: 'Jl. Kaliurang KM 9, Sleman, D.I. Yogyakarta',
+    paymentMethod: 'Transfer Bank Mandiri',
+    paymentStatus: 'VERIFIED',
+    items: [
+      {
+        description: 'Cetak Tambahan Buku Penulis (100 Eks, Bookpaper 72gr, Softcover)',
+        quantity: 100,
+        unitPrice: 28500,
+        total: 2850000
+      },
+      {
+        description: 'Pengurusan Sertifikat HKI / Hak Cipta Kemenkumham',
+        quantity: 1,
+        unitPrice: 400000,
+        total: 400000
+      }
+    ],
+    subtotal: 3250000,
+    discount: 0,
+    totalAmount: 3250000,
+    paymentType: 'AUTHOR_PRINT_ORDER',
+    bookTitle: 'Pengembangan Kurikulum Berbasis AI',
+    notes: 'Proses cetak 100 eksemplar & sertifikat HKI resmi.',
+    createdAt: '2026-08-24T14:15:00.000Z'
+  },
+  {
+    id: 'inv-man-1904',
+    invoiceNumber: 'INV-MANUAL/FKP/2026/1904',
+    invoiceDate: '23 Agustus 2026',
+    customerName: 'Siti Rahmawati, S.Hum.',
+    customerEmail: 'siti.rahmawati@gmail.com',
+    customerPhone: '0852-9988-1122',
+    customerAddress: 'Makassar, Sulawesi Selatan',
+    paymentMethod: 'Transfer Bank BRI',
+    paymentStatus: 'PENDING',
+    items: [
+      {
+        description: 'Paket Penerbitan Standar ISBN & Proofreading Eksklusif',
+        quantity: 1,
+        unitPrice: 1850000,
+        total: 1850000
+      }
+    ],
+    subtotal: 1850000,
+    discount: 100000,
+    discountNote: 'Voucher Penulis Baru',
+    totalAmount: 1750000,
+    paymentType: 'PUBLISHING_FEE',
+    bookTitle: 'Geliat Sastra Pesisir Timur',
+    notes: 'Menunggu konfirmasi bukti transfer rekening BRI redaksi.',
+    createdAt: '2026-08-23T10:00:00.000Z'
+  }
+];
+
 export interface AutoIngestedTransaction {
   id: string;
-  sourceType: 'paket_terbit' | 'toko_buku' | 'cetak_penulis' | 'omnichannel';
+  sourceType: 'paket_terbit' | 'toko_buku' | 'cetak_penulis' | 'omnichannel' | 'manual_invoice';
   sourceTitle: string;
   invoiceNumber: string;
   payerName: string;
@@ -101,6 +199,7 @@ export interface AutoIngestedTransaction {
   note?: string;
   rawProject?: BookProject;
   rawOrder?: BookOrder;
+  rawInvoice?: InvoiceData;
 }
 
 export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManagerProps> = ({
@@ -119,16 +218,45 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 }) => {
   const isSuperAdmin = userSession?.role === 'superadmin';
 
-  // Manual Invoice Creation State & Invoice Modal State
+  // Manual Invoices History State (Persistent in localStorage)
+  const [manualInvoices, setManualInvoices] = useState<InvoiceData[]>(() => {
+    try {
+      const saved = localStorage.getItem('faqih_manual_invoices');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      return INITIAL_MANUAL_INVOICES;
+    } catch (e) {
+      return INITIAL_MANUAL_INVOICES;
+    }
+  });
+
+  // Sync to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('faqih_manual_invoices', JSON.stringify(manualInvoices));
+    } catch (e) {
+      console.error('Failed saving manual invoices:', e);
+    }
+  }, [manualInvoices]);
+
+  // Manual Invoice Creation & Editing State
   const [showManualInvoiceModal, setShowManualInvoiceModal] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
+
+  // Filters for Manual Invoices
+  const [manualInvoiceSearchQuery, setManualInvoiceSearchQuery] = useState('');
+  const [manualInvoiceStatusFilter, setManualInvoiceStatusFilter] = useState<'Semua' | 'Lunas' | 'Pending'>('Semua');
+  const [manualInvoiceTypeFilter, setManualInvoiceTypeFilter] = useState<string>('Semua');
 
   const [manualInvoiceForm, setManualInvoiceForm] = useState({
     customerName: '',
     customerEmail: '',
     customerPhone: '',
     customerAddress: '',
-    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER',
+    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER',
     invoiceNumber: '',
     bookTitle: '',
     paymentStatus: 'VERIFIED' as 'LUNAS' | 'VERIFIED' | 'PENDING',
@@ -141,6 +269,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
   });
 
   const handleOpenManualInvoiceModal = () => {
+    setEditingInvoiceId(null);
     const year = new Date().getFullYear();
     const rand = Math.floor(1000 + Math.random() * 9000);
     setManualInvoiceForm({
@@ -158,6 +287,31 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       items: [
         { description: 'Biaya Paket Penerbitan Buku', quantity: 1, unitPrice: 1500000 }
       ]
+    });
+    setShowManualInvoiceModal(true);
+  };
+
+  const handleEditManualInvoice = (invoice: InvoiceData) => {
+    setEditingInvoiceId(invoice.id || invoice.invoiceNumber);
+    setManualInvoiceForm({
+      customerName: invoice.customerName,
+      customerEmail: invoice.customerEmail || '',
+      customerPhone: invoice.customerPhone || '',
+      customerAddress: invoice.customerAddress || '',
+      paymentType: (invoice.paymentType as any) || 'PUBLISHING_FEE',
+      invoiceNumber: invoice.invoiceNumber,
+      bookTitle: invoice.bookTitle || '',
+      paymentStatus: (invoice.paymentStatus as any) || 'VERIFIED',
+      paymentMethod: invoice.paymentMethod || 'Transfer Bank BCA',
+      discount: invoice.discount || 0,
+      notes: invoice.notes || '',
+      items: invoice.items && invoice.items.length > 0 
+        ? invoice.items.map(it => ({
+            description: it.description,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice
+          }))
+        : [{ description: 'Biaya Layanan Penerbitan', quantity: 1, unitPrice: invoice.totalAmount }]
     });
     setShowManualInvoiceModal(true);
   };
@@ -184,6 +338,33 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     });
   };
 
+  const handleDeleteManualInvoice = (invId?: string, invNum?: string) => {
+    if (!invId && !invNum) return;
+    if (window.confirm(`Yakin ingin menghapus invoice #${invNum} dari riwayat?`)) {
+      setManualInvoices(prev => prev.filter(inv => inv.id !== invId && inv.invoiceNumber !== invNum));
+      if (onUpdateOrders) {
+        onUpdateOrders(orders.filter(o => o.invoiceNumber !== invNum));
+      }
+    }
+  };
+
+  const handleToggleInvoiceStatus = (invId?: string, currentStatus?: string) => {
+    const isNowPending = (currentStatus || '').toUpperCase() === 'PENDING';
+    const newStatus = isNowPending ? 'VERIFIED' : 'PENDING';
+    const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    setManualInvoices(prev => prev.map(inv => {
+      if (inv.id === invId || inv.invoiceNumber === invId) {
+        return {
+          ...inv,
+          paymentStatus: newStatus as any,
+          verifiedDate: newStatus === 'VERIFIED' ? todayStr : undefined
+        };
+      }
+      return inv;
+    }));
+  };
+
   const handleSubmitManualInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualInvoiceForm.customerName.trim()) {
@@ -201,7 +382,8 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     );
     const totalAmount = Math.max(0, subtotal - (Number(manualInvoiceForm.discount) || 0));
 
-    const createdInvoice: InvoiceData = {
+    const invoiceRecord: InvoiceData = {
+      id: editingInvoiceId || `inv-man-${Date.now()}`,
       invoiceNumber: manualInvoiceForm.invoiceNumber || `INV-MANUAL/FKP/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`,
       invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
       verifiedDate: manualInvoiceForm.paymentStatus !== 'PENDING' ? new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : undefined,
@@ -222,21 +404,37 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       totalAmount,
       paymentType: manualInvoiceForm.paymentType,
       bookTitle: manualInvoiceForm.bookTitle,
-      notes: manualInvoiceForm.notes
+      notes: manualInvoiceForm.notes,
+      updatedAt: new Date().toISOString()
     };
 
-    // Store order record
+    if (editingInvoiceId) {
+      // Update existing record in history
+      setManualInvoices(prev => prev.map(inv => 
+        (inv.id === editingInvoiceId || inv.invoiceNumber === invoiceRecord.invoiceNumber) 
+          ? invoiceRecord 
+          : inv
+      ));
+      alert(`✓ Invoice #${invoiceRecord.invoiceNumber} berhasil diperbarui!`);
+    } else {
+      // Add new record to history
+      invoiceRecord.createdAt = new Date().toISOString();
+      setManualInvoices(prev => [invoiceRecord, ...prev]);
+      alert(`✓ Invoice Manual #${invoiceRecord.invoiceNumber} berhasil diterbitkan dan disimpan ke riwayat!`);
+    }
+
+    // Sync with order records if handler provided
     const dummyBook: Book = {
       id: 'custom-item',
-      title: createdInvoice.bookTitle || createdInvoice.items[0]?.description || 'Layanan / Penjualan Custom',
+      title: invoiceRecord.bookTitle || invoiceRecord.items[0]?.description || 'Layanan / Penjualan Custom',
       slug: 'custom-item',
       authorId: 'auth-custom',
-      authorName: createdInvoice.customerName,
-      price: createdInvoice.totalAmount,
+      authorName: invoiceRecord.customerName,
+      price: invoiceRecord.totalAmount,
       coverImage: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
       categories: ['Umum'],
       category: 'Umum',
-      synopsis: createdInvoice.notes || 'Invoice Manual Faqih Publishing',
+      synopsis: invoiceRecord.notes || 'Invoice Manual Faqih Publishing',
       pageCount: 100,
       bookSize: '14 x 20 cm',
       isbn: '-',
@@ -249,44 +447,51 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     };
 
     const newOrderRecord: BookOrder = {
-      id: `ord-man-${Date.now()}`,
-      invoiceNumber: createdInvoice.invoiceNumber,
-      customerName: createdInvoice.customerName,
-      customerEmail: createdInvoice.customerEmail,
-      customerPhone: createdInvoice.customerPhone,
-      shippingAddress: createdInvoice.customerAddress || '-',
+      id: `ord-man-${invoiceRecord.id || Date.now()}`,
+      invoiceNumber: invoiceRecord.invoiceNumber,
+      customerName: invoiceRecord.customerName,
+      customerEmail: invoiceRecord.customerEmail || '',
+      customerPhone: invoiceRecord.customerPhone || '',
+      shippingAddress: invoiceRecord.customerAddress || '-',
       province: 'DI Yogyakarta',
       city: 'Yogyakarta',
       postalCode: '55000',
       courier: 'Pickup / Direct Express',
       courierCost: 0,
       shippingCost: 0,
-      subtotal,
-      totalAmount,
-      grandTotal: totalAmount,
+      subtotal: invoiceRecord.subtotal,
+      totalAmount: invoiceRecord.totalAmount,
+      grandTotal: invoiceRecord.totalAmount,
       items: [
         {
           book: dummyBook,
           quantity: 1
         }
       ],
-      paymentMethod: createdInvoice.paymentMethod,
-      paymentStatus: createdInvoice.paymentStatus === 'PENDING' ? 'Pending' : 'Paid',
+      paymentMethod: invoiceRecord.paymentMethod || 'Transfer Bank BCA',
+      paymentStatus: invoiceRecord.paymentStatus === 'PENDING' ? 'Pending' : 'Paid',
       createdAt: new Date().toISOString(),
-      notes: `Invoice Manual (${createdInvoice.paymentType}): ${createdInvoice.notes || ''}`
+      notes: `Invoice Manual (${invoiceRecord.paymentType}): ${invoiceRecord.notes || ''}`
     };
 
     if (onUpdateOrders) {
-      onUpdateOrders([newOrderRecord, ...orders]);
+      const existingIdx = orders.findIndex(o => o.invoiceNumber === invoiceRecord.invoiceNumber);
+      if (existingIdx >= 0) {
+        const updated = [...orders];
+        updated[existingIdx] = newOrderRecord;
+        onUpdateOrders(updated);
+      } else {
+        onUpdateOrders([newOrderRecord, ...orders]);
+      }
     }
 
     setShowManualInvoiceModal(false);
-    setInvoiceModalData(createdInvoice);
-    alert(`✓ Invoice Manual #${createdInvoice.invoiceNumber} berhasil diterbitkan!`);
+    setEditingInvoiceId(null);
+    setInvoiceModalData(invoiceRecord);
   };
 
-  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'income_statement' | 'cash_flow' | 'expense_ledger' | 'auto_ledger' | 'royalty_ledger'>(
-    userSession?.role === 'superadmin' ? 'overview' : 'auto_ledger'
+  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'income_statement' | 'cash_flow' | 'expense_ledger' | 'auto_ledger' | 'royalty_ledger' | 'manual_invoices'>(
+    userSession?.role === 'superadmin' ? 'overview' : 'manual_invoices'
   );
   const [periodFilter, setPeriodFilter] = useState<'semua' | 'bulan_ini' | 'bulan_lalu' | 'triwulan' | 'tahun_2026'>('semua');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -646,6 +851,59 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     });
   }, [combinedRoyaltyRecords, periodFilter, statusFilter, searchQuery]);
 
+  // Manual Invoices Filtered for Manual Invoices History Tab
+  const filteredManualInvoices = useMemo(() => {
+    return (manualInvoices || []).filter(inv => {
+      // Search
+      if (manualInvoiceSearchQuery.trim()) {
+        const q = manualInvoiceSearchQuery.toLowerCase();
+        const matchesNum = (inv.invoiceNumber || '').toLowerCase().includes(q);
+        const matchesName = (inv.customerName || '').toLowerCase().includes(q);
+        const matchesPhone = (inv.customerPhone || '').toLowerCase().includes(q);
+        const matchesEmail = (inv.customerEmail || '').toLowerCase().includes(q);
+        const matchesBook = (inv.bookTitle || '').toLowerCase().includes(q);
+        const matchesItem = (inv.items || []).some(it => it.description.toLowerCase().includes(q));
+        if (!matchesNum && !matchesName && !matchesPhone && !matchesEmail && !matchesBook && !matchesItem) {
+          return false;
+        }
+      }
+
+      // Status
+      if (manualInvoiceStatusFilter === 'Lunas') {
+        if (inv.paymentStatus === 'PENDING') return false;
+      } else if (manualInvoiceStatusFilter === 'Pending') {
+        if (inv.paymentStatus !== 'PENDING') return false;
+      }
+
+      // Type
+      if (manualInvoiceTypeFilter !== 'Semua') {
+        if (inv.paymentType !== manualInvoiceTypeFilter) return false;
+      }
+
+      return true;
+    });
+  }, [manualInvoices, manualInvoiceSearchQuery, manualInvoiceStatusFilter, manualInvoiceTypeFilter]);
+
+  const manualInvoiceStats = useMemo(() => {
+    const totalCount = filteredManualInvoices.length;
+    const totalGross = filteredManualInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    const paidInvoices = filteredManualInvoices.filter(inv => inv.paymentStatus !== 'PENDING');
+    const paidCount = paidInvoices.length;
+    const paidAmount = paidInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+    const pendingInvoices = filteredManualInvoices.filter(inv => inv.paymentStatus === 'PENDING');
+    const pendingCount = pendingInvoices.length;
+    const pendingAmount = pendingInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+
+    return {
+      totalCount,
+      totalGross,
+      paidCount,
+      paidAmount,
+      pendingCount,
+      pendingAmount
+    };
+  }, [filteredManualInvoices]);
+
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expAmount || expAmount <= 0) {
@@ -925,6 +1183,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
             { id: 'overview', label: 'Ringkasan Eksekutif', icon: PieChart, superOnly: true },
             { id: 'income_statement', label: 'Laba Rugi (P&L)', icon: FileText, superOnly: true },
             { id: 'cash_flow', label: 'Arus Kas', icon: Landmark, superOnly: true },
+            { id: 'manual_invoices', label: 'Riwayat Invoice Manual', icon: FileCheck, badge: manualInvoices.length },
             { id: 'expense_ledger', label: 'Pengeluaran (OpEx)', icon: ArrowDownRight, superOnly: true, badge: customExpenses.length },
             { id: 'auto_ledger', label: 'Pembayaran Terverifikasi', icon: Receipt, badge: filteredAutoTransactions.length },
             { id: 'royalty_ledger', label: 'Royalti Penulis', icon: Wallet }
@@ -1763,6 +2022,313 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
         </div>
       )}
 
+      {/* SUB-TAB 6: RIWAYAT PEMBUATAN INVOICE MANUAL (EDITABLE HISTORY) */}
+      {activeSubTab === 'manual_invoices' && (
+        <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6 shadow-xl animate-fadeIn">
+          
+          {/* Header & New Invoice Button */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <FileCheck className="w-3.5 h-3.5" />
+                  Modul Invoice Manual
+                </span>
+                <span className="text-slate-400 text-xs font-medium">
+                  • {manualInvoices.length} Invoice Tersimpan
+                </span>
+              </div>
+              <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                Riwayat & Arsip Invoice Manual
+              </h3>
+              <p className="text-xs text-slate-400 max-w-2xl">
+                Daftar seluruh invoice resmi yang diterbitkan secara manual. Anda dapat mengedit rincian tagihan, memperbarui status lunas, mengunduh file PDF resolusi tinggi, atau mengirimkan nota tagihan ke WhatsApp penulis/pelanggan.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                onClick={handleOpenManualInvoiceModal}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-500/25 transition-all active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Terbitkan Invoice Baru</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Metrics Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-1">
+              <div className="flex items-center justify-between text-slate-400 text-xs">
+                <span>Total Seluruh Invoice</span>
+                <Receipt className="w-4 h-4 text-sky-400" />
+              </div>
+              <p className="text-xl font-serif font-black text-white">
+                {manualInvoiceStats.totalCount} <span className="text-xs font-sans text-slate-400 font-normal">Faktur</span>
+              </p>
+              <p className="text-xs text-sky-400 font-mono">
+                Rp {manualInvoiceStats.totalGross.toLocaleString('id-ID')}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-emerald-900/30 space-y-1">
+              <div className="flex items-center justify-between text-emerald-400 text-xs">
+                <span>Status Terverifikasi / Lunas</span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              </div>
+              <p className="text-xl font-serif font-black text-emerald-300">
+                {manualInvoiceStats.paidCount} <span className="text-xs font-sans text-slate-400 font-normal">Invoice</span>
+              </p>
+              <p className="text-xs text-emerald-400 font-mono font-bold">
+                Rp {manualInvoiceStats.paidAmount.toLocaleString('id-ID')}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-amber-900/30 space-y-1">
+              <div className="flex items-center justify-between text-amber-400 text-xs">
+                <span>Menunggu Pembayaran (Pending)</span>
+                <Clock className="w-4 h-4 text-amber-400" />
+              </div>
+              <p className="text-xl font-serif font-black text-amber-300">
+                {manualInvoiceStats.pendingCount} <span className="text-xs font-sans text-slate-400 font-normal">Invoice</span>
+              </p>
+              <p className="text-xs text-amber-400 font-mono font-bold">
+                Rp {manualInvoiceStats.pendingAmount.toLocaleString('id-ID')}
+              </p>
+            </div>
+          </div>
+
+          {/* Search & Filters Bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-950/60 p-3 rounded-2xl border border-slate-800">
+            {/* Search Input */}
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={manualInvoiceSearchQuery}
+                onChange={(e) => setManualInvoiceSearchQuery(e.target.value)}
+                placeholder="Cari no. invoice, nama pelanggan, nomor WhatsApp, atau judul buku..."
+                className="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:border-sky-500"
+              />
+              {manualInvoiceSearchQuery && (
+                <button
+                  onClick={() => setManualInvoiceSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Status Filter */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] text-slate-400 font-medium mr-1">Status:</span>
+              {(['Semua', 'Lunas', 'Pending'] as const).map(st => (
+                <button
+                  key={st}
+                  onClick={() => setManualInvoiceStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    manualInvoiceStatusFilter === st
+                      ? 'bg-sky-500 text-slate-950 font-bold shadow'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+
+            {/* Type Filter */}
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={manualInvoiceTypeFilter}
+                onChange={(e) => setManualInvoiceTypeFilter(e.target.value)}
+                className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
+              >
+                <option value="Semua">Semua Kategori</option>
+                <option value="PUBLISHING_FEE">Paket Penerbitan</option>
+                <option value="AUTHOR_PRINT_ORDER">Cetak Penulis</option>
+                <option value="STORE_ORDER">Penjualan Buku</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Invoices History Table */}
+          <div className="overflow-x-auto rounded-2xl border border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-950 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-800">
+                <tr>
+                  <th className="py-3.5 px-4">No. Invoice & Tanggal</th>
+                  <th className="py-3.5 px-4">Pelanggan / Penulis</th>
+                  <th className="py-3.5 px-4">Rincian Item & Naskah</th>
+                  <th className="py-3.5 px-4">Total Tagihan</th>
+                  <th className="py-3.5 px-4">Status & Pembayaran</th>
+                  <th className="py-3.5 px-4 text-right">Aksi Kelola</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 text-slate-300">
+                {filteredManualInvoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-12 text-center text-slate-500 italic">
+                      <Receipt className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
+                      Belum ada data invoice manual yang cocok dengan filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredManualInvoices.map((inv) => {
+                    const isPaid = inv.paymentStatus !== 'PENDING';
+                    const itemsCount = inv.items?.length || 1;
+                    const firstItem = inv.items?.[0]?.description || 'Layanan Penerbitan';
+
+                    return (
+                      <tr key={inv.id || inv.invoiceNumber} className="hover:bg-slate-800/40 transition-all group">
+                        
+                        {/* No Invoice & Date */}
+                        <td className="py-3.5 px-4">
+                          <button
+                            onClick={() => setInvoiceModalData(inv)}
+                            className="font-mono font-bold text-sky-400 hover:text-sky-300 hover:underline flex items-center gap-1.5 text-left"
+                            title="Klik untuk melihat invoice resmi"
+                          >
+                            <span>{inv.invoiceNumber}</span>
+                            <ExternalLink className="w-3 h-3 opacity-60" />
+                          </button>
+                          <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-slate-500" />
+                            <span>{inv.invoiceDate || '25 Agustus 2026'}</span>
+                          </div>
+                          {inv.paymentType && (
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                              {inv.paymentType === 'PUBLISHING_FEE' ? 'Paket Terbit' : inv.paymentType === 'AUTHOR_PRINT_ORDER' ? 'Cetak Penulis' : 'Toko Buku'}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Customer Info */}
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white text-sm">{inv.customerName}</div>
+                          {inv.customerPhone && (
+                            <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3 text-emerald-400" />
+                              <span>{inv.customerPhone}</span>
+                            </div>
+                          )}
+                          {inv.customerEmail && (
+                            <div className="text-[11px] text-slate-500 flex items-center gap-1 truncate max-w-[180px]">
+                              <Mail className="w-3 h-3 text-slate-500" />
+                              <span className="truncate">{inv.customerEmail}</span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Items & Book details */}
+                        <td className="py-3.5 px-4 max-w-xs">
+                          {inv.bookTitle && (
+                            <div className="font-semibold text-amber-300/90 text-xs truncate mb-1 flex items-center gap-1">
+                              <BookOpen className="w-3 h-3 text-amber-400 shrink-0" />
+                              <span className="truncate">{inv.bookTitle}</span>
+                            </div>
+                          )}
+                          <div className="text-[11px] text-slate-300 line-clamp-1">
+                            {firstItem}
+                          </div>
+                          {itemsCount > 1 && (
+                            <span className="text-[10px] text-slate-500">
+                              +{itemsCount - 1} item lainnya
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Total Amount */}
+                        <td className="py-3.5 px-4 font-mono">
+                          <div className="text-sm font-black text-emerald-400">
+                            Rp {inv.totalAmount.toLocaleString('id-ID')}
+                          </div>
+                          {inv.discount && inv.discount > 0 ? (
+                            <div className="text-[10px] text-rose-400">
+                              Diskon: Rp {inv.discount.toLocaleString('id-ID')}
+                            </div>
+                          ) : null}
+                        </td>
+
+                        {/* Status & Payment Method */}
+                        <td className="py-3.5 px-4">
+                          <button
+                            onClick={() => handleToggleInvoiceStatus(inv.id, inv.paymentStatus)}
+                            title="Klik untuk mengubah status (Lunas / Pending)"
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-all hover:scale-105 ${
+                              isPaid 
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30' 
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
+                            }`}
+                          >
+                            {isPaid ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Clock className="w-3 h-3 text-amber-400" />}
+                            <span>{isPaid ? 'LUNAS' : 'PENDING'}</span>
+                          </button>
+                          <div className="text-[10px] text-slate-400 mt-1">
+                            {inv.paymentMethod || 'Transfer BCA'}
+                          </div>
+                        </td>
+
+                        {/* Action buttons */}
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            
+                            {/* View / Print / PDF Trigger */}
+                            <button
+                              onClick={() => setInvoiceModalData(inv)}
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-xs font-bold flex items-center gap-1 border border-sky-500/30 transition-all"
+                              title="Lihat Invoice & Unduh PDF"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Lihat / PDF</span>
+                            </button>
+
+                            {/* Edit Invoice */}
+                            <button
+                              onClick={() => handleEditManualInvoice(inv)}
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1 border border-amber-500/30 transition-all"
+                              title="Edit Data & Tagihan Invoice Ini"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+
+                            {/* Send WhatsApp */}
+                            {inv.customerPhone && (
+                              <button
+                                onClick={() => sendInvoiceViaWhatsApp(inv, inv.customerPhone, siteCMS?.brandName || 'CV Faqih Karya Publishing')}
+                                className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 transition-all"
+                                title="Kirim Tagihan ke WhatsApp"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {/* Delete Invoice */}
+                            <button
+                              onClick={() => handleDeleteManualInvoice(inv.id, inv.invoiceNumber)}
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-all"
+                              title="Hapus Dari Riwayat"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+
+                          </div>
+                        </td>
+
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      )}
+
       {/* MODAL 1: VIEW PAYMENT RECEIPT PROOF */}
       {selectedReceiptUrl && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
@@ -2136,23 +2702,33 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
         </div>
       )}
 
-      {/* MODAL CREATION FOR MANUAL INVOICE */}
+      {/* MODAL CREATION / EDITING FOR MANUAL INVOICE */}
       {showManualInvoiceModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto">
             <div className="p-6 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                  <Receipt className="w-6 h-6" />
+                  {editingInvoiceId ? <Edit3 className="w-6 h-6 text-amber-400" /> : <Receipt className="w-6 h-6 text-sky-400" />}
                 </div>
                 <div>
-                  <h3 className="font-serif font-bold text-white text-lg">Buat Invoice / Tagihan Manual</h3>
-                  <p className="text-xs text-slate-400">Terbitkan invoice resmi kustom untuk Penulis atau Pembeli Toko Buku</p>
+                  <h3 className="font-serif font-bold text-white text-lg">
+                    {editingInvoiceId ? `Edit Invoice Manual #${manualInvoiceForm.invoiceNumber}` : 'Buat Invoice / Tagihan Manual'}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {editingInvoiceId 
+                      ? 'Perbarui rincian item tagihan, status lunas, nominal, atau informasi pelanggan.'
+                      : 'Terbitkan invoice resmi kustom untuk Penulis atau Pembeli Toko Buku'
+                    }
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setShowManualInvoiceModal(false)}
+                onClick={() => {
+                  setShowManualInvoiceModal(false);
+                  setEditingInvoiceId(null);
+                }}
                 className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -2265,6 +2841,8 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   >
                     <option value="Transfer Bank BCA">Transfer Bank BCA</option>
                     <option value="Transfer Bank Mandiri">Transfer Bank Mandiri</option>
+                    <option value="Transfer Bank BRI">Transfer Bank BRI</option>
+                    <option value="Transfer Bank BNI">Transfer Bank BNI</option>
                     <option value="QRIS / ShopeePay / GoPay">QRIS All Payment</option>
                     <option value="Tunai / Cash">Tunai / Cash</option>
                     <option value="Midtrans Payment Gateway">Midtrans Payment Gateway</option>
@@ -2372,17 +2950,24 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowManualInvoiceModal(false)}
+                  onClick={() => {
+                    setShowManualInvoiceModal(false);
+                    setEditingInvoiceId(null);
+                  }}
                   className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-600/20"
+                  className={`px-5 py-2.5 rounded-xl text-white font-bold text-xs flex items-center gap-2 shadow-lg ${
+                    editingInvoiceId
+                      ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/20'
+                      : 'bg-sky-600 hover:bg-sky-500 shadow-sky-600/20'
+                  }`}
                 >
-                  <Receipt className="w-4 h-4" />
-                  <span>Terbitkan & Buat Invoice</span>
+                  {editingInvoiceId ? <Edit3 className="w-4 h-4" /> : <Receipt className="w-4 h-4" />}
+                  <span>{editingInvoiceId ? 'Simpan Perubahan Invoice' : 'Terbitkan & Buat Invoice'}</span>
                 </button>
               </div>
             </form>

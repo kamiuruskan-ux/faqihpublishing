@@ -487,3 +487,35 @@ export interface BookOrder {
   notes?: string;
 }
 
+export interface InvoiceItem {
+  id?: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+}
+
+export interface InvoiceData {
+  id?: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  verifiedDate?: string;
+  customerName: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  paymentMethod?: string;
+  paymentStatus: 'LUNAS' | 'VERIFIED' | 'PENDING' | 'Paid' | 'Pending';
+  items: InvoiceItem[];
+  subtotal: number;
+  discount?: number;
+  discountNote?: string;
+  totalAmount: number;
+  paymentType: 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER' | string;
+  bookTitle?: string;
+  projectNumber?: string | number;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
