@@ -3895,6 +3895,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             packages={packages || []}
             orders={orders || []}
             royalties={royalties || []}
+            siteCMS={safeCMS}
             userSession={userSession}
             onUpdateRoyalties={onUpdateRoyalties}
             onUpdateOrders={onUpdateOrders}

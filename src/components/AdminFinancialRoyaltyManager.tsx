@@ -256,10 +256,10 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     customerEmail: '',
     customerPhone: '',
     customerAddress: '',
-    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER',
+    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'PUBLISHING_AND_PRINT' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER' | string,
     invoiceNumber: '',
     bookTitle: '',
-    paymentStatus: 'VERIFIED' as 'LUNAS' | 'VERIFIED' | 'PENDING',
+    paymentStatus: 'VERIFIED' as 'LUNAS' | 'VERIFIED' | 'PENDING' | 'Paid' | 'Pending',
     paymentMethod: 'Transfer Bank BCA',
     discount: 0,
     notes: '',
@@ -2736,6 +2736,61 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
             </div>
 
             <form onSubmit={handleSubmitManualInvoice} className="p-6 space-y-4 overflow-y-auto text-xs flex-1">
+              {/* Quick Import from Registered Project / Author */}
+              {projects && projects.length > 0 && !editingInvoiceId && (
+                <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sky-300 text-xs flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-sky-400" /> Impor Data dari Naskah Penulis (Otomatis Isi)
+                    </span>
+                    <span className="text-[10px] text-slate-400">Pilih proyek untuk mengisi form secara instan</span>
+                  </div>
+                  <select
+                    onChange={(e) => {
+                      const proj = projects.find(p => p.id === e.target.value);
+                      if (proj) {
+                        const matchedPkg = packages.find(pkg => pkg.name === proj.packageName || pkg.id === proj.selectedPackage);
+                        const packageFee = proj.publishingFeeAmount || matchedPkg?.price || 1500000;
+                        const printPrice = proj.authorPrintPricePerCopy || 35000;
+                        const printQty = proj.authorPrintOrderCopies || 100;
+                        const address = proj.authorAddress || proj.authorPrintOrderAddress || '';
+
+                        setManualInvoiceForm(prev => ({
+                          ...prev,
+                          customerName: proj.authorName || '',
+                          customerEmail: proj.authorEmail || '',
+                          customerPhone: proj.authorPhone || '',
+                          customerAddress: address,
+                          bookTitle: proj.title || '',
+                          paymentType: 'PUBLISHING_AND_PRINT',
+                          items: [
+                            {
+                              description: `Biaya Paket Penerbitan (${proj.packageName || 'Standar'}) - "${proj.title}"`,
+                              quantity: 1,
+                              unitPrice: packageFee
+                            },
+                            {
+                              description: `Biaya Cetak Naskah (${printQty} Eks) - "${proj.title}"`,
+                              quantity: printQty,
+                              unitPrice: printPrice
+                            }
+                          ]
+                        }));
+                      }
+                    }}
+                    defaultValue=""
+                    className="w-full p-2.5 bg-slate-900 border border-sky-500/30 rounded-xl text-white text-xs focus:outline-none focus:border-sky-400"
+                  >
+                    <option value="" disabled>-- Pilih Naskah Terdaftar untuk Mengisi Data --</option>
+                    {projects.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} (Penulis: {p.authorName} - Paket: {p.packageName || 'Standar'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-300 font-bold mb-1">Nomor Invoice *</label>
@@ -2754,9 +2809,13 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentType: e.target.value as any })}
                     className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
                   >
+                    <option value="PUBLISHING_AND_PRINT">Gabungan: Biaya Terbit & Cetak Sekaligus</option>
                     <option value="PUBLISHING_FEE">Penerbitan Paket Buku</option>
-                    <option value="AUTHOR_PRINT_ORDER">Cetak Cetakan Penulis</option>
+                    <option value="AUTHOR_PRINT_ORDER">Cetak Buku / Multi Judul</option>
                     <option value="STORE_ORDER">Penjualan Buku Retail / Grosir</option>
+                    <option value="CUSTOM_SERVICE">Jasa Tambahan / Layout / Cover / HKI</option>
+                    <option value="CONSULTATION">Konsultasi / Proofreading</option>
+                    <option value="OTHER">Lainnya</option>
                   </select>
                 </div>
               </div>
@@ -2797,10 +2856,10 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">Judul Buku / Naskah (Opsional)</label>
+                  <label className="block text-slate-300 font-bold mb-1">Judul Utama / Keterangan (Opsional)</label>
                   <input
                     type="text"
-                    placeholder="Metodologi Penelitian Modern"
+                    placeholder="Contoh: Kumpulan Naskah / Multi-Judul"
                     value={manualInvoiceForm.bookTitle}
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, bookTitle: e.target.value })}
                     className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
@@ -2850,73 +2909,138 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                 </div>
               </div>
 
-              {/* Item List Section */}
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <div className="flex items-center justify-between">
-                  <label className="block text-slate-200 font-bold">Rincian Item Tagihan *</label>
-                  <button
-                    type="button"
-                    onClick={handleAddManualItem}
-                    className="px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 font-bold text-[11px] border border-sky-500/30 flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> + Baris Item
-                  </button>
+              {/* Item List Section with Quick Presets */}
+              <div className="space-y-3 pt-2 border-t border-slate-800">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-slate-200 font-bold text-sm">Rincian Item Tagihan *</label>
+                    <p className="text-[11px] text-slate-400">Dapat memuat multi-judul naskah dan gabungan biaya terbit + cetak</p>
+                  </div>
+                  
+                  {/* Quick Preset Buttons */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualInvoiceForm(prev => ({
+                          ...prev,
+                          items: [...prev.items, { description: 'Biaya Paket Penerbitan Buku', quantity: 1, unitPrice: 1500000 }]
+                        }));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-[10px] font-bold border border-emerald-500/30"
+                    >
+                      + Paket Terbit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualInvoiceForm(prev => ({
+                          ...prev,
+                          items: [...prev.items, { description: 'Biaya Cetak Buku (100 Eks) - Judul Buku', quantity: 100, unitPrice: 35000 }]
+                        }));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 text-[10px] font-bold border border-amber-500/30"
+                    >
+                      + Cetak Buku
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualInvoiceForm(prev => ({
+                          ...prev,
+                          items: [...prev.items, { description: 'Ongkos Kirim / Ekspedisi Cargo', quantity: 1, unitPrice: 200000 }]
+                        }));
+                      }}
+                      className="px-2 py-1 rounded-lg bg-purple-500/20 text-purple-300 hover:bg-purple-500/30 text-[10px] font-bold border border-purple-500/30"
+                    >
+                      + Ongkir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddManualItem}
+                      className="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 text-[10px] font-bold border border-sky-500/30 flex items-center gap-1"
+                    >
+                      <Plus className="w-3 h-3" /> + Baris Baru
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">
-                  {manualInvoiceForm.items.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-950 border border-slate-800 grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-6 sm:col-span-6">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Deskripsi Item / Layanan"
-                          value={item.description}
-                          onChange={(e) => handleUpdateManualItem(idx, 'description', e.target.value)}
-                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none"
-                        />
+                  {manualInvoiceForm.items.map((item, idx) => {
+                    const rowSubtotal = (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0);
+                    return (
+                      <div key={idx} className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-sky-400">Item #{idx + 1}</span>
+                          {manualInvoiceForm.items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveManualItem(idx)}
+                              className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/10 transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <div className="sm:col-span-6">
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Deskripsi Layanan / Judul Buku</label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Contoh: Cetak Buku Softcover (100 Eks) - Judul: 'Metodologi Riset'"
+                              value={item.description}
+                              onChange={(e) => handleUpdateManualItem(idx, 'description', e.target.value)}
+                              className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none focus:border-sky-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] text-slate-400 block mb-0.5 text-center">Jumlah (Qty)</label>
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              placeholder="Qty"
+                              value={item.quantity}
+                              onChange={(e) => handleUpdateManualItem(idx, 'quantity', Number(e.target.value))}
+                              className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none text-center"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Harga Satuan (Rp)</label>
+                            <input
+                              type="number"
+                              required
+                              placeholder="Harga"
+                              value={item.unitPrice}
+                              onChange={(e) => handleUpdateManualItem(idx, 'unitPrice', Number(e.target.value))}
+                              className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-2 text-right">
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Subtotal</label>
+                            <div className="p-2 rounded-lg bg-slate-900/80 border border-slate-800 text-emerald-400 font-mono font-bold text-xs">
+                              Rp {rowSubtotal.toLocaleString('id-ID')}
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div className="col-span-2 sm:col-span-2">
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          placeholder="Qty"
-                          value={item.quantity}
-                          onChange={(e) => handleUpdateManualItem(idx, 'quantity', Number(e.target.value))}
-                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none text-center"
-                        />
-                      </div>
-                      <div className="col-span-3 sm:col-span-3">
-                        <input
-                          type="number"
-                          required
-                          placeholder="Harga (Rp)"
-                          value={item.unitPrice}
-                          onChange={(e) => handleUpdateManualItem(idx, 'unitPrice', Number(e.target.value))}
-                          className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white text-xs focus:outline-none"
-                        />
-                      </div>
-                      <div className="col-span-1 text-center">
-                        {manualInvoiceForm.items.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveManualItem(idx)}
-                            className="p-1 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded"
-                          >
-                            <X className="w-4 h-4 mx-auto" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Discount & Totals summary */}
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Potongan Diskon (Rp):</span>
+                  <span>Subtotal Rincian Item:</span>
+                  <span className="font-mono font-bold text-white">
+                    Rp {manualInvoiceForm.items.reduce((s, it) => s + (Number(it.quantity) || 1) * (Number(it.unitPrice) || 0), 0).toLocaleString('id-ID')}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Potongan Diskon Khusus (Rp):</span>
                   <input
                     type="number"
                     value={manualInvoiceForm.discount}
@@ -2925,9 +3049,9 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                     className="w-36 p-1.5 bg-slate-900 border border-slate-700 rounded text-right text-white text-xs focus:outline-none"
                   />
                 </div>
-                <div className="flex items-center justify-between text-white font-bold text-sm pt-1 border-t border-slate-800">
-                  <span>Total Tagihan:</span>
-                  <span className="text-emerald-400">
+                <div className="flex items-center justify-between text-white font-bold text-sm pt-2 border-t border-slate-800">
+                  <span>TOTAL TAGIHAN AKHIR:</span>
+                  <span className="text-emerald-400 font-mono text-base">
                     Rp {(
                       manualInvoiceForm.items.reduce((s, it) => s + (Number(it.quantity) || 1) * (Number(it.unitPrice) || 0), 0) -
                       (Number(manualInvoiceForm.discount) || 0)
@@ -2942,7 +3066,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   rows={2}
                   value={manualInvoiceForm.notes}
                   onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, notes: e.target.value })}
-                  placeholder="Catatan transfer, nomor rekening, atau keterangan garansi..."
+                  placeholder="Catatan transfer, instruksi khusus cetak, estimasi pengerjaan, dsb..."
                   className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500 resize-none"
                 />
               </div>

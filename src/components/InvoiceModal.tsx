@@ -288,11 +288,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <span className="text-slate-400 font-sans">Metode Bayar:</span> <strong className="text-slate-900">{invoiceData.paymentMethod}</strong>
                 </p>
               )}
-              {invoiceData.bookTitle && (
+              {invoiceData.bookTitle ? (
                 <p className="text-slate-800 font-sans font-semibold pt-1">
                   Naskah/Buku: "{invoiceData.bookTitle}"
                 </p>
-              )}
+              ) : (invoiceData.items && invoiceData.items.length > 1) ? (
+                <p className="text-slate-800 font-sans font-semibold pt-1">
+                  Layanan: Gabungan Penerbitan & Cetak ({invoiceData.items.length} Item)
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -302,7 +306,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <thead>
                 <tr className="border-b-2 border-slate-800 bg-slate-100 text-slate-800 uppercase text-[10px] font-black tracking-wider">
                   <th className="py-2.5 px-3">No</th>
-                  <th className="py-2.5 px-3">Deskripsi Layanan / Produk</th>
+                  <th className="py-2.5 px-3">Deskripsi Layanan / Produk / Judul Buku</th>
                   <th className="py-2.5 px-3 text-center">Qty</th>
                   <th className="py-2.5 px-3 text-right">Harga Satuan (Rp)</th>
                   <th className="py-2.5 px-3 text-right">Subtotal (Rp)</th>
@@ -314,7 +318,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <td className="py-3 px-3 font-mono text-slate-500">{idx + 1}</td>
                     <td className="py-3 px-3">
                       <p className="font-bold text-slate-900">{item.description}</p>
-                      {invoiceData.bookTitle && (
+                      {invoiceData.bookTitle && invoiceData.items.length === 1 && !item.description.includes(invoiceData.bookTitle) && (
                         <p className="text-[11px] text-slate-500 font-serif italic">Judul: {invoiceData.bookTitle}</p>
                       )}
                     </td>
