@@ -74,21 +74,29 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   return (
     <>
       <style>{`
+        @page {
+          size: A4 portrait;
+          margin: 6mm 8mm;
+        }
         @media print {
-          /* Hide everything by default */
+          /* Clean up root and page structure */
           html, body {
             background: #ffffff !important;
-            color: #000000 !important;
+            color: #0f172a !important;
             margin: 0 !important;
             padding: 0 !important;
             height: auto !important;
+            min-height: auto !important;
+            overflow: visible !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
+          /* Hide other app components */
           body * {
             visibility: hidden;
           }
-          /* Only show the invoice sheet */
-          #printable-invoice-sheet,
-          #printable-invoice-sheet * {
+          #invoice-print-wrapper,
+          #invoice-print-wrapper * {
             visibility: visible !important;
           }
           #invoice-print-wrapper {
@@ -96,32 +104,53 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             left: 0 !important;
             top: 0 !important;
             width: 100% !important;
+            height: auto !important;
+            min-height: auto !important;
+            max-height: none !important;
             background: transparent !important;
             padding: 0 !important;
+            margin: 0 !important;
             box-shadow: none !important;
             backdrop-filter: none !important;
+            display: block !important;
+            overflow: visible !important;
           }
-          #printable-invoice-sheet {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
+          #invoice-modal-card {
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
             margin: 0 !important;
-            padding: 16px !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            max-height: none !important;
+            overflow: visible !important;
+          }
+          #printable-invoice-sheet {
+            position: static !important;
+            left: auto !important;
+            top: auto !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 auto !important;
+            padding: 4px 6px !important;
             box-shadow: none !important;
             border: none !important;
             background: #ffffff !important;
-            color: #000000 !important;
+            color: #0f172a !important;
+            page-break-after: avoid !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
-          .no-print, .print-hide {
+          .no-print, .print-hide, .copy-btn, .no-print-pdf {
             display: none !important;
           }
         }
       `}</style>
 
-      <div id="invoice-print-wrapper" className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-0 print:rounded-none">
+      <div id="invoice-print-wrapper" className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto print:p-0 print:bg-white print:overflow-visible">
+        <div id="invoice-modal-card" className="bg-slate-900 border border-slate-800 rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-0 print:rounded-none print:bg-white">
           
           {/* Top Control Bar (Hidden on Print) */}
           <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0 no-print">
@@ -161,7 +190,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 disabled={isGeneratingPdf}
                 onClick={handleDownloadPdf}
                 className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition border border-slate-700 shadow-md"
-                title="Unduh invoice langsung sebagai file PDF resmi"
+                title="Unduh invoice langsung sebagai file PDF resmi (1 Halaman)"
               >
                 {isGeneratingPdf ? (
                   <>
@@ -180,7 +209,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 type="button"
                 onClick={handlePrint}
                 className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-lg shadow-amber-500/20"
-                title="Cetak langsung menggunakan printer atau browser print dialog"
+                title="Cetak langsung menggunakan printer atau simpan sebagai PDF"
               >
                 <Printer className="w-4 h-4" />
                 <span>Cetak PDF</span>
@@ -197,10 +226,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
 
           {/* Invoice Printable Sheet */}
-          <div id="printable-invoice-sheet" className="p-6 sm:p-10 overflow-y-auto bg-white text-slate-900 font-sans space-y-6 text-xs">
+          <div id="printable-invoice-sheet" className="p-6 sm:p-8 print:p-2 overflow-y-auto print:overflow-visible bg-white text-slate-900 font-sans space-y-4 print:space-y-3.5 text-xs">
           
           {/* Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-200 pb-6 gap-4">
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start border-b-2 border-slate-200 pb-4 gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 {siteCMS?.logoUrl ? (
@@ -219,7 +248,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </span>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-600 leading-tight pt-1 max-w-sm">
+              <p className="text-[11px] text-slate-600 leading-tight pt-0.5 max-w-sm">
                 {companyAddress}
               </p>
               <p className="text-[10px] text-slate-500 font-mono">
@@ -227,7 +256,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </p>
             </div>
 
-            <div className="text-left sm:text-right space-y-1 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 w-full sm:w-auto">
+            <div className="text-left sm:text-right print:text-right space-y-1 border-t sm:border-t-0 print:border-t-0 pt-2 sm:pt-0 print:pt-0 border-slate-100 w-full sm:w-auto print:w-auto">
               {isPaid ? (
                 <div className="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-[11px] uppercase tracking-wider">
                   ✓ LUNAS / VERIFIED
@@ -247,8 +276,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
 
           {/* Meta & Customer Info Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-            <div className="space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 bg-slate-50 print:bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200">
+            <div className="space-y-0.5">
               <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">
                 Ditujukan Kepada / Pembayar:
               </span>
@@ -260,13 +289,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <p className="text-slate-600 font-mono">{invoiceData.customerPhone}</p>
               )}
               {invoiceData.customerAddress && (
-                <p className="text-slate-600 leading-snug mt-1 text-[11px]">
+                <p className="text-slate-600 leading-snug mt-0.5 text-[11px]">
                   {invoiceData.customerAddress}
                 </p>
               )}
             </div>
 
-            <div className="space-y-1 sm:text-right font-mono">
+            <div className="space-y-0.5 sm:text-right print:text-right font-mono">
               <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block font-sans">
                 Rincian Transaksi:
               </span>
@@ -289,11 +318,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </p>
               )}
               {invoiceData.bookTitle ? (
-                <p className="text-slate-800 font-sans font-semibold pt-1">
+                <p className="text-slate-800 font-sans font-semibold pt-0.5">
                   Naskah/Buku: "{invoiceData.bookTitle}"
                 </p>
               ) : (invoiceData.items && invoiceData.items.length > 1) ? (
-                <p className="text-slate-800 font-sans font-semibold pt-1">
+                <p className="text-slate-800 font-sans font-semibold pt-0.5">
                   Layanan: Gabungan Penerbitan & Cetak ({invoiceData.items.length} Item)
                 </p>
               ) : null}
@@ -301,32 +330,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
 
           {/* Itemized Table */}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b-2 border-slate-800 bg-slate-100 text-slate-800 uppercase text-[10px] font-black tracking-wider">
-                  <th className="py-2.5 px-3">No</th>
-                  <th className="py-2.5 px-3">Deskripsi Layanan / Produk / Judul Buku</th>
-                  <th className="py-2.5 px-3 text-center">Qty</th>
-                  <th className="py-2.5 px-3 text-right">Harga Satuan (Rp)</th>
-                  <th className="py-2.5 px-3 text-right">Subtotal (Rp)</th>
+                  <th className="py-2 px-3">No</th>
+                  <th className="py-2 px-3">Deskripsi Layanan / Produk / Judul Buku</th>
+                  <th className="py-2 px-3 text-center">Qty</th>
+                  <th className="py-2 px-3 text-right">Harga Satuan (Rp)</th>
+                  <th className="py-2 px-3 text-right">Subtotal (Rp)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {invoiceData.items.map((item, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/50">
-                    <td className="py-3 px-3 font-mono text-slate-500">{idx + 1}</td>
-                    <td className="py-3 px-3">
+                    <td className="py-2.5 px-3 font-mono text-slate-500">{idx + 1}</td>
+                    <td className="py-2.5 px-3">
                       <p className="font-bold text-slate-900">{item.description}</p>
                       {invoiceData.bookTitle && invoiceData.items.length === 1 && !item.description.includes(invoiceData.bookTitle) && (
                         <p className="text-[11px] text-slate-500 font-serif italic">Judul: {invoiceData.bookTitle}</p>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">{item.quantity}</td>
-                    <td className="py-3 px-3 text-right font-mono text-slate-700">
+                    <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{item.quantity}</td>
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
                       {item.unitPrice.toLocaleString('id-ID')}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-950">
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-950">
                       {item.total.toLocaleString('id-ID')}
                     </td>
                   </tr>
@@ -336,10 +365,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
 
           {/* Total Breakdown */}
-          <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pt-2 border-t border-slate-200">
-            <div className="space-y-2 max-w-xs">
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4 pt-2 border-t border-slate-200">
+            <div className="space-y-1.5 max-w-xs">
               {invoiceData.notes && (
-                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
+                <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
                   <strong className="block font-bold">Catatan Tagihan Redaksi:</strong>
                   <p>{invoiceData.notes}</p>
                 </div>
@@ -352,28 +381,30 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             </div>
 
-            <div className="w-full sm:w-64 space-y-1 font-mono text-xs text-slate-700 bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <div className="flex justify-between">
+            <div className="w-full sm:w-72 print:w-72 space-y-1 font-mono text-xs text-slate-700 bg-slate-50 print:bg-slate-50/80 p-3.5 rounded-xl border border-slate-200 shrink-0">
+              <div className="flex justify-between items-center">
                 <span>Subtotal:</span>
-                <span className="font-bold">Rp {invoiceData.subtotal.toLocaleString('id-ID')}</span>
+                <span className="font-bold text-slate-900">Rp {invoiceData.subtotal.toLocaleString('id-ID')}</span>
               </div>
-              {invoiceData.discount && invoiceData.discount > 0 && (
-                <div className="flex justify-between text-emerald-700 font-semibold">
+              {Boolean(invoiceData.discount && invoiceData.discount > 0) && (
+                <div className="flex justify-between items-center text-emerald-700 font-semibold">
                   <span>Diskon Redaksi:</span>
-                  <span>- Rp {invoiceData.discount.toLocaleString('id-ID')}</span>
+                  <span>- Rp {invoiceData.discount!.toLocaleString('id-ID')}</span>
                 </div>
               )}
-              <div className="flex justify-between text-base font-black text-slate-950 border-t-2 border-slate-800 pt-2 mt-1">
-                <span>{isPaid ? 'TOTAL DIBAYAR:' : 'TOTAL TAGIHAN:'}</span>
-                <span className={isPaid ? "text-emerald-700" : "text-amber-700"}>Rp {invoiceData.totalAmount.toLocaleString('id-ID')}</span>
+              <div className="flex justify-between items-center text-sm font-black text-slate-950 border-t-2 border-slate-800 pt-2 mt-1">
+                <span className="whitespace-nowrap">{isPaid ? 'TOTAL DIBAYAR:' : 'TOTAL TAGIHAN:'}</span>
+                <span className={`whitespace-nowrap ${isPaid ? "text-emerald-700" : "text-amber-700"}`}>
+                  Rp {invoiceData.totalAmount.toLocaleString('id-ID')}
+                </span>
               </div>
             </div>
           </div>
 
           {/* KHUSUS BELUM BAYAR: REKENING BANK & QRIS DARI PENGATURAN */}
           {!isPaid && (
-            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-amber-200">
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+              <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-amber-700" />
                   <span className="font-bold text-xs text-amber-950 uppercase tracking-wide">
@@ -385,9 +416,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-2.5">
                 {/* Bank accounts list */}
-                <div className={`${siteCMS?.qrisImageUrl ? 'md:col-span-2' : 'md:col-span-3'} grid grid-cols-1 sm:grid-cols-2 gap-2`}>
+                <div className={`${siteCMS?.qrisImageUrl ? 'md:col-span-2 print:col-span-2' : 'md:col-span-3 print:col-span-3'} grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2`}>
                   {(
                     Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
                       ? siteCMS.officialBankAccounts
@@ -412,7 +443,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           }
                         ]
                   ).map((acc, idx) => (
-                    <div key={acc.id || idx} className="p-2.5 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
+                    <div key={acc.id || idx} className="p-2 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block">{acc.bankName}</span>
                         <p className="font-mono font-black text-amber-950 text-xs tracking-wider">{acc.accountNumber}</p>
@@ -425,7 +456,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           setCopiedBankIdx(idx);
                           setTimeout(() => setCopiedBankIdx(null), 2000);
                         }}
-                        className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition shrink-0"
+                        className="copy-btn px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition shrink-0 print:hidden"
                         title="Salin Nomor Rekening"
                       >
                         <Copy className="w-3 h-3 text-amber-700" />
@@ -437,11 +468,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
                 {/* QRIS section if exists */}
                 {siteCMS?.qrisImageUrl && (
-                  <div className="p-2.5 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center gap-3 justify-center md:justify-start">
+                  <div className="p-2 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center gap-2.5 justify-center md:justify-start print:justify-start">
                     <img
                       src={siteCMS.qrisImageUrl}
                       alt="QRIS Resmi Redaksi"
-                      className="w-16 h-16 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
+                      className="w-14 h-14 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
                     />
                     <div className="space-y-0.5">
                       <span className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-1">
@@ -450,7 +481,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       <p className="text-[10px] font-bold text-slate-900 leading-tight">
                         {siteCMS.qrisAccountName || companyName}
                       </p>
-                      <span className="text-[9px] text-slate-500 block">Dukung GoPay, OVO, Dana, BCA, Mandiri dll</span>
+                      <span className="text-[9px] text-slate-500 block leading-tight">Dukung GoPay, OVO, Dana, BCA, Mandiri dll</span>
                     </div>
                   </div>
                 )}
@@ -463,11 +494,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           )}
 
           {/* Stamp & Verification Footer */}
-          <div className="flex flex-col sm:flex-row justify-between items-end border-t border-slate-200 pt-6 gap-6">
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-end border-t border-slate-200 pt-4 gap-4">
             {isPaid ? (
-              <div className="flex items-center gap-3 bg-emerald-50 p-3 rounded-2xl border border-emerald-200">
-                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
+              <div className="flex items-center gap-3 bg-emerald-50 p-2.5 rounded-2xl border border-emerald-200">
+                <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
                   <span className="font-bold text-emerald-950 block text-xs">TERVERIFIKASI SISTEM KEUANGAN</span>
@@ -475,9 +506,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-3 bg-amber-50 p-3 rounded-2xl border border-amber-200">
-                <div className="w-10 h-10 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
+              <div className="flex items-center gap-3 bg-amber-50 p-2.5 rounded-2xl border border-amber-200">
+                <div className="w-9 h-9 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
                   <span className="font-bold text-amber-950 block text-xs">MENUNGGU VERIFIKASI PEMBAYARAN</span>
@@ -486,15 +517,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             )}
 
-            <div className="text-center sm:text-right space-y-1">
+            <div className="text-center sm:text-right print:text-right space-y-0.5">
               <p className="text-[11px] font-bold text-slate-800">{companyName}</p>
-              <div className="h-12 flex items-center justify-center sm:justify-end">
+              <div className="h-10 flex items-center justify-center sm:justify-end print:justify-end">
                 {isPaid ? (
-                  <div className="px-3 py-1 rounded border-2 border-emerald-600 text-emerald-700 font-black text-[10px] uppercase tracking-widest rotate-[-3deg] opacity-80">
+                  <div className="px-3 py-1 rounded border-2 border-emerald-600 text-emerald-700 font-black text-[10px] uppercase tracking-widest rotate-[-2deg] opacity-90">
                     ★ LUNAS - PAID ★
                   </div>
                 ) : (
-                  <div className="px-3 py-1 rounded border-2 border-amber-600 text-amber-700 font-black text-[10px] uppercase tracking-widest rotate-[-3deg] opacity-80">
+                  <div className="px-3 py-1 rounded border-2 border-amber-600 text-amber-700 font-black text-[10px] uppercase tracking-widest rotate-[-2deg] opacity-90">
                     ★ BELUM BAYAR - PENDING ★
                   </div>
                 )}
