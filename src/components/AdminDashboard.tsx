@@ -1257,7 +1257,184 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* 2. Sortable Navigation Menu Manager */}
+              {/* 2. Landing Page Section Visibility Controls */}
+              <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                      <Layout className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-white">2. Kontrol Visibilitas Seksi Halaman Utama & Alur Terbit</h3>
+                      <p className="text-xs text-slate-400">Atur tampilkan atau sembunyikan seksi khusus seperti Perbandingan Legalitas (ISBN vs QRCBN) dan Paket Penerbitan & Simulasi Biaya Cetak.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  
+                  {/* Toggle 1: Perbandingan Legalitas (ISBN vs QRCBN) */}
+                  <div className={`p-5 sm:p-6 rounded-2xl border transition-all space-y-4 ${
+                    (cmsForm.showIsbnVsQrcbn ?? true)
+                      ? 'bg-slate-950 border-amber-500/30 shadow-lg shadow-amber-500/5'
+                      : 'bg-slate-950/60 border-slate-800 opacity-80'
+                  }`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2.5 rounded-xl border ${
+                          (cmsForm.showIsbnVsQrcbn ?? true)
+                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                            : 'bg-slate-900 text-slate-500 border-slate-800'
+                        }`}>
+                          <Award className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-white">Perbandingan Legalitas: ISBN vs QRCBN</h4>
+                          <p className="text-[11px] text-amber-400/90 font-medium">Standar Formal Perpusnas vs Digital Barcode</p>
+                        </div>
+                      </div>
+
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={cmsForm.showIsbnVsQrcbn ?? true}
+                          onChange={(e) => {
+                            const nextVal = e.target.checked;
+                            const updated = { ...cmsForm, showIsbnVsQrcbn: nextVal };
+                            setCmsForm(updated);
+                            if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                      </label>
+                    </div>
+
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Menampilkan kartu perbandingan lengkap antara nomor ISBN resmi Perpusnas RI dengan QRCBN digital serta tombol download template Surat Keaslian Karya di halaman Alur & Beranda.
+                    </p>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                        (cmsForm.showIsbnVsQrcbn ?? true)
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                          : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                      }`}>
+                        {(cmsForm.showIsbnVsQrcbn ?? true) ? '● Ditampilkan di Website' : '○ Disembunyikan'}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = !(cmsForm.showIsbnVsQrcbn ?? true);
+                          const updated = { ...cmsForm, showIsbnVsQrcbn: nextVal };
+                          setCmsForm(updated);
+                          if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          (cmsForm.showIsbnVsQrcbn ?? true)
+                            ? 'bg-slate-900 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-800 hover:border-rose-500/30'
+                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20'
+                        }`}
+                      >
+                        {(cmsForm.showIsbnVsQrcbn ?? true) ? (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Sembunyikan</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Tampilkan</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Toggle 2: Paket Penerbitan & Simulasi Biaya Cetak */}
+                  <div className={`p-5 sm:p-6 rounded-2xl border transition-all space-y-4 ${
+                    (cmsForm.showPackagesSection ?? true)
+                      ? 'bg-slate-950 border-purple-500/30 shadow-lg shadow-purple-500/5'
+                      : 'bg-slate-950/60 border-slate-800 opacity-80'
+                  }`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2.5 rounded-xl border ${
+                          (cmsForm.showPackagesSection ?? true)
+                            ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                            : 'bg-slate-900 text-slate-500 border-slate-800'
+                        }`}>
+                          <Tag className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-white">Paket Penerbitan & Simulasi Biaya Cetak</h4>
+                          <p className="text-[11px] text-purple-400/90 font-medium">Pilihan Paket Terbit + Kalkulator Keuntungan</p>
+                        </div>
+                      </div>
+
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={cmsForm.showPackagesSection ?? true}
+                          onChange={(e) => {
+                            const nextVal = e.target.checked;
+                            const updated = { ...cmsForm, showPackagesSection: nextVal };
+                            setCmsForm(updated);
+                            if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                          }}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"></div>
+                      </label>
+                    </div>
+
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Menampilkan kartu paket penerbitan (Standar QRCBN, Standar ISBN, ISBN & QRCBN) beserta kalkulator simulasi biaya cetak & perhitungan laba royalti di halaman Beranda.
+                    </p>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                        (cmsForm.showPackagesSection ?? true)
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                          : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                      }`}>
+                        {(cmsForm.showPackagesSection ?? true) ? '● Ditampilkan di Website' : '○ Disembunyikan'}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = !(cmsForm.showPackagesSection ?? true);
+                          const updated = { ...cmsForm, showPackagesSection: nextVal };
+                          setCmsForm(updated);
+                          if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                          (cmsForm.showPackagesSection ?? true)
+                            ? 'bg-slate-900 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-800 hover:border-rose-500/30'
+                            : 'bg-purple-500 hover:bg-purple-400 text-white shadow-md shadow-purple-500/20'
+                        }`}
+                      >
+                        {(cmsForm.showPackagesSection ?? true) ? (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Sembunyikan</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Tampilkan</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+
+              {/* 3. Sortable Navigation Menu Manager */}
               <div className="p-6 sm:p-8 rounded-3xl bg-slate-900 border border-slate-800 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
@@ -1265,7 +1442,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <ListOrdered className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-white">2. Susunan Menu Navigasi & Visibilitas (Sortable)</h3>
+                      <h3 className="text-base font-bold text-white">3. Susunan Menu Navigasi & Visibilitas (Sortable)</h3>
                       <p className="text-xs text-slate-400">Gunakan tombol Panah Atas/Bawah untuk mengatur urutan menu di topbar, dan saklar untuk tampilkan/sembunyikan.</p>
                     </div>
                   </div>
@@ -2906,6 +3083,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 3: PACKAGES & BENEFITS EDITOR */}
         {activeTab === 'packages' && (
           <div className="pt-8 space-y-6">
+            
+            {/* Quick Visibility Switch for Packages & Print Simulation Section */}
+            <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+              <div className="flex items-center gap-3.5">
+                <div className={`p-3 rounded-2xl border ${
+                  (cmsForm.showPackagesSection ?? true)
+                    ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                    : 'bg-slate-950 text-slate-500 border-slate-800'
+                }`}>
+                  <Tag className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-bold text-white">Status Tampil di Landing Page: Paket Penerbitan & Simulasi Biaya Cetak</h4>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                      (cmsForm.showPackagesSection ?? true)
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                    }`}>
+                      {(cmsForm.showPackagesSection ?? true) ? '● Ditampilkan di Website' : '○ Disembunyikan'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Klik tombol di samping untuk langsung menyembunyikan atau menampilkan seksi paket & kalkulator cetak di halaman depan.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !(cmsForm.showPackagesSection ?? true);
+                  const updated = { ...cmsForm, showPackagesSection: nextVal };
+                  setCmsForm(updated);
+                  if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                }}
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 shadow-lg ${
+                  (cmsForm.showPackagesSection ?? true)
+                    ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-emerald-500/20'
+                }`}
+              >
+                {(cmsForm.showPackagesSection ?? true) ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Sembunyikan Seksi Paket</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    <span>Tampilkan Seksi Paket</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             <div className="bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-800 space-y-6">
               
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
@@ -3395,6 +3628,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 4: ISBN & QRCBN MODULE */}
         {activeTab === 'isbn' && (
           <div className="pt-8 space-y-6">
+            
+            {/* Quick Visibility Switch for ISBN vs QRCBN Section */}
+            <div className="p-5 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+              <div className="flex items-center gap-3.5">
+                <div className={`p-3 rounded-2xl border ${
+                  (cmsForm.showIsbnVsQrcbn ?? true)
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                    : 'bg-slate-950 text-slate-500 border-slate-800'
+                }`}>
+                  <Award className="w-6 h-6" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-bold text-white">Status Tampil di Landing Page: Perbandingan Legalitas (ISBN vs QRCBN)</h4>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                      (cmsForm.showIsbnVsQrcbn ?? true)
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                    }`}>
+                      {(cmsForm.showIsbnVsQrcbn ?? true) ? '● Ditampilkan di Website' : '○ Disembunyikan'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Klik tombol di samping untuk langsung menyembunyikan atau menampilkan seksi perbandingan legalitas di alur & beranda.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextVal = !(cmsForm.showIsbnVsQrcbn ?? true);
+                  const updated = { ...cmsForm, showIsbnVsQrcbn: nextVal };
+                  setCmsForm(updated);
+                  if (onUpdateSiteCMS) onUpdateSiteCMS(updated);
+                }}
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 shadow-lg ${
+                  (cmsForm.showIsbnVsQrcbn ?? true)
+                    ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40'
+                    : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-amber-500/20'
+                }`}
+              >
+                {(cmsForm.showIsbnVsQrcbn ?? true) ? (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Sembunyikan Seksi Legalitas</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-4 h-4" />
+                    <span>Tampilkan Seksi Legalitas</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 space-y-4">
               <h3 className="font-serif text-2xl font-bold text-white flex items-center gap-2">
                 <Award className="w-6 h-6 text-amber-400" />

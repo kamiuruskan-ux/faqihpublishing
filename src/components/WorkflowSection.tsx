@@ -149,7 +149,9 @@ export const WorkflowSection: React.FC<WorkflowSectionProps> = ({ siteCMS }) => 
       </div>
 
       {/* ISBN vs QRCBN Standards Section */}
-      <PublishingStandardsSection />
+      {(siteCMS?.showIsbnVsQrcbn ?? true) && (
+        <PublishingStandardsSection />
+      )}
     </section>
   );
 };

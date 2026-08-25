@@ -13,6 +13,8 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
     'Distribusi Shopee & Tokopedia'
   ],
   showStats: false,
+  showIsbnVsQrcbn: true,
+  showPackagesSection: true,
   statsMode: 'manual',
   statBooksPublished: '250+',
   statAuthorsRegistered: '180+',

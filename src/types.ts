@@ -61,6 +61,8 @@ export interface SiteCMSConfig {
   heroSubheadline: string;
   heroBullets?: string[];
   showStats?: boolean;
+  showIsbnVsQrcbn?: boolean; // Kontrol tampilkan/sembunyikan Perbandingan Legalitas: ISBN vs QRCBN
+  showPackagesSection?: boolean; // Kontrol tampilkan/sembunyikan Paket Penerbitan & Simulasi Biaya Cetak
   statsMode?: 'manual' | 'auto';
   statBooksPublished?: string;
   statAuthorsRegistered?: string;

@@ -577,7 +577,9 @@ export default function App() {
             <Hero onNavigate={handleNavigate} siteCMS={siteCMS} books={books} projects={projects} onSelectBook={handleSelectBook} />
             <WhyChooseUs />
             <WorkflowSection siteCMS={siteCMS} />
-            <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
+            {(siteCMS?.showPackagesSection ?? true) && (
+              <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
+            )}
             
             {/* Catalog Preview Section */}
             <div className="py-20 bg-slate-950 border-b border-slate-800">
