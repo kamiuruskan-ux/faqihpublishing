@@ -94,6 +94,9 @@ function normalizeProject(proj: any): any {
   if (p.progresspercent !== undefined && p.progressPercent === undefined) p.progressPercent = p.progresspercent;
   if (p.manuscriptfileurl !== undefined && p.manuscriptFileUrl === undefined) p.manuscriptFileUrl = p.manuscriptfileurl;
   if (p.statementfileurl !== undefined && p.statementFileUrl === undefined) p.statementFileUrl = p.statementfileurl;
+  if (p.statementfilename !== undefined && p.statementFileName === undefined) p.statementFileName = p.statementfilename;
+  if (p.statementuploadedat !== undefined && p.statementUploadedAt === undefined) p.statementUploadedAt = p.statementuploadedat;
+  if (p.statementexpiresat !== undefined && p.statementExpiresAt === undefined) p.statementExpiresAt = p.statementexpiresat;
   if (p.coverdrafturl !== undefined && p.coverDraftUrl === undefined) p.coverDraftUrl = p.coverdrafturl;
   if (p.layoutdrafturl !== undefined && p.layoutDraftUrl === undefined) p.layoutDraftUrl = p.layoutdrafturl;
   if (p.isbnproofurl !== undefined && p.isbnProofUrl === undefined) p.isbnProofUrl = p.isbnproofurl;

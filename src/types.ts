@@ -359,6 +359,9 @@ export interface BookProject {
   authorPrintOrderReceiptUrl?: string; // Bukti transfer cetak dari penulis
   authorPrintOrderAddress?: string; // Alamat pengiriman buku cetak
   statementFileUrl?: string; // Surat Pernyataan Keaslian Karya (Bermaterai) uploaded by author
+  statementFileName?: string; // Nama berkas asli surat pernyataan
+  statementUploadedAt?: string; // Waktu pengunggahan surat pernyataan
+  statementExpiresAt?: string; // Batas retensi penyimpanan surat pernyataan (maksimal 3 bulan / 90 hari)
 }
 
 export interface PublishingPackage {

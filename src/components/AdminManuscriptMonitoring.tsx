@@ -32,7 +32,9 @@ import {
   Printer,
   DollarSign,
   Receipt,
-  Trash2
+  Trash2,
+  Save,
+  Loader2
 } from 'lucide-react';
 
 interface AdminManuscriptMonitoringProps {
@@ -92,6 +94,27 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
   // Attachment & Receipt preview modal state
   const [receiptPreviewModal, setReceiptPreviewModal] = useState<{ url: string; title: string } | null>(null);
+
+  // Detail Modal Save state & feedback
+  const [isDetailSaving, setIsDetailSaving] = useState(false);
+  const [detailSaveSuccess, setDetailSaveSuccess] = useState(false);
+
+  const handleSaveDetailChanges = () => {
+    if (!selectedProjectForDetail) return;
+    setIsDetailSaving(true);
+    try {
+      onUpdateProjectDetails(selectedProjectForDetail);
+      setDetailSaveSuccess(true);
+      setTimeout(() => {
+        setDetailSaveSuccess(false);
+      }, 3500);
+    } catch (err) {
+      console.error('Error saving project detail:', err);
+      alert('Gagal menyimpan perubahan. Silakan coba lagi.');
+    } finally {
+      setIsDetailSaving(false);
+    }
+  };
 
   const handleViewAdminInvoice = (project: BookProject, type: 'PUBLISHING_FEE' | 'AUTHOR_PRINT_ORDER') => {
     if (type === 'PUBLISHING_FEE') {
@@ -1127,10 +1150,43 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                 <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider block">Detail Naskah & Log Histori</span>
                 <h3 className="font-serif text-xl font-bold text-white">"{selectedProjectForDetail.title}"</h3>
               </div>
-              <button onClick={() => setSelectedProjectForDetail(null)} className="text-slate-400 hover:text-white p-1">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveDetailChanges}
+                  disabled={isDetailSaving}
+                  className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition shadow-md ${
+                    detailSaveSuccess
+                      ? 'bg-emerald-600 text-white shadow-emerald-900/40'
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20 active:scale-95'
+                  }`}
+                  title="Simpan perubahan pengaturan tagihan, berkas & tarif cetak"
+                >
+                  {isDetailSaving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-950" />
+                  ) : detailSaveSuccess ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>{detailSaveSuccess ? 'Tersimpan!' : 'Simpan'}</span>
+                </button>
+                <button onClick={() => setSelectedProjectForDetail(null)} className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
+
+            {/* NOTIFIKASI TERSIMPAN */}
+            {detailSaveSuccess && (
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-between shadow-lg shadow-emerald-950/30">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Perubahan data tagihan, draft cover/layout & tarif cetak berhasil disimpan!</span>
+                </div>
+                <span className="text-[10px] bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded font-bold uppercase tracking-wider">Tersinkron</span>
+              </div>
+            )}
 
             {/* FINANCIAL & BILLING MANAGEMENT FOR ADMIN */}
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 text-xs">
@@ -1613,6 +1669,65 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                   </div>
                 )}
               </div>
+
+              {/* DOKUMEN SURAT PERNYATAAN KEASLIAN KARYA */}
+              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <h4 className="font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Shield className="w-4 h-4 text-emerald-400" /> Surat Pernyataan Keaslian Karya (Penulis)
+                  </h4>
+                  <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border ${
+                    selectedProjectForDetail.statementFileUrl
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {selectedProjectForDetail.statementFileUrl ? '✓ Tersimpan di Server' : '⚠️ Belum Diunggah'}
+                  </span>
+                </div>
+
+                {selectedProjectForDetail.statementFileUrl ? (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-white text-xs block">Dokumen Sah Pernyataan Keaslian Karya:</span>
+                        {selectedProjectForDetail.statementFileName && (
+                          <p className="text-[11px] text-slate-300 font-mono mt-0.5">
+                            Berkas: {selectedProjectForDetail.statementFileName}
+                          </p>
+                        )}
+                      </div>
+                      <a
+                        href={selectedProjectForDetail.statementFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Unduh Dokumen
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-500/20 text-[11px]">
+                      <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-medium">
+                        🛡️ Masa Simpan: Maksimal 3 Bulan (90 Hari)
+                      </span>
+                      {selectedProjectForDetail.statementUploadedAt && (
+                        <span className="text-slate-400">
+                          Diupload: {new Date(selectedProjectForDetail.statementUploadedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </span>
+                      )}
+                      {selectedProjectForDetail.statementExpiresAt && (
+                        <span className="text-amber-400 font-medium">
+                          • Batas Arsip: {new Date(selectedProjectForDetail.statementExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs">
+                    Penulis belum mengunggah file Surat Pernyataan Keaslian Karya. Penulis dapat mengunggah melalui portal akun penulis.
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* History Logs */}
@@ -1649,13 +1764,57 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 border-t border-slate-800">
-              <button
-                onClick={() => setSelectedProjectForDetail(null)}
-                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
-              >
-                Tutup
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
+              <div className="text-[11px] text-slate-400">
+                {detailSaveSuccess ? (
+                  <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Seluruh pengaturan naskah, tagihan & tarif cetak telah tersimpan & tersinkron.</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-400">
+                    Klik <strong className="text-amber-300">Simpan Perubahan</strong> untuk mengonfirmasi data tagihan, berkas & tarif cetak.
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProjectForDetail(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition"
+                >
+                  Tutup
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveDetailChanges}
+                  disabled={isDetailSaving}
+                  className={`px-5 py-2 rounded-xl font-bold text-xs flex items-center gap-2 transition shadow-lg ${
+                    detailSaveSuccess
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/40'
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20 active:scale-95'
+                  }`}
+                >
+                  {isDetailSaving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : detailSaveSuccess ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-white" />
+                      <span>✓ Perubahan Tersimpan</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Simpan Perubahan</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

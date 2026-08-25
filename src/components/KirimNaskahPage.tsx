@@ -1,4 +1,4 @@
-import { uploadToStorage } from '../lib/storageService';
+import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService';
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import React, { useState, useEffect } from 'react';
 import { ViewMode, SiteCMSConfig, UserSession, BookProject, PublishingPackage } from '../types';
@@ -88,6 +88,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [uploadedManuscriptUrl, setUploadedManuscriptUrl] = useState('');
   const [suratKeaslianMode, setSuratKeaslianMode] = useState<'link' | 'file'>('link');
   const [suratKeaslianLink, setSuratKeaslianLink] = useState('');
+  const [suratKeaslianFileName, setSuratKeaslianFileName] = useState('');
+  const [suratKeaslianUploadedAt, setSuratKeaslianUploadedAt] = useState('');
+  const [suratKeaslianExpiresAt, setSuratKeaslianExpiresAt] = useState('');
+  const [isUploadingSurat, setIsUploadingSurat] = useState(false);
 
   // AI Analysis state
   const [analyzingAI, setAnalyzingAI] = useState(false);
@@ -156,6 +160,9 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       progressPercent: 15,
       manuscriptFileUrl: uploadedManuscriptUrl || undefined,
       statementFileUrl: suratKeaslianLink || undefined,
+      statementFileName: suratKeaslianFileName || undefined,
+      statementUploadedAt: suratKeaslianUploadedAt || (suratKeaslianLink ? new Date().toISOString() : undefined),
+      statementExpiresAt: suratKeaslianExpiresAt || (suratKeaslianLink ? new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString() : undefined),
       coverApprovalStatus: 'Pending' as const,
       layoutApprovalStatus: 'Pending' as const,
       startDate: new Date().toISOString().split('T')[0],
@@ -657,7 +664,14 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                       <input
                         type="url"
                         value={suratKeaslianLink}
-                        onChange={(e) => setSuratKeaslianLink(e.target.value)}
+                        onChange={(e) => {
+                          setSuratKeaslianLink(e.target.value);
+                          if (e.target.value) {
+                            setSuratKeaslianFileName('Tautan Dokumen Eksternal');
+                            setSuratKeaslianUploadedAt(new Date().toISOString());
+                            setSuratKeaslianExpiresAt(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString());
+                          }
+                        }}
                         placeholder="https://drive.google.com/file/d/xxxx/view atau https://dropbox.com/..."
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                       />
@@ -666,27 +680,47 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                       </p>
                     </div>
                   ) : (
-                    <div className="border border-slate-800 rounded-xl p-3 bg-slate-950 flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Pilih file scan Surat Pernyataan (.pdf / .jpg):</span>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        onChange={async (e) => {
-                          if (e.target.files && e.target.files[0]) {
-                            const file = e.target.files[0];
-                            try {
-                              alert("Mengunggah surat pernyataan...");
-                              const url = await uploadToStorage(file, `surat/${Date.now()}_${file.name}`);
-                              setSuratKeaslianLink(url);
-                              alert("Upload surat pernyataan berhasil!");
-                            } catch (err) {
-                              console.error(err);
-                              alert("Gagal mengunggah file.");
+                    <div className="space-y-2">
+                      <div className="border border-slate-800 rounded-xl p-3 bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-400">Pilih file scan Surat Pernyataan (.pdf / .docx / .jpg):</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                          disabled={isUploadingSurat}
+                          onChange={async (e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              const file = e.target.files[0];
+                              setIsUploadingSurat(true);
+                              try {
+                                const uploadRes = await uploadFileWithRetention(file, 'statements');
+                                setSuratKeaslianLink(uploadRes.url);
+                                setSuratKeaslianFileName(uploadRes.fileName || file.name);
+                                setSuratKeaslianUploadedAt(uploadRes.uploadedAt);
+                                setSuratKeaslianExpiresAt(uploadRes.expiresAt);
+                                alert(`✓ Berhasil mengunggah Surat Pernyataan!\nDokumen tersimpan aman dengan masa simpan aktif 3 bulan (90 hari).`);
+                              } catch (err) {
+                                console.error(err);
+                                alert("Gagal mengunggah file. Silakan coba lagi.");
+                              } finally {
+                                setIsUploadingSurat(false);
+                              }
                             }
-                          }
-                        }}
-                        className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
-                      />
+                          }}
+                          className="text-xs text-slate-300 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 file:font-semibold"
+                        />
+                      </div>
+
+                      {suratKeaslianLink && (
+                        <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px]">
+                          <span className="font-semibold flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            File siap: {suratKeaslianFileName || 'Dokumen Surat Pernyataan'}
+                          </span>
+                          <span className="text-slate-400 text-[10px]">
+                            Masa Simpan: Maksimal 3 Bulan (90 Hari)
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

@@ -2834,23 +2834,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   {/* Surat Statement Keaslian Document Info */}
-                  <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-400 font-semibold block">Dokumen Surat Pernyataan Keaslian Karya:</span>
-                      <span className={`font-bold ${selectedProject.statementFileUrl ? 'text-emerald-400' : 'text-amber-400'}`}>
-                        {selectedProject.statementFileUrl ? '✓ Dokumen Sudah Diunggah Penulis' : '⚠️ Belum Diunggah oleh Penulis'}
-                      </span>
+                  <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="text-slate-400 font-semibold block">Dokumen Surat Pernyataan Keaslian Karya:</span>
+                        <span className={`font-bold ${selectedProject.statementFileUrl ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {selectedProject.statementFileUrl ? '✓ Dokumen Sudah Diunggah Penulis' : '⚠️ Belum Diunggah oleh Penulis'}
+                        </span>
+                        {selectedProject.statementFileName && (
+                          <p className="text-[11px] text-slate-300 font-mono mt-0.5">
+                            Berkas: {selectedProject.statementFileName}
+                          </p>
+                        )}
+                      </div>
+                      {selectedProject.statementFileUrl && (
+                        <a
+                          href={selectedProject.statementFileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Unduh Surat Pernyataan</span>
+                        </a>
+                      )}
                     </div>
+
                     {selectedProject.statementFileUrl && (
-                      <a
-                        href={selectedProject.statementFileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Unduh Surat Pernyataan</span>
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 text-[11px]">
+                        <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-medium">
+                          🛡️ Masa Simpan: Maksimal 3 Bulan (90 Hari)
+                        </span>
+                        {selectedProject.statementUploadedAt && (
+                          <span className="text-slate-400">
+                            Diupload: {new Date(selectedProject.statementUploadedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        )}
+                        {selectedProject.statementExpiresAt && (
+                          <span className="text-amber-400 font-medium">
+                            • Batas Arsip: {new Date(selectedProject.statementExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
 

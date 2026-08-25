@@ -21,6 +21,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 }) => {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [copiedEmailText, setCopiedEmailText] = useState(false);
+  const [copiedBankIdx, setCopiedBankIdx] = useState<number | null>(null);
   const [emailSentStatus, setEmailSentStatus] = useState<string | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
@@ -56,7 +57,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setIsGeneratingPdf(true);
     try {
       const element = document.getElementById('printable-invoice-sheet');
-      const success = await downloadInvoiceElementAsPdf(element, invoiceData, companyName);
+      const success = await downloadInvoiceElementAsPdf(element, invoiceData, companyName, siteCMS);
       if (success) {
         // PDF downloaded cleanly
       } else {
@@ -342,7 +343,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="text-[10px] text-slate-500 leading-tight">
                 {isPaid
                   ? `* Invoice ini diterbitkan secara sah oleh sistem portal otomatis ${companyName} setelah verifikasi bukti pembayaran lunas.`
-                  : `* Invoice ini merupakan lembar tagihan resmi ${companyName}. Silakan melakukan pembayaran ke rekening resmi redaksi.`
+                  : `* Invoice ini merupakan lembar tagihan resmi ${companyName}. Silakan melakukan pembayaran transfer ke rekening resmi atau scan QRIS di bawah ini.`
                 }
               </div>
             </div>
@@ -364,6 +365,98 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* KHUSUS BELUM BAYAR: REKENING BANK & QRIS DARI PENGATURAN */}
+          {!isPaid && (
+            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-amber-200">
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-amber-700" />
+                  <span className="font-bold text-xs text-amber-950 uppercase tracking-wide">
+                    Informasi Rekening Pembayaran Resmi & QRIS Redaksi
+                  </span>
+                </div>
+                <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-full uppercase">
+                  Tersinkron CMS
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Bank accounts list */}
+                <div className={`${siteCMS?.qrisImageUrl ? 'md:col-span-2' : 'md:col-span-3'} grid grid-cols-1 sm:grid-cols-2 gap-2`}>
+                  {(
+                    Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
+                      ? siteCMS.officialBankAccounts
+                      : [
+                          {
+                            id: 'bca',
+                            bankName: 'Bank BCA',
+                            accountNumber: siteCMS?.bankBcaNumber || '783-091-8899',
+                            accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                          },
+                          {
+                            id: 'mandiri',
+                            bankName: 'Bank Mandiri',
+                            accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012',
+                            accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                          },
+                          {
+                            id: 'bri',
+                            bankName: 'Bank BRI',
+                            accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3',
+                            accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                          }
+                        ]
+                  ).map((acc, idx) => (
+                    <div key={acc.id || idx} className="p-2.5 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase block">{acc.bankName}</span>
+                        <p className="font-mono font-black text-amber-950 text-xs tracking-wider">{acc.accountNumber}</p>
+                        <p className="text-[10px] text-slate-600 truncate">a.n {acc.accountHolder}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(acc.accountNumber.replace(/[^0-9]/g, '') || acc.accountNumber);
+                          setCopiedBankIdx(idx);
+                          setTimeout(() => setCopiedBankIdx(null), 2000);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition shrink-0"
+                        title="Salin Nomor Rekening"
+                      >
+                        <Copy className="w-3 h-3 text-amber-700" />
+                        <span>{copiedBankIdx === idx ? 'Tersalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* QRIS section if exists */}
+                {siteCMS?.qrisImageUrl && (
+                  <div className="p-2.5 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center gap-3 justify-center md:justify-start">
+                    <img
+                      src={siteCMS.qrisImageUrl}
+                      alt="QRIS Resmi Redaksi"
+                      className="w-16 h-16 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
+                    />
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-1">
+                        <QrCode className="w-3 h-3 text-amber-600" /> Scan QRIS Resmi
+                      </span>
+                      <p className="text-[10px] font-bold text-slate-900 leading-tight">
+                        {siteCMS.qrisAccountName || companyName}
+                      </p>
+                      <span className="text-[9px] text-slate-500 block">Dukung GoPay, OVO, Dana, BCA, Mandiri dll</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[10px] text-amber-800 leading-snug">
+                * Setelah menyelesaikan pembayaran, silakan unggah bukti transfer di dashboard naskah atau kirimkan via WhatsApp Admin ke <strong className="text-slate-900">{companyPhone}</strong> dengan menyertakan Nomor Invoice <strong className="text-slate-900 font-mono">{invoiceData.invoiceNumber}</strong>.
+              </p>
+            </div>
+          )}
 
           {/* Stamp & Verification Footer */}
           <div className="flex flex-col sm:flex-row justify-between items-end border-t border-slate-200 pt-6 gap-6">

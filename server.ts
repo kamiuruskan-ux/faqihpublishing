@@ -8,12 +8,50 @@ import { books, bookProjects, publishingPackages, royaltyRecords, siteCmsConfig 
 
 dotenv.config();
 
+import fs from "fs";
+
 const app = express();
 const PORT = 3000;
 
-app.use(express.json());
+// Set high limits so base64 and document uploads do not get rejected
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-import fs from "fs";
+const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(UPLOADS_DIR)) {
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  } catch (e) {
+    console.warn("Failed to create uploads directory:", e);
+  }
+}
+
+// Serve uploaded files statically
+app.use("/uploads", express.static(UPLOADS_DIR));
+
+// Clean up files older than 90 days (3 months)
+function cleanupOldUploads() {
+  try {
+    if (!fs.existsSync(UPLOADS_DIR)) return;
+    const now = Date.now();
+    const maxAgeMs = 90 * 24 * 60 * 60 * 1000; // 90 days (3 months)
+    const files = fs.readdirSync(UPLOADS_DIR);
+    for (const file of files) {
+      const filePath = path.join(UPLOADS_DIR, file);
+      const stat = fs.statSync(filePath);
+      if (stat.isFile() && (now - stat.mtimeMs > maxAgeMs)) {
+        fs.unlinkSync(filePath);
+        console.log(`[Storage Retention] Auto-removed file older than 3 months: ${file}`);
+      }
+    }
+  } catch (e) {
+    console.warn("Upload cleanup check notice:", e);
+  }
+}
+
+// Run cleanup on startup and once every 24 hours
+cleanupOldUploads();
+setInterval(cleanupOldUploads, 24 * 60 * 60 * 1000);
 
 const SERVER_STORAGE_PATH = path.join(process.cwd(), "server_storage.json");
 
@@ -174,6 +212,54 @@ app.post("/api/log-error", (req, res) => {
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "Aksara Publisher API" });
+});
+
+// Dedicated File Upload with 3-Month Retention Management
+app.post("/api/upload", async (req, res) => {
+  try {
+    const { fileName, fileData, category = "files" } = req.body;
+    if (!fileName || !fileData) {
+      return res.status(400).json({ error: "fileName and fileData are required" });
+    }
+
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+
+    // Sanitize file name and create timestamped unique name
+    const sanitizedName = String(fileName).replace(/[^a-zA-Z0-9_.-]/g, "_");
+    const timestamp = Date.now();
+    const uniqueFileName = `${category}_${timestamp}_${sanitizedName}`;
+    const filePath = path.join(UPLOADS_DIR, uniqueFileName);
+
+    let buffer: Buffer;
+    const matches = typeof fileData === "string" ? fileData.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/) : null;
+    if (matches && matches.length === 3) {
+      buffer = Buffer.from(matches[2], "base64");
+    } else {
+      buffer = Buffer.from(fileData, "base64");
+    }
+
+    fs.writeFileSync(filePath, buffer);
+
+    const uploadedAt = new Date().toISOString();
+    // 3 months = 90 days retention window
+    const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+    const fileUrl = `/uploads/${uniqueFileName}`;
+
+    res.json({
+      success: true,
+      url: fileUrl,
+      fileName: sanitizedName,
+      uploadedAt,
+      expiresAt,
+      retentionDays: 90,
+      message: "Berkas berhasil disimpan di server (masa simpan aktif 3 bulan / 90 hari)"
+    });
+  } catch (err: any) {
+    console.error("Upload API Error:", err);
+    res.status(500).json({ error: err.message || "Failed to upload file" });
+  }
 });
 
 // API Endpoint for AI Synopsis & Manuscript Analysis

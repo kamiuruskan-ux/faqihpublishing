@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage, BookOrder, Book } from '../types';
-import { uploadToStorage } from '../lib/storageService';
+import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService';
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import { RajaOngkirCalculator } from './RajaOngkirCalculator';
@@ -540,7 +540,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     alert(`Catatan revisi ${type === 'cover' ? 'Cover' : 'Layout'} berhasil dikirim ke tim Redaksi Faqih Publishing.`);
   };
 
-  // Upload Surat Pernyataan Keaslian Karya
+  // Upload Surat Pernyataan Keaslian Karya (Dengan Masa Simpan Retensi 3 Bulan)
   const handleSaveStatementDocument = async () => {
     if (!activeProject || !onUpdateProjectDetails) return;
     if (!statementFile) {
@@ -550,15 +550,18 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
     setIsUploadingStatement(true);
     try {
-      const uploadedUrl = await uploadToStorage(statementFile, `statements/${Date.now()}_${statementFile.name}`);
+      const uploadRes = await uploadFileWithRetention(statementFile, 'statements');
       const updatedProject: BookProject = {
         ...activeProject,
-        statementFileUrl: uploadedUrl,
+        statementFileUrl: uploadRes.url,
+        statementFileName: uploadRes.fileName || statementFile.name,
+        statementUploadedAt: uploadRes.uploadedAt,
+        statementExpiresAt: uploadRes.expiresAt,
         updatedAt: new Date().toISOString()
       };
       onUpdateProjectDetails(updatedProject);
       setStatementFile(null);
-      alert('✓ Berhasil mengunggah Surat Pernyataan Keaslian Karya! Tim admin/redaksi dapat mengunduh dokumen Anda.');
+      alert('✓ Berhasil mengunggah Surat Pernyataan Keaslian Karya!\nDokumen tersimpan aman di server redaksi dengan masa retensi aktif maksimal 3 bulan (90 hari).');
     } catch (err) {
       console.error('Error uploading statement document:', err);
       alert('Gagal mengunggah file. Silakan coba lagi.');
@@ -1288,23 +1291,53 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                   </div>
 
                   {activeProject.statementFileUrl && (
-                    <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" /> Dokumen Surat Pernyataan Berhasil Diunggah
-                      </span>
-                      <a
-                        href={activeProject.statementFileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> Lihat / Unduh Dokumen
-                      </a>
+                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <span className="font-bold flex items-center gap-1.5 text-xs text-emerald-300">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Dokumen Surat Pernyataan Berhasil Tersimpan
+                          </span>
+                          {activeProject.statementFileName && (
+                            <p className="text-[11px] text-slate-300 font-mono">
+                              File: {activeProject.statementFileName}
+                            </p>
+                          )}
+                        </div>
+                        <a
+                          href={activeProject.statementFileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Lihat / Unduh Dokumen
+                        </a>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-500/20 text-[11px]">
+                        <span className="bg-emerald-950/70 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-medium">
+                          🛡️ Masa Simpan: Maksimal 3 Bulan (90 Hari)
+                        </span>
+                        {activeProject.statementUploadedAt && (
+                          <span className="text-slate-400">
+                            Diupload: {new Date(activeProject.statementUploadedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        )}
+                        {activeProject.statementExpiresAt && (
+                          <span className="text-amber-400 font-medium">
+                            • Aktif Hingga: {new Date(activeProject.statementExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
 
                   <div className="space-y-2 pt-2 border-t border-slate-800">
-                    <label className="font-semibold text-slate-300 block">Unggah Dokumen Surat Pernyataan Penulis (.pdf / .docx / .jpg):</label>
+                    <label className="font-semibold text-slate-300 block">
+                      {activeProject.statementFileUrl ? 'Perbarui / Unggah Ulang Dokumen Surat Pernyataan (.pdf / .docx / .jpg):' : 'Unggah Dokumen Surat Pernyataan Penulis (.pdf / .docx / .jpg):'}
+                    </label>
+                    <p className="text-[11px] text-slate-400">
+                      * Berkas yang diunggah akan otomatis disimpan aman di server arsip redaksi selama maksimal 3 bulan (90 hari) untuk verifikasi ISBN dan kelengkapan administrasi penerbitan.
+                    </p>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="file"
@@ -1319,7 +1352,7 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                         className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
                       >
                         <Upload className="w-4 h-4" />
-                        <span>{isUploadingStatement ? 'Mengunggah...' : 'Upload Dokumen'}</span>
+                        <span>{isUploadingStatement ? 'Mengunggah...' : (activeProject.statementFileUrl ? 'Perbarui Dokumen' : 'Upload Dokumen')}</span>
                       </button>
                     </div>
                   </div>
