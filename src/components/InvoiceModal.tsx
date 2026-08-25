@@ -57,15 +57,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setIsGeneratingPdf(true);
     try {
       const element = document.getElementById('printable-invoice-sheet');
-      const success = await downloadInvoiceElementAsPdf(element, invoiceData, companyName, siteCMS);
-      if (success) {
-        // PDF downloaded cleanly
-      } else {
-        alert('Gagal membuat file PDF. Silakan gunakan tombol Cetak untuk opsi cetak manual.');
-      }
+      await downloadInvoiceElementAsPdf(element, invoiceData, companyName, siteCMS);
     } catch (err) {
       console.error('Download PDF error:', err);
-      alert('Terjadi kesalahan saat memproses file PDF.');
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -233,7 +227,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 {siteCMS?.logoUrl ? (
-                  <img src={siteCMS.logoUrl} alt="Logo" className="h-10 object-contain" />
+                  <img
+                    src={siteCMS.logoUrl}
+                    alt="Logo"
+                    className="h-10 object-contain"
+                    crossOrigin="anonymous"
+                    referrerPolicy="no-referrer"
+                  />
                 ) : (
                   <div className="w-9 h-9 rounded-xl bg-slate-950 text-amber-400 font-black flex items-center justify-center font-serif text-lg">
                     F
@@ -473,6 +473,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       src={siteCMS.qrisImageUrl}
                       alt="QRIS Resmi Redaksi"
                       className="w-14 h-14 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
+                      crossOrigin="anonymous"
+                      referrerPolicy="no-referrer"
                     />
                     <div className="space-y-0.5">
                       <span className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-1">
