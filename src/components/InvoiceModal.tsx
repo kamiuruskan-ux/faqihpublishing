@@ -53,23 +53,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   const handleDownloadPdf = async () => {
     if (!invoiceData || isGeneratingPdf) return;
-    const element = document.getElementById('printable-invoice-sheet');
-    if (!element) {
-      alert('Elemen invoice tidak ditemukan. Menggunakan print browser...');
-      window.print();
-      return;
-    }
-
     setIsGeneratingPdf(true);
     try {
+      const element = document.getElementById('printable-invoice-sheet');
       const success = await downloadInvoiceElementAsPdf(element, invoiceData, companyName);
-      if (!success) {
-        // Fallback to window.print
-        window.print();
+      if (success) {
+        // PDF downloaded cleanly
+      } else {
+        alert('Gagal membuat file PDF. Silakan gunakan tombol Cetak untuk opsi cetak manual.');
       }
     } catch (err) {
       console.error('Download PDF error:', err);
-      window.print();
+      alert('Terjadi kesalahan saat memproses file PDF.');
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -79,35 +74,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     <>
       <style>{`
         @media print {
-          /* Hide everything outside the invoice printable area */
-          body > *:not(#invoice-print-wrapper) {
-            display: none !important;
-          }
-          body {
+          /* Hide everything by default */
+          html, body {
             background: #ffffff !important;
             color: #000000 !important;
             margin: 0 !important;
             padding: 0 !important;
+            height: auto !important;
           }
-          .no-print, .print-hide {
-            display: none !important;
+          body * {
+            visibility: hidden;
+          }
+          /* Only show the invoice sheet */
+          #printable-invoice-sheet,
+          #printable-invoice-sheet * {
+            visibility: visible !important;
           }
           #invoice-print-wrapper {
             position: absolute !important;
             left: 0 !important;
             top: 0 !important;
             width: 100% !important;
-            background: #ffffff !important;
+            background: transparent !important;
             padding: 0 !important;
             box-shadow: none !important;
+            backdrop-filter: none !important;
           }
           #printable-invoice-sheet {
-            box-shadow: none !important;
-            border: none !important;
-            padding: 20px !important;
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
+            margin: 0 !important;
+            padding: 16px !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: #ffffff !important;
             color: #000000 !important;
+          }
+          .no-print, .print-hide {
+            display: none !important;
           }
         }
       `}</style>
@@ -131,7 +138,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <button
                 type="button"
                 onClick={() => sendInvoiceViaWhatsApp(invoiceData, invoiceData.customerPhone, companyName)}
-                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-emerald-900/40"
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-emerald-900/40"
                 title="Kirimkan rincian invoice resmi langsung ke WhatsApp Penulis"
               >
                 <MessageSquare className="w-4 h-4 text-emerald-200" />
@@ -141,7 +148,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowEmailModal(true)}
-                className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-sky-900/40"
+                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow shadow-sky-900/40"
                 title="Kirimkan invoice resmi via email ke Penulis"
               >
                 <Mail className="w-4 h-4 text-sky-200" />
@@ -152,17 +159,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 type="button"
                 disabled={isGeneratingPdf}
                 onClick={handleDownloadPdf}
-                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-md shadow-sky-600/20"
-                title="Unduh invoice dalam format dokumen PDF"
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition border border-slate-700 shadow-md"
+                title="Unduh invoice langsung sebagai file PDF resmi"
               >
                 {isGeneratingPdf ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                    <span>Membuat PDF...</span>
+                    <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                    <span>Mengunduh PDF...</span>
                   </>
                 ) : (
                   <>
-                    <Download className="w-4 h-4 text-sky-200" />
+                    <Download className="w-4 h-4 text-sky-400" />
                     <span>Unduh PDF</span>
                   </>
                 )}
@@ -172,10 +179,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 type="button"
                 onClick={handlePrint}
                 className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-lg shadow-amber-500/20"
-                title="Cetak langsung atau simpan via Print Dialog"
+                title="Cetak langsung menggunakan printer atau browser print dialog"
               >
                 <Printer className="w-4 h-4" />
-                <span>Cetak</span>
+                <span>Cetak PDF</span>
               </button>
 
               <button
