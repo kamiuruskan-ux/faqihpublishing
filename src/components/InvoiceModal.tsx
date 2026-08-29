@@ -70,73 +70,91 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       <style>{`
         @page {
           size: A4 portrait;
-          margin: 6mm 8mm;
+          margin: 0;
         }
         @media print {
-          /* Clean up root and page structure */
+          /* Enforce single-page viewport constraints */
           html, body {
-            background: #ffffff !important;
-            color: #0f172a !important;
+            width: 210mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
             margin: 0 !important;
             padding: 0 !important;
-            height: auto !important;
-            min-height: auto !important;
-            overflow: visible !important;
+            overflow: hidden !important;
+            background: #ffffff !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
+          
+          /* Prevent background document elements from expanding the page count */
+          #root, #root > div {
+            height: 297mm !important;
+            max-height: 297mm !important;
+            overflow: hidden !important;
+            position: static !important;
+          }
+
           /* Hide other app components */
           body * {
             visibility: hidden;
           }
+
           #invoice-print-wrapper,
           #invoice-print-wrapper * {
             visibility: visible !important;
           }
+
           #invoice-print-wrapper {
-            position: absolute !important;
-            left: 0 !important;
+            position: fixed !important;
             top: 0 !important;
-            width: 100% !important;
-            height: auto !important;
-            min-height: auto !important;
-            max-height: none !important;
-            background: transparent !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            box-shadow: none !important;
-            backdrop-filter: none !important;
-            display: block !important;
-            overflow: visible !important;
-          }
-          #invoice-modal-card {
-            border: none !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
+            left: 0 !important;
+            width: 210mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
-            max-height: none !important;
-            overflow: visible !important;
+            overflow: hidden !important;
+            z-index: 999999 !important;
+            display: block !important;
           }
-          #printable-invoice-sheet {
+
+          #invoice-modal-card {
             position: static !important;
-            left: auto !important;
-            top: auto !important;
-            width: 100% !important;
-            max-width: 100% !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            width: 210mm !important;
+            max-width: 210mm !important;
+            height: 297mm !important;
+            max-height: 297mm !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            overflow: hidden !important;
+          }
+
+          #printable-invoice-sheet {
+            position: relative !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 210mm !important;
+            max-width: 210mm !important;
+            box-sizing: border-box !important;
             margin: 0 auto !important;
-            padding: 4px 6px !important;
+            padding: 8mm 12mm !important;
             box-shadow: none !important;
             border: none !important;
             background: #ffffff !important;
             color: #0f172a !important;
+            overflow: hidden !important;
             page-break-after: avoid !important;
+            page-break-before: avoid !important;
             page-break-inside: avoid !important;
+            break-after: avoid !important;
             break-inside: avoid !important;
           }
+
           .no-print, .print-hide, .copy-btn, .no-print-pdf {
             display: none !important;
           }
