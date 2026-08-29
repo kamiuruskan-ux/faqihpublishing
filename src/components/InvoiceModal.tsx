@@ -281,14 +281,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">
                 Ditujukan Kepada / Pembayar:
               </span>
-              <p className="font-bold text-slate-950 text-sm">{invoiceData.customerName}</p>
-              {invoiceData.customerEmail && (
-                <p className="text-slate-600">{invoiceData.customerEmail}</p>
+              <p className="font-bold text-slate-950 text-sm">{invoiceData.customerName || 'Penulis / Pelanggan'}</p>
+              {invoiceData.customerEmail && invoiceData.customerEmail !== '-' && (
+                <p className="text-slate-600 text-xs">{invoiceData.customerEmail}</p>
               )}
-              {invoiceData.customerPhone && (
-                <p className="text-slate-600 font-mono">{invoiceData.customerPhone}</p>
+              {invoiceData.customerPhone && invoiceData.customerPhone !== '-' && (
+                <p className="text-slate-600 font-mono text-xs">{invoiceData.customerPhone}</p>
               )}
-              {invoiceData.customerAddress && (
+              {invoiceData.customerAddress && invoiceData.customerAddress !== '-' && (
                 <p className="text-slate-600 leading-snug mt-0.5 text-[11px]">
                   {invoiceData.customerAddress}
                 </p>

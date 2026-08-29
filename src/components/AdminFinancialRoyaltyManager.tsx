@@ -256,10 +256,11 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     customerEmail: '',
     customerPhone: '',
     customerAddress: '',
-    paymentType: 'PUBLISHING_FEE' as 'PUBLISHING_FEE' | 'PUBLISHING_AND_PRINT' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER' | string,
+    paymentType: 'PUBLISHING_AND_PRINT' as 'PUBLISHING_FEE' | 'PUBLISHING_AND_PRINT' | 'AUTHOR_PRINT_ORDER' | 'STORE_ORDER' | 'CUSTOM_SERVICE' | 'CONSULTATION' | 'OTHER' | string,
     invoiceNumber: '',
+    invoiceDate: new Date().toISOString().split('T')[0],
     bookTitle: '',
-    paymentStatus: 'VERIFIED' as 'LUNAS' | 'VERIFIED' | 'PENDING' | 'Paid' | 'Pending',
+    paymentStatus: 'PENDING' as 'LUNAS' | 'VERIFIED' | 'PENDING' | 'Paid' | 'Pending',
     paymentMethod: 'Transfer Bank BCA',
     discount: 0,
     notes: '',
@@ -277,10 +278,11 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       customerEmail: '',
       customerPhone: '',
       customerAddress: '',
-      paymentType: 'PUBLISHING_FEE',
+      paymentType: 'PUBLISHING_AND_PRINT',
       invoiceNumber: `INV-MANUAL/FKP/${year}/${rand}`,
+      invoiceDate: new Date().toISOString().split('T')[0],
       bookTitle: '',
-      paymentStatus: 'VERIFIED',
+      paymentStatus: 'PENDING',
       paymentMethod: 'Transfer Bank BCA',
       discount: 0,
       notes: '',
@@ -298,10 +300,11 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       customerEmail: invoice.customerEmail || '',
       customerPhone: invoice.customerPhone || '',
       customerAddress: invoice.customerAddress || '',
-      paymentType: (invoice.paymentType as any) || 'PUBLISHING_FEE',
+      paymentType: (invoice.paymentType as any) || 'PUBLISHING_AND_PRINT',
       invoiceNumber: invoice.invoiceNumber,
+      invoiceDate: invoice.invoiceDate ? new Date().toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
       bookTitle: invoice.bookTitle || '',
-      paymentStatus: (invoice.paymentStatus as any) || 'VERIFIED',
+      paymentStatus: (invoice.paymentStatus as any) || 'PENDING',
       paymentMethod: invoice.paymentMethod || 'Transfer Bank BCA',
       discount: invoice.discount || 0,
       notes: invoice.notes || '',
@@ -382,11 +385,19 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     );
     const totalAmount = Math.max(0, subtotal - (Number(manualInvoiceForm.discount) || 0));
 
+    let formattedInvoiceDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (manualInvoiceForm.invoiceDate) {
+      const parsed = new Date(manualInvoiceForm.invoiceDate);
+      if (!isNaN(parsed.getTime())) {
+        formattedInvoiceDate = parsed.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      }
+    }
+
     const invoiceRecord: InvoiceData = {
       id: editingInvoiceId || `inv-man-${Date.now()}`,
       invoiceNumber: manualInvoiceForm.invoiceNumber || `INV-MANUAL/FKP/${new Date().getFullYear()}/${Date.now().toString().slice(-4)}`,
-      invoiceDate: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
-      verifiedDate: manualInvoiceForm.paymentStatus !== 'PENDING' ? new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : undefined,
+      invoiceDate: formattedInvoiceDate,
+      verifiedDate: manualInvoiceForm.paymentStatus !== 'PENDING' ? formattedInvoiceDate : undefined,
       customerName: manualInvoiceForm.customerName,
       customerEmail: manualInvoiceForm.customerEmail,
       customerPhone: manualInvoiceForm.customerPhone,
@@ -2791,7 +2802,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-300 font-bold mb-1">Nomor Invoice *</label>
                   <input
@@ -2799,7 +2810,17 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                     required
                     value={manualInvoiceForm.invoiceNumber}
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, invoiceNumber: e.target.value })}
-                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:outline-none focus:border-sky-500"
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold mb-1">Tanggal Invoice *</label>
+                  <input
+                    type="date"
+                    required
+                    value={manualInvoiceForm.invoiceDate}
+                    onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, invoiceDate: e.target.value })}
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
                   />
                 </div>
                 <div>
@@ -2807,7 +2828,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   <select
                     value={manualInvoiceForm.paymentType}
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentType: e.target.value as any })}
-                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
+                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white text-xs focus:outline-none focus:border-sky-500"
                   >
                     <option value="PUBLISHING_AND_PRINT">Gabungan: Biaya Terbit & Cetak Sekaligus</option>
                     <option value="PUBLISHING_FEE">Penerbitan Paket Buku</option>
@@ -2884,27 +2905,31 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   <select
                     value={manualInvoiceForm.paymentStatus}
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentStatus: e.target.value as any })}
-                    className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500 font-bold text-sky-400"
+                    className={`w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl font-bold focus:outline-none focus:border-sky-500 ${
+                      manualInvoiceForm.paymentStatus === 'PENDING' ? 'text-amber-400' : 'text-emerald-400'
+                    }`}
                   >
-                    <option value="VERIFIED">VERIFIED / LUNAS</option>
-                    <option value="LUNAS">LUNAS</option>
-                    <option value="PENDING">PENDING (Belum Dibayar)</option>
+                    <option value="PENDING">⏳ Menunggu Pembayaran (Belum Bayar)</option>
+                    <option value="VERIFIED">✓ Lunas / Terverifikasi</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-bold mb-1">Metode Pembayaran</label>
+                  <label className="block text-slate-300 font-bold mb-1">Metode Pembayaran Rekomendasi</label>
                   <select
                     value={manualInvoiceForm.paymentMethod}
                     onChange={(e) => setManualInvoiceForm({ ...manualInvoiceForm, paymentMethod: e.target.value })}
                     className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-sky-500"
                   >
-                    <option value="Transfer Bank BCA">Transfer Bank BCA</option>
+                    <option value="Transfer Bank BSI">Transfer Bank BSI</option>
                     <option value="Transfer Bank Mandiri">Transfer Bank Mandiri</option>
                     <option value="Transfer Bank BRI">Transfer Bank BRI</option>
+                    <option value="Transfer Bank BCA">Transfer Bank BCA</option>
+                    <option value="Transfer Bank BCA Syariah">Transfer Bank BCA Syariah</option>
                     <option value="Transfer Bank BNI">Transfer Bank BNI</option>
-                    <option value="QRIS / ShopeePay / GoPay">QRIS All Payment</option>
-                    <option value="Tunai / Cash">Tunai / Cash</option>
+                    <option value="QRIS Resmi Redaksi">QRIS Resmi Redaksi</option>
                     <option value="Midtrans Payment Gateway">Midtrans Payment Gateway</option>
+                    <option value="Tunai / Cash">Tunai / Cash</option>
+                    <option value="Lainnya / Custom">Lainnya / Custom</option>
                   </select>
                 </div>
               </div>
