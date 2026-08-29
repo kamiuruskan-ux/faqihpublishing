@@ -47,8 +47,8 @@ async function toDataURLSafely(url: string): Promise<string | null> {
 
 /**
  * Downloads a high-resolution, pixel-perfect PDF invoice matching the preview layout 100%.
- * Captures the exact DOM structure (with custom fonts, badges, QRIS, and vector icons)
- * onto a single clean A4 PDF document.
+ * Creates a clean, unconstrained offscreen DOM sandbox to ensure ZERO scrollbars,
+ * ZERO clipping, and complete capture of all headers, QRIS, bank cards, and verification stamps.
  */
 export async function downloadInvoiceElementAsPdf(
   element: HTMLElement | null,
@@ -62,13 +62,47 @@ export async function downloadInvoiceElementAsPdf(
     return false;
   }
 
-  // Pre-load all image sources into base64 to avoid canvas tainting/CORS issues
-  const imgElements = Array.from(targetElement.querySelectorAll('img'));
-  const originalSources: { img: HTMLImageElement; originalSrc: string }[] = [];
+  // 1. Create a dedicated off-screen sandbox container with fixed A4 width (794px)
+  const sandbox = document.createElement('div');
+  sandbox.style.position = 'fixed';
+  sandbox.style.left = '-9999px';
+  sandbox.style.top = '0';
+  sandbox.style.width = '794px';
+  sandbox.style.minWidth = '794px';
+  sandbox.style.maxWidth = '794px';
+  sandbox.style.background = '#ffffff';
+  sandbox.style.zIndex = '-99999';
+  sandbox.style.overflow = 'visible';
 
+  // 2. Clone the printable invoice sheet
+  const clonedSheet = targetElement.cloneNode(true) as HTMLElement;
+  clonedSheet.style.width = '794px';
+  clonedSheet.style.minWidth = '794px';
+  clonedSheet.style.maxWidth = '794px';
+  clonedSheet.style.height = 'auto';
+  clonedSheet.style.minHeight = 'auto';
+  clonedSheet.style.maxHeight = 'none';
+  clonedSheet.style.overflow = 'visible';
+  clonedSheet.style.padding = '22px 28px';
+  clonedSheet.style.margin = '0';
+  clonedSheet.style.boxSizing = 'border-box';
+  clonedSheet.style.background = '#ffffff';
+  clonedSheet.style.borderRadius = '0';
+  clonedSheet.style.boxShadow = 'none';
+
+  // Hide interactive buttons, copy buttons, or no-print helpers inside the clone
+  const elementsToHide = clonedSheet.querySelectorAll('.no-print, .no-print-pdf, .copy-btn, button');
+  elementsToHide.forEach((el) => {
+    (el as HTMLElement).style.display = 'none';
+  });
+
+  sandbox.appendChild(clonedSheet);
+  document.body.appendChild(sandbox);
+
+  // 3. Pre-load all image sources into base64 inside the clone to avoid canvas tainting
+  const imgElements = Array.from(clonedSheet.querySelectorAll('img'));
   for (const img of imgElements) {
     if (img.src && !img.src.startsWith('data:')) {
-      originalSources.push({ img, originalSrc: img.src });
       try {
         const base64 = await toDataURLSafely(img.src);
         if (base64) {
@@ -85,46 +119,42 @@ export async function downloadInvoiceElementAsPdf(
       await document.fonts.ready;
     }
 
-    // Capture using html-to-image
+    // Measure exact unconstrained dimensions
+    const captureWidth = 794;
+    const captureHeight = clonedSheet.scrollHeight || clonedSheet.offsetHeight || 1123;
+
+    // 4. Capture clean DOM clone using html-to-image
     let dataUrl: string;
     try {
-      dataUrl = await toPng(targetElement, {
+      dataUrl = await toPng(clonedSheet, {
         quality: 0.98,
         pixelRatio: 2.5,
+        width: captureWidth,
+        height: captureHeight,
         backgroundColor: '#ffffff',
-        filter: (node: HTMLElement) => {
-          if (!node || !node.classList) return true;
-          if (
-            node.classList.contains('no-print-pdf') ||
-            node.classList.contains('copy-btn') ||
-            node.classList.contains('no-print')
-          ) {
-            return false;
-          }
-          return true;
+        style: {
+          overflow: 'visible',
+          maxHeight: 'none',
+          height: 'auto',
         },
       });
     } catch (pngErr) {
-      console.warn('toPng failed, trying toJpeg fallback...', pngErr);
-      dataUrl = await toJpeg(targetElement, {
+      console.warn('toPng fallback to toJpeg...', pngErr);
+      dataUrl = await toJpeg(clonedSheet, {
         quality: 0.96,
         pixelRatio: 2.5,
+        width: captureWidth,
+        height: captureHeight,
         backgroundColor: '#ffffff',
-        filter: (node: HTMLElement) => {
-          if (!node || !node.classList) return true;
-          if (
-            node.classList.contains('no-print-pdf') ||
-            node.classList.contains('copy-btn') ||
-            node.classList.contains('no-print')
-          ) {
-            return false;
-          }
-          return true;
+        style: {
+          overflow: 'visible',
+          maxHeight: 'none',
+          height: 'auto',
         },
       });
     }
 
-    // Load dimensions of captured image to scale precisely onto A4 sheet
+    // 5. Calculate precise A4 portrait scaling
     const capturedImg = new Image();
     capturedImg.src = dataUrl;
     await new Promise<void>((resolve, reject) => {
@@ -140,9 +170,9 @@ export async function downloadInvoiceElementAsPdf(
 
     const pageWidth = 210;
     const pageHeight = 297;
-    const margin = 8;
-    const usableWidth = pageWidth - margin * 2; // 194 mm
-    const usableHeight = pageHeight - margin * 2; // 281 mm
+    const margin = 7; // 7mm margin
+    const usableWidth = pageWidth - margin * 2; // 196mm
+    const usableHeight = pageHeight - margin * 2; // 283mm
 
     let imgWidth = usableWidth;
     let imgHeight = (capturedImg.height * imgWidth) / capturedImg.width;
@@ -150,12 +180,16 @@ export async function downloadInvoiceElementAsPdf(
     let xPos = margin;
     let yPos = margin;
 
-    // Constrain within 1 single A4 page
+    // Constrain fully inside single A4 page with proportional aspect ratio
     if (imgHeight > usableHeight) {
       const scale = usableHeight / imgHeight;
       imgHeight = usableHeight;
       imgWidth = imgWidth * scale;
       xPos = (pageWidth - imgWidth) / 2;
+      yPos = margin;
+    } else {
+      xPos = (pageWidth - imgWidth) / 2;
+      yPos = margin;
     }
 
     pdf.addImage(dataUrl, 'PNG', xPos, yPos, imgWidth, imgHeight, undefined, 'FAST');
@@ -170,9 +204,9 @@ export async function downloadInvoiceElementAsPdf(
     console.error('PDF Generation Error:', err);
     return false;
   } finally {
-    // Restore original image sources
-    for (const item of originalSources) {
-      item.img.src = item.originalSrc;
+    // Clean up sandbox DOM element
+    if (sandbox.parentNode) {
+      sandbox.parentNode.removeChild(sandbox);
     }
   }
 }

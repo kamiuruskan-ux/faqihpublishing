@@ -118,7 +118,7 @@ const INITIAL_MANUAL_INVOICES: InvoiceData[] = [
     totalAmount: 1500000,
     paymentType: 'PUBLISHING_FEE',
     bookTitle: 'Kumpulan Naskah Israini',
-    notes: 'Terverifikasi sistem keuangan redaksi CV Faqih Karya Publishing. Lunas transfer BCA.',
+    notes: '',
     createdAt: '2026-08-25T08:30:00.000Z'
   },
   {

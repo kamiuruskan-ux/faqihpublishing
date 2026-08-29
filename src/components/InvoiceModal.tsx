@@ -238,10 +238,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
 
           {/* Invoice Printable Sheet */}
-          <div id="printable-invoice-sheet" className="p-6 sm:p-8 print:p-2 overflow-y-auto print:overflow-visible bg-white text-slate-900 font-sans space-y-4 print:space-y-3.5 text-xs">
+          <div id="printable-invoice-sheet" className="p-5 sm:p-7 print:p-2 overflow-y-auto print:overflow-visible bg-white text-slate-900 font-sans space-y-3.5 print:space-y-3 text-xs">
           
           {/* Header */}
-          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start border-b-2 border-slate-200 pb-4 gap-4">
+          <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start border-b-2 border-slate-200 pb-3 gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 {siteCMS?.logoUrl ? (
@@ -385,7 +385,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           {/* Total Breakdown */}
           <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4 pt-2 border-t border-slate-200">
             <div className="space-y-1.5 max-w-xs">
-              {invoiceData.notes && (
+              {Boolean(invoiceData.notes && invoiceData.notes.trim()) && (
                 <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
                   <strong className="block font-bold">Catatan Tagihan Redaksi:</strong>
                   <p>{invoiceData.notes}</p>
@@ -419,9 +419,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
           </div>
 
-          {/* KHUSUS BELUM BAYAR: REKENING BANK & QRIS DARI PENGATURAN */}
+          {/* KHUSUS BELUM BAYAR: REKENING BANK (50%) & QRIS DARI PENGATURAN (50%) */}
           {!isPaid && (
-            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
               <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-amber-700" />
@@ -434,77 +434,84 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-2.5">
-                {/* Bank accounts list */}
-                <div className={`${siteCMS?.qrisImageUrl ? 'md:col-span-2 print:col-span-2' : 'md:col-span-3 print:col-span-3'} grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2`}>
+              <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-3 items-stretch">
+                {/* Kolom 1 (50%): Daftar 4 Rekening Bank Bersusun Rapi (Tanpa Tombol Salin) */}
+                <div className="flex flex-col justify-between gap-1.5 h-full">
                   {(
                     Array.isArray(siteCMS?.officialBankAccounts) && siteCMS.officialBankAccounts.length > 0
                       ? siteCMS.officialBankAccounts
                       : [
                           {
-                            id: 'bca',
-                            bankName: 'Bank BCA',
-                            accountNumber: siteCMS?.bankBcaNumber || '783-091-8899',
-                            accountHolder: siteCMS?.bankBcaHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                            id: 'bsi',
+                            bankName: 'Bank Syariah Indonesia (BSI)',
+                            accountNumber: '7216019468',
+                            accountHolder: siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
                           },
                           {
                             id: 'mandiri',
                             bankName: 'Bank Mandiri',
-                            accountNumber: siteCMS?.bankMandiriNumber || '137-00-1928-0012',
-                            accountHolder: siteCMS?.bankMandiriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                            accountNumber: siteCMS?.bankMandiriNumber || '1510017684439',
+                            accountHolder: siteCMS?.bankMandiriHolder || 'Habil'
                           },
                           {
                             id: 'bri',
                             bankName: 'Bank BRI',
-                            accountNumber: siteCMS?.bankBriNumber || '0112-01-002891-50-3',
-                            accountHolder: siteCMS?.bankBriHolder || siteCMS?.companyLegalName || 'CV Faqih Karya Publishing'
+                            accountNumber: siteCMS?.bankBriNumber || '7806 0100 0893 503',
+                            accountHolder: siteCMS?.bankBriHolder || 'Habil'
+                          },
+                          {
+                            id: 'bca_syariah',
+                            bankName: 'Bank BCA Syariah',
+                            accountNumber: siteCMS?.bankBcaNumber || '8880722734',
+                            accountHolder: siteCMS?.bankBcaHolder || 'Habil'
                           }
                         ]
                   ).map((acc, idx) => (
-                    <div key={acc.id || idx} className="p-2 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase block">{acc.bankName}</span>
-                        <p className="font-mono font-black text-amber-950 text-xs tracking-wider">{acc.accountNumber}</p>
-                        <p className="text-[10px] text-slate-600 truncate">a.n {acc.accountHolder}</p>
+                    <div
+                      key={acc.id || idx}
+                      className="py-1.5 px-3 rounded-xl bg-white border border-amber-200 shadow-2xs flex flex-col justify-center"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[9.5px] font-extrabold text-slate-800 uppercase tracking-tight">
+                          {acc.bankName}
+                        </span>
+                        <span className="text-[8.5px] text-slate-500 truncate">
+                          a.n {acc.accountHolder}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(acc.accountNumber.replace(/[^0-9]/g, '') || acc.accountNumber);
-                          setCopiedBankIdx(idx);
-                          setTimeout(() => setCopiedBankIdx(null), 2000);
-                        }}
-                        className="copy-btn px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 transition shrink-0 print:hidden"
-                        title="Salin Nomor Rekening"
-                      >
-                        <Copy className="w-3 h-3 text-amber-700" />
-                        <span>{copiedBankIdx === idx ? 'Tersalin' : 'Salin'}</span>
-                      </button>
+                      <p className="font-mono font-black text-amber-950 text-xs sm:text-[13px] tracking-wider mt-0.5">
+                        {acc.accountNumber}
+                      </p>
                     </div>
                   ))}
                 </div>
 
-                {/* QRIS section if exists */}
-                {siteCMS?.qrisImageUrl && (
-                  <div className="p-2 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center gap-2.5 justify-center md:justify-start print:justify-start">
+                {/* Kolom 2 (50%): Area QRIS Resmi Mengisi Setengah Kotak Penuh */}
+                <div className="p-3 rounded-xl bg-white border border-amber-200 shadow-2xs flex flex-col items-center justify-center text-center gap-1.5 h-full">
+                  <div className="flex items-center gap-1.5 text-amber-900 font-extrabold text-[10.5px] uppercase tracking-wide">
+                    <QrCode className="w-4 h-4 text-amber-600" />
+                    <span>Scan QRIS Resmi Redaksi</span>
+                  </div>
+                  
+                  <div className="p-1.5 bg-white border border-slate-200 rounded-xl shadow-2xs inline-flex items-center justify-center">
                     <img
-                      src={siteCMS.qrisImageUrl}
+                      src={siteCMS?.qrisImageUrl || 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https%3A%2F%2Ffaqihpublishing.com%2Fqris-resmi'}
                       alt="QRIS Resmi Redaksi"
-                      className="w-14 h-14 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shrink-0"
+                      className="w-28 h-28 sm:w-32 sm:h-32 print:w-28 print:h-28 object-contain rounded-lg"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                     />
-                    <div className="space-y-0.5">
-                      <span className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-1">
-                        <QrCode className="w-3 h-3 text-amber-600" /> Scan QRIS Resmi
-                      </span>
-                      <p className="text-[10px] font-bold text-slate-900 leading-tight">
-                        {siteCMS.qrisAccountName || companyName}
-                      </p>
-                      <span className="text-[9px] text-slate-500 block leading-tight">Dukung GoPay, OVO, Dana, BCA, Mandiri dll</span>
-                    </div>
                   </div>
-                )}
+
+                  <div className="space-y-0.5">
+                    <p className="text-[10px] font-bold text-slate-900 leading-tight">
+                      a.n. {siteCMS?.qrisAccountName || siteCMS?.companyLegalName || companyName}
+                    </p>
+                    <span className="text-[8.5px] text-slate-500 block leading-tight">
+                      GoPay, OVO, Dana, ShopeePay, BCA, BSI, Mandiri, BRImo dll
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <p className="text-[10px] text-amber-800 leading-snug">
