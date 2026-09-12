@@ -11,14 +11,14 @@ interface AboutPageProps {
 
 export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, siteCMS }) => {
   const title = siteCMS?.aboutTitle || 'CV Faqih Karya Publishing';
-  const description = siteCMS?.aboutDescription || 'Faqih Publishing (CV Faqih Karya Publishing) adalah penerbit buku indie & mitra self-publishing profesional yang berkomitmen memperluas literasi Indonesia dengan menerbitkan karya-karya berbobot dan ber-ISBN resmi Perpustakaan Nasional RI.';
+  const description = (siteCMS?.aboutDescription ? siteCMS.aboutDescription.replace(/perpusnas(\s*ri)?/gi, 'resmi').replace(/perpustakaan nasional(\s*ri)?/gi, 'resmi') : 'Faqih Publishing (CV Faqih Karya Publishing) adalah penerbit buku indie & mitra self-publishing profesional yang berkomitmen memperluas literasi Indonesia dengan menerbitkan karya-karya berbobot dan ber-ISBN resmi terdaftar.');
   const visionTitle = siteCMS?.aboutVisionTitle || 'Menjadi Ekosistem Penerbitan Indie Terdepan';
   const visionDesc = siteCMS?.aboutVisionDesc || 'Menjadi wadah penerbitan mandiri paling terpercaya di Asia Tenggara yang memberikan keadilan royalti, kualitas artistik tinggi, dan kemudahan akses ISBN bagi seluruh penulis.';
-  const missionList = siteCMS?.aboutMissionList || [
+  const missionList = (siteCMS?.aboutMissionList || [
     'Mendampingi proses penulisan dan editing naskah dengan standar EBI baku.',
-    'Memfasilitasi pengurusan ISBN resmi Perpusnas secara cepat dan akurat.',
+    'Memfasilitasi pengurusan ISBN dan barcode resmi secara cepat dan akurat.',
     'Membangun jalur distribusi toko online yang transparan bagi penulis.'
-  ];
+  ]).map(m => m.replace(/perpusnas(\s*ri)?/gi, 'resmi').replace(/perpustakaan nasional(\s*ri)?/gi, 'resmi'));
   const legalCompany = siteCMS?.aboutLegalCompany || 'CV Faqih Karya Publishing';
   const legalIsbnId = siteCMS?.aboutLegalIsbnId || 'ID-623-FAQIH';
   const legalNib = siteCMS?.aboutLegalNib || '912030491208';
@@ -94,7 +94,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, siteCMS }) => 
               <span className="font-bold text-white">{legalCompany}</span>
             </div>
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-slate-500 block">ID Penerbit Perpusnas</span>
+              <span className="text-slate-500 block">ID Anggota Penerbit Resmi</span>
               <span className="font-bold text-sky-400">{legalIsbnId}</span>
             </div>
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">

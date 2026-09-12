@@ -15,8 +15,8 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ siteCMS }) => {
 
   const faqs = [
     {
-      q: 'Apakah buku yang diterbitkan di Faqih Publishing terdaftar ISBN resmi Perpusnas?',
-      a: 'Ya, 100% karya buku yang diterbitkan melalui Faqih Publishing mendapatkan nomor registrasi ISBN dan barcode digital resmi yang diterbitkan oleh Perpustakaan Nasional Republik Indonesia (Perpusnas RI).'
+      q: 'Apakah buku yang diterbitkan di Faqih Publishing terdaftar ISBN resmi?',
+      a: 'Ya, 100% karya buku yang diterbitkan melalui Faqih Publishing mendapatkan nomor registrasi ISBN dan barcode digital resmi berstandar nasional dan internasional.'
     },
     {
       q: 'Apakah hak cipta buku tetap menjadi milik penulis?',

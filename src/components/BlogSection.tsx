@@ -80,7 +80,7 @@ export const BlogSection: React.FC<BlogSectionProps> = ({ onNavigate, articles }
                 Artikel, Panduan ISBN & Tips Menulis Buku
               </h1>
               <p className="text-slate-400 text-sm">
-                Temukan referensi komprehensif mengenai teknik penulisan novel, regulasi ISBN Perpusnas terbaru, serta strategi pemasaran buku.
+                Temukan referensi komprehensif mengenai teknik penulisan novel, regulasi ISBN resmi terbaru, serta strategi pemasaran buku.
               </p>
             </div>
 

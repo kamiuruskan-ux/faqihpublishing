@@ -15,7 +15,9 @@ import {
   MessageSquare,
   Share2,
   Copy,
-  Check
+  Check,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 interface BookDetailPageProps {
@@ -51,6 +53,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [reviewSuccessMsg, setReviewSuccessMsg] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isSynopsisExpanded, setIsSynopsisExpanded] = useState(false);
 
   const shareableUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/?book=${encodeURIComponent(book.id)}`
@@ -174,11 +177,6 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                 alt={book.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute top-4 left-4">
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500 text-slate-950 shadow">
-                  ISBN Resmi Perpusnas
-                </span>
-              </div>
             </div>
 
             {/* Thumbnail Gallery */}
@@ -210,8 +208,8 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
           {/* Details Right */}
           <div className="lg:col-span-7 space-y-6">
             
-            <div>
-              <div className="flex items-center gap-2 mb-2">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
                 {book.categories.map((cat, i) => (
                   <span key={i} className="text-xs font-semibold px-2.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
                     {cat}
@@ -219,20 +217,25 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                 ))}
               </div>
 
-              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white mb-2 leading-tight">
-                {book.title}
-              </h1>
+              <div>
+                <span className="text-[11px] font-bold text-amber-500 uppercase tracking-wider block mb-1">
+                  Judul Buku:
+                </span>
+                <h1 className="font-serif text-3xl sm:text-4xl font-bold text-white leading-tight">
+                  {book.title}
+                </h1>
+              </div>
 
               {book.subtitle && (
-                <p className="text-sm text-slate-400 italic mb-3">
+                <p className="text-sm text-slate-400 italic">
                   "{book.subtitle}"
                 </p>
               )}
 
-              <p className="text-sm text-slate-300 font-medium flex items-center gap-2">
-                <span>Penulis:</span>
-                <span className="font-bold text-amber-400">{book.authorName}</span>
-              </p>
+              <div className="text-sm text-slate-300 font-medium flex items-center gap-2 pt-1">
+                <span className="text-slate-400 font-semibold">Nama Penulis / Pengarang:</span>
+                <span className="font-bold text-amber-400 text-base">{book.authorName}</span>
+              </div>
             </div>
 
             {/* Rating & Sold Bar */}
@@ -274,7 +277,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             </div>
 
             {/* Direct Marketplace Purchase Buttons */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
                 onClick={() => onAddToCart && onAddToCart(book)}
                 className="w-full py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs border border-amber-500/30 flex items-center justify-center gap-2 transition-all shadow-lg shadow-amber-500/5 active:scale-95"
@@ -290,6 +293,55 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                 <CheckCircle className="w-4 h-4" />
                 <span>Beli Sekarang / Checkout Web</span>
               </button>
+            </div>
+
+            {/* Sinopsis Singkat Box (Compact, comfortable reading with expand toggle) */}
+            <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2.5 shadow-inner">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Sinopsis Singkat</span>
+                </h3>
+                <span className="text-[11px] text-slate-400 font-mono">ISBN: {book.isbn}</span>
+              </div>
+              
+              <p className={`text-xs sm:text-sm text-slate-300 leading-relaxed ${isSynopsisExpanded ? 'whitespace-pre-line' : 'line-clamp-3'}`}>
+                {book.synopsis || 'Sinopsis naskah terbitan resmi CV Faqih Karya Publishing.'}
+              </p>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-800/70 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setIsSynopsisExpanded(!isSynopsisExpanded)}
+                  className="font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 transition-colors"
+                >
+                  {isSynopsisExpanded ? (
+                    <>
+                      <span>Sembunyikan Sinopsis</span>
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Baca Selengkapnya</span>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('synopsis');
+                    const tabSection = document.getElementById('book-tabs-section');
+                    if (tabSection) {
+                      tabSection.scrollIntoView({ behavior: 'smooth' });
+                    }
+                  }}
+                  className="text-slate-400 hover:text-amber-300 transition-colors"
+                >
+                  Lihat Sinopsis Lengkap ↓
+                </button>
+              </div>
             </div>
 
             {/* Official External Sales Channels Grid */}
@@ -463,7 +515,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
         </div>
 
         {/* Tabbed Content (Synopsis, Contents, Author, Reviews) */}
-        <div className="bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden mb-16">
+        <div id="book-tabs-section" className="bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden mb-16 scroll-mt-24">
           <div className="flex border-b border-slate-800 overflow-x-auto">
             <button
               onClick={() => setActiveTab('synopsis')}
@@ -507,14 +559,42 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             </button>
           </div>
 
-          <div className="p-8">
+          <div className="p-6 sm:p-8">
             {activeTab === 'synopsis' && (
-              <div className="prose prose-invert max-w-none text-slate-300 text-sm leading-relaxed space-y-4">
-                <p>{book.synopsis}</p>
+              <div className="space-y-6 max-w-4xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800/80 gap-2">
+                  <div>
+                    <h3 className="font-serif text-lg sm:text-xl font-bold text-white">
+                      Sinopsis Lengkap: {book.title}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Karya: <span className="text-amber-400 font-semibold">{book.authorName}</span> • ISBN: {book.isbn}
+                    </p>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 w-fit">
+                    {book.categories.join(', ')}
+                  </span>
+                </div>
+
+                <div className="text-slate-200 text-sm sm:text-base leading-relaxed sm:leading-loose space-y-4">
+                  {(book.synopsis || 'Sinopsis naskah terbitan resmi CV Faqih Karya Publishing.')
+                    .split(/\n\s*\n|\n/)
+                    .filter(p => p.trim().length > 0)
+                    .map((paragraph, idx) => (
+                      <p key={idx} className="text-slate-300">
+                        {paragraph.trim()}
+                      </p>
+                    ))}
+                </div>
+
                 {book.paperType && (
-                  <p className="text-xs text-slate-400 font-mono pt-2">
-                    Spesifikasi Fisik: {book.paperType}, {book.coverType}.
-                  </p>
+                  <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs text-slate-400 font-mono flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="text-amber-400 font-semibold">Spesifikasi Fisik:</span>
+                    <span>Kertas {book.paperType}</span>
+                    <span>• Cover {book.coverType}</span>
+                    <span>• {book.pageCount} Halaman</span>
+                    <span>• Ukuran {book.bookSize}</span>
+                  </div>
                 )}
               </div>
             )}

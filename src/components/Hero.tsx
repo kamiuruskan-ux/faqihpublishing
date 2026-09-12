@@ -84,20 +84,20 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects
 
             {/* Subheading */}
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal max-w-2xl mx-auto lg:mx-0">
-              {siteCMS?.heroSubheadline || 'Faqih Publishing membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN Perpusnas, hingga cetak & distribusi marketplace.'}
+              {siteCMS?.heroSubheadline ? siteCMS.heroSubheadline.replace(/perpusnas(\s*ri)?/gi, 'resmi').replace(/perpustakaan nasional(\s*republik indonesia)?(\s*ri)?/gi, 'resmi') : 'Faqih Publishing membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN dan barcode resmi, hingga cetak & distribusi marketplace.'}
             </p>
 
             {/* Key Value Bullets */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-200 font-medium py-2 max-w-xl mx-auto lg:mx-0">
               {(siteCMS?.heroBullets && siteCMS.heroBullets.length > 0 ? siteCMS.heroBullets : [
                 '100% Hak Cipta Tetap Milik Penulis',
-                'ISBN Resmi Perpusnas RI',
+                'ISBN Resmi & Barcode Terdaftar',
                 'Didampingi Editor Senior & Layouter Pro',
                 'Distribusi Shopee & Tokopedia'
               ]).map((bullet, idx) => (
                 <div key={idx} className="flex items-center gap-2 justify-center lg:justify-start">
                   <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>{bullet}</span>
+                  <span>{bullet.replace(/perpusnas(\s*ri)?/gi, 'Resmi').replace(/perpustakaan nasional(\s*ri)?/gi, 'Resmi')}</span>
                 </div>
               ))}
             </div>
@@ -183,10 +183,15 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects
                   alt={displayTitle}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent p-6 flex flex-col justify-end">
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent p-6 flex flex-col justify-end space-y-1">
                   <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider">{displayCategory}</span>
-                  <h3 className="font-serif text-xl font-bold text-white mt-1 group-hover:text-amber-300 transition-colors">{displayTitle}</h3>
-                  <p className="text-xs text-slate-300 mt-0.5">Oleh {displayAuthor}</p>
+                  <h3 className="font-serif text-xl font-bold text-white group-hover:text-amber-300 transition-colors leading-snug">{displayTitle}</h3>
+                  <p className="text-xs text-slate-300"><span className="text-slate-400 font-semibold">Penulis:</span> {displayAuthor}</p>
+                  {featuredBook?.synopsis && (
+                    <p className="text-[11px] text-slate-300 line-clamp-2 pt-1 border-t border-slate-800/80">
+                      <span className="text-amber-400 font-semibold">Sinopsis:</span> {featuredBook.synopsis}
+                    </p>
+                  )}
                 </div>
               </div>
 

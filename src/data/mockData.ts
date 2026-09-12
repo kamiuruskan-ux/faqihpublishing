@@ -5,10 +5,10 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   companyLegalName: 'CV Faqih Karya Publishing',
   tagline: 'Platform Penerbit Buku Indie & Publishing Management System',
   heroHeadline: 'Wujudkan Impian Menerbitkan Buku Ber-ISBN Resmi',
-  heroSubheadline: 'Faqih Publishing (CV Faqih Karya Publishing) membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN Perpusnas, hingga cetak & distribusi marketplace.',
+  heroSubheadline: 'Faqih Publishing (CV Faqih Karya Publishing) membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN dan barcode resmi, hingga cetak & distribusi marketplace.',
   heroBullets: [
     '100% Hak Cipta Tetap Milik Penulis',
-    'ISBN Resmi Perpusnas RI',
+    'ISBN Resmi & Barcode Terdaftar',
     'Didampingi Editor Senior & Layouter Pro',
     'Distribusi Shopee & Tokopedia'
   ],
@@ -26,7 +26,7 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   whatsappNumber: '6285155317760',
   email: 'faqihpublishing@gmail.com',
   address: 'Jl. Kebun Sari, Kompleks Kampung Peradaban, Ruko No.3, Petobo, Palu Selatan, Palu, Sulawesi Tengah',
-  footerDescription: 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi Perpustakaan Nasional dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.',
+  footerDescription: 'Penerbit Buku Indie & Jasa Self Publishing Profesional terdepan di Indonesia. Kami mendampingi penulis menerbitkan karya berkualitas ber-ISBN resmi dengan distribusi Shopee, Tokopedia, Google Play Books, dan Website Resmi.',
   footerAddress: 'Jl. Kebun Sari, Kompleks Kampung Peradaban, Ruko No.3, Petobo, Palu Selatan, Palu, Sulawesi Tengah',
   footerPhone: '+62 851-5531-7760 (WA Redaksi)',
   footerEmail: 'faqihpublishing@gmail.com',
@@ -42,7 +42,7 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
       authorTitle: 'Dosen UIN Sunan Kalijaga & Penulis Buku Ajar',
       avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=200',
       bookCover: 'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&q=80&w=300',
-      quote: 'Proses pengurusan ISBN Perpusnas di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
+      quote: 'Proses pengurusan ISBN resmi di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
       rating: 5,
       packageName: 'Paket Reguler'
     },
@@ -87,7 +87,7 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
     { number: '04', title: 'Perancangan Desain Sampul / Cover Kreatif', role: 'Tim Desainer Grafis Profesional', desc: 'Pembuatan konsep visual cover depan, punggung buku, dan cover belakang yang estetis, menarik perhatian pasar, dan relevan dengan target pembaca.' },
     { number: '05', title: 'Tata Letak & Layouting Isi Presisi', role: 'Tim Layout Artist CV Faqih Karya Publishing', desc: 'Pengaturan jenis huruf (typography), margin proporsional, running header/footer, ornamen bab, dan penomoran halaman standar penerbitan nasional.' },
     { number: '06', title: 'Peninjauan & Persetujuan Penulis (Approval)', role: 'Penulis & Redaksi', desc: 'Penulis memeriksa draf dummy digital (file PDF layout & cover) untuk memberikan koreksi akhir dan persetujuan (acc cetak) sebelum masuk tahap pengajuan legalitas.' },
-    { number: '07', title: 'Pengurusan Legalitas ISBN / QRCBN Perpusnas', role: 'Tim Admin Legalitas CV Faqih Karya Publishing', desc: 'Pengajuan nomor ISBN resmi & barcode terdaftar di Perpustakaan Nasional RI atas nama penerbit CV Faqih Karya Publishing (atau opsi QRCBN terbit instan).' },
+    { number: '07', title: 'Pengurusan Legalitas ISBN / QRCBN', role: 'Tim Admin Legalitas CV Faqih Karya Publishing', desc: 'Pengajuan nomor ISBN resmi & barcode terdaftar atas nama penerbit resmi CV Faqih Karya Publishing (atau opsi QRCBN terbit instan).' },
     { number: '08', title: 'Registrasi Marketplace & Katalog Digital', role: 'Tim Marketing & Ecommerce Manager', desc: 'Pendaftaran etalase produk di Shopee, Tokopedia, Google Play Books, serta Katalog Online resmi CV Faqih Karya Publishing.' },
     { number: '09', title: 'Percetakan Cetak Presisi Tinggi (Offset & POD)', role: 'Vendor Percetakan Mitra Terpercaya', desc: 'Pengiriman master file ke percetakan mitra offset/POD untuk dicetak menggunakan kertas Bookpaper/HVS premium dengan finishing cover Doff/Glossy Spot UV.' },
     { number: '10', title: 'Pengemasan & Pengiriman Produk (Ekspedisi)', role: 'Tim Logistik & Kurir Ekspedisi', desc: 'Buku hasil cetak melewati kontrol kualitas (QC), dikemas aman menggunakan bubble wrap tebal, dan dikirimkan langsung ke alamat rumah/kantor penulis.' },
@@ -140,12 +140,12 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   shippingApiKey: '',
   shippingApiType: 'starter',
   aboutTitle: 'CV Faqih Karya Publishing',
-  aboutDescription: 'Faqih Publishing (CV Faqih Karya Publishing) adalah penerbit buku indie & mitra self-publishing profesional yang berkomitmen memperluas literasi Indonesia dengan menerbitkan karya-karya berbobot dan ber-ISBN resmi Perpustakaan Nasional RI.',
+  aboutDescription: 'Faqih Publishing (CV Faqih Karya Publishing) adalah penerbit buku indie & mitra self-publishing profesional yang berkomitmen memperluas literasi Indonesia dengan menerbitkan karya-karya berbobot dan ber-ISBN resmi terdaftar.',
   aboutVisionTitle: 'Menjadi Ekosistem Penerbitan Indie Terdepan',
   aboutVisionDesc: 'Menjadi wadah penerbitan mandiri paling terpercaya di Asia Tenggara yang memberikan keadilan royalti, kualitas artistik tinggi, dan kemudahan akses ISBN bagi seluruh penulis.',
   aboutMissionList: [
     'Mendampingi proses penulisan dan editing naskah dengan standar EBI baku.',
-    'Memfasilitasi pengurusan ISBN resmi Perpusnas secara cepat dan akurat.',
+    'Memfasilitasi pengurusan ISBN dan barcode resmi secara cepat dan akurat.',
     'Membangun jalur distribusi toko online yang transparan bagi penulis.'
   ],
   aboutLegalCompany: 'CV Faqih Karya Publishing',
@@ -178,8 +178,8 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   featuresList: [
     {
       id: 'feat-1',
-      title: 'Legalitas ISBN Perpusnas RI',
-      description: 'Pengurusan nomor ISBN resmi atas nama CV Faqih Karya Publishing yang terdaftar di database Perpustakaan Nasional.',
+      title: 'Legalitas ISBN Resmi & Barcode',
+      description: 'Pengurusan nomor ISBN resmi atas nama CV Faqih Karya Publishing yang terdaftar secara resmi.',
       iconName: 'Award',
       enabled: true
     },
@@ -405,13 +405,13 @@ export const INITIAL_PACKAGES: PublishingPackage[] = [
     royaltyPercentage: '100% Royalti Penjualan Mandiri / 85% Marketplace',
     turnaroundTime: '14 - 21 Hari Kerja',
     features: [
-      'Permohonan ISBN & Barcode Resmi Perpusnas',
+      'Permohonan ISBN & Barcode Resmi Terdaftar',
       'Desain Cover Custom Elegan (2 Opsi Konsep)',
       'Layout Isi Professional (Desain Elegan + Ornamen Bab)',
       'Editing Substantif & Grammar Check mendalam',
       'Revisi Layout & Cover sampai Approval Penulis',
       '15 Eksemplar Buku Cetak Softcover Doff/Glossy',
-      '1 Eksemplar Bukti Terbit untuk Perpustakaan Nasional',
+      '1 Eksemplar Bukti Terbit Koleksi Arsip Penerbitan',
       'Listing di Shopee, Tokopedia, & Katalog Web Faqih Publishing',
       'Promosi Feed & Story Instagram Faqih Publishing',
       'Banner Promosi Promosikan Buku Anda'
@@ -430,13 +430,13 @@ export const INITIAL_PACKAGES: PublishingPackage[] = [
     royaltyPercentage: '100% Royalti Penjualan Mandiri / 90% Marketplace',
     turnaroundTime: '21 - 30 Hari Kerja',
     features: [
-      'Permohonan ISBN & e-ISBN (Digital) Resmi Perpusnas',
+      'Permohonan ISBN & e-ISBN (Digital) Resmi Terdaftar',
       'Desain Cover Ilustrasi / Custom Premium (3 Opsi Konsep)',
       'Layout & Typografi Khusus Kelas Kolektor',
       'Editing Komprehensif oleh Senior Editor Faqih Publishing',
       'Penerbitan Versi E-Book Google Play Books',
       '30 Eksemplar Buku Cetak Softcover / Hardcover',
-      '2 Eksemplar Wajib Simpan Karya Perpusnas & Perpusda',
+      '2 Eksemplar Wajib Simpan Karya Penerbitan Resmi',
       'Video Trailer Promosi Buku Durasi 30 Detik',
       'Press Release Publikasi Media Online',
       'Pendampingan Launching & Bedah Buku Online'
@@ -690,7 +690,7 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
     authorTitle: 'Dosen UIN Sunan Kalijaga & Penulis Buku Ajar',
     avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=200',
     bookCover: 'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&q=80&w=300',
-    quote: 'Proses pengurusan ISBN Perpusnas di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
+    quote: 'Proses pengurusan ISBN resmi di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat mengerti standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!',
     rating: 5,
     packageName: 'Paket Reguler'
   },
@@ -729,16 +729,16 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
 export const INITIAL_ARTICLES: Article[] = [
   {
     id: 'art-1',
-    title: 'Panduan Lengkap Syarat & Tata Cara Pengajuan ISBN Perpusnas RI 2026',
-    slug: 'panduan-pengajuan-isbn-perpusnas-2026',
+    title: 'Panduan Lengkap Syarat & Tata Cara Pengajuan ISBN Resmi 2026',
+    slug: 'panduan-pengajuan-isbn-resmi-2026',
     category: 'ISBN',
     author: 'Dian Permana, S.S.',
     authorRole: 'Senior Editor Faqih Publishing',
     date: '28 Juli 2026',
     readTime: '5 Menit Baca',
     coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=800',
-    excerpt: 'Memahami regulasi terbaru pengajuan International Standard Book Number (ISBN) dari Perpustakaan Nasional RI agar proses verifikasi naskah Anda berjalan lancar.',
-    content: `International Standard Book Number (ISBN) adalah kode pengenal unik 13 digit yang diberikan kepada setiap judul buku yang diterbitkan. Di Indonesia, pengurusan ISBN dikelola secara resmi oleh Perpustakaan Nasional Republik Indonesia (Perpusnas RI).
+    excerpt: 'Memahami regulasi terbaru pengajuan International Standard Book Number (ISBN) resmi agar proses verifikasi naskah Anda berjalan lancar.',
+    content: `International Standard Book Number (ISBN) adalah kode pengenal unik 13 digit yang diberikan kepada setiap judul buku yang diterbitkan secara resmi.
 
 Berikut adalah syarat dan langkah utama pengajuan ISBN melalui Penerbit Resmi CV Faqih Karya Publishing:
 
@@ -756,11 +756,11 @@ Naskah wajib memiliki:
 3. Surat Pernyataan Keaslian Karya
 Penulis menandatangani surat pernyataan keaslian karya di atas materai Rp10.000.
 
-4. Pengajuan via Portal Perpusnas oleh Penerbit
-CV Faqih Karya Publishing selaku penerbit terdaftar akan mengunggah draf layout dan dummy cover ke portal ISBN Perpusnas. Waktu verifikasi biasanya memakan waktu 3-7 hari kerja.
+4. Pengajuan via Portal Resmi Penerbitan
+CV Faqih Karya Publishing selaku penerbit terdaftar akan mengunggah draf layout dan dummy cover ke sistem verifikasi registrasi resmi. Waktu verifikasi biasanya memakan waktu 3-7 hari kerja.
 
 Dengan menerbitkan buku bersama Faqih Publishing, seluruh proses administrasi legalitas ISBN diurus sepenuhnya oleh tim kami hingga barcode terbit resmi!`,
-    tags: ['ISBN', 'Perpusnas', 'Penerbitan', 'SelfPublishing']
+    tags: ['ISBN', 'Penerbitan', 'SelfPublishing', 'Buku']
   },
   {
     id: 'art-2',
@@ -829,7 +829,7 @@ export const PRD_DATA: PRDDocumentData = {
     {
       name: "Drs. Budi Santoso (52 th)",
       role: "Dosen & Dosen Senior",
-      goals: ["Menerbitkan buku ajar ber-ISBN untuk KUM", "Proses cepat tanpa birokrasi rumit", "Mendapat sertifikat terbit & bukti simpan Perpusnas"],
+      goals: ["Menerbitkan buku ajar ber-ISBN untuk KUM", "Proses cepat tanpa birokrasi rumit", "Mendapat sertifikat terbit & bukti simpan resmi"],
       painPoints: ["Penerbit mayor membutuhkan waktu hingga 1 tahun", "Sulit memantau progres cetak naskah"]
     },
     {
@@ -903,7 +903,7 @@ export const PRD_DATA: PRDDocumentData = {
       features: [
         "Board Progress Proyek Buku 9 Status (Draft -> Menunggu Editing -> Cover -> Layout -> Approval -> ISBN -> Marketplace -> Cetak -> Selesai)",
         "Manajemen Data Customer, Penulis, & Proyek Buku",
-        "Modul Pencatatan Resi ISBN Perpusnas & Vendor Cetak",
+        "Modul Pencatatan Resi ISBN Resmi & Vendor Cetak",
         "Laporan Keuangan & Histori Royalti Penulis"
       ]
     }
@@ -929,7 +929,7 @@ export const PRD_DATA: PRDDocumentData = {
     { step: 4, title: "Desain Cover", description: "Desainer grafis membuat opsi konsep cover sesuai brief penulis.", responsibleParty: "Graphic Designer", duration: "2-3 Hari" },
     { step: 5, title: "Layout Isi Buku", description: "Tim tata letak menyusun halaman buku dengan ornamen profesional.", responsibleParty: "Layout Artist", duration: "2-3 Hari" },
     { step: 6, title: "Approval Penulis", description: "Penulis memeriksa dummy PDF cover & layout untuk disetujui.", responsibleParty: "Penulis & Admin", duration: "1-2 Hari" },
-    { step: 7, title: "Pengajuan ISBN", description: "Tim mengunggah berkas persyarat ISBN ke portal resmi Perpusnas RI.", responsibleParty: "Admin ISBN", duration: "3-7 Hari" },
+    { step: 7, title: "Pengajuan ISBN", description: "Tim mengunggah berkas persyarat ISBN ke portal resmi penerbitan.", responsibleParty: "Admin ISBN", duration: "3-7 Hari" },
     { step: 8, title: "Upload Marketplace", description: "Produk didaftarkan ke toko Shopee & Tokopedia resmi Faqih Publishing.", responsibleParty: "Marketplace Specialist", duration: "1 Hari" },
     { step: 9, title: "Cetak Vendor Pihak 3", description: "Berkas cetak dikirim ke vendor offset/POD berkualitas premium.", responsibleParty: "Vendor Percetakan", duration: "3-5 Hari" },
     { step: 10, title: "Pengiriman ke Penulis", description: "Buku dikemas aman dan dikirim via ekspedisi ke alamat penulis.", responsibleParty: "Tim Logistik", duration: "2-3 Hari" },
@@ -974,7 +974,7 @@ export const PRD_DATA: PRDDocumentData = {
       description: "Katalog buku yang telah sukses diterbitkan dan siap dijual.",
       columns: [
         { name: "id", type: "UUID", key: "PK", description: "Primary Key" },
-        { name: "isbn", type: "VARCHAR(20)", key: "UQ", description: "ISBN resmi Perpusnas" },
+        { name: "isbn", type: "VARCHAR(20)", key: "UQ", description: "ISBN resmi terdaftar" },
         { name: "title", type: "VARCHAR(255)", description: "Judul terbit" },
         { name: "price", type: "DECIMAL(12,2)", description: "Harga jual eceran (HET)" },
         { name: "shopee_url", type: "TEXT", description: "Link marketplace Shopee" },
@@ -1013,7 +1013,7 @@ export const PRD_DATA: PRDDocumentData = {
     ],
     metaDefaults: {
       title: "Faqih Publishing - Penerbit Buku Indie & Jasa Self Publishing Terpercaya",
-      description: "Penerbit buku indie terpercaya dengan layanan cetak, pengurusan ISBN resmi Perpusnas, editing pro, dan distribusi marketplace Shopee & Tokopedia."
+      description: "Penerbit buku indie terpercaya dengan layanan cetak, pengurusan ISBN resmi, editing pro, dan distribusi marketplace Shopee & Tokopedia."
     },
     schemaOrgTypes: [
       "Schema.org/Organization (Informasi Perusahaan & Kontak)",

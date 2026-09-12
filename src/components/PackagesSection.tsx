@@ -85,7 +85,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
                     </span>
                   )}
                   <div className="mt-3 text-xs font-semibold text-amber-400 bg-amber-500/10 px-3 py-1.5 rounded-lg border border-amber-500/20 inline-block">
-                    {pkg.includedCopiesBadgeText || `Termasuk ${pkg.includedCopies} Kopi Buku Cetak + ISBN Perpusnas`}
+                    {(pkg.includedCopiesBadgeText ? pkg.includedCopiesBadgeText.replace(/perpusnas(\s*ri)?/gi, 'Resmi') : `Termasuk ${pkg.includedCopies} Kopi Buku Cetak + ISBN Resmi`)}
                   </div>
                 </div>
 
@@ -95,7 +95,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
                     {pkg.features.map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-2.5">
                         <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
+                        <span>{feat.replace(/perpusnas(\s*ri)?/gi, 'Resmi').replace(/perpustakaan nasional(\s*ri)?/gi, 'Resmi')}</span>
                       </li>
                     ))}
                   </ul>

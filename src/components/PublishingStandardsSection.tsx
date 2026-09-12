@@ -24,7 +24,7 @@ Dengan ini menyatakan dengan sesungguhnya bahwa naskah buku yang berjudul:
 3. Naskah ini tidak mengandung unsur SARA, ujaran kebencian, pornografi, maupun pelanggaran hukum Republik Indonesia.
 4. Apabila di kemudian hari terbukti terdapat pelanggaran Hak Cipta atau klaim dari pihak ketiga atas naskah ini, saya bersedia bertanggung jawab secara penuh secara hukum dan membebaskan pihak CV Faqih Karya Publishing dari segala tuntutan hukum.
 
-Demikian Surat Pernyataan ini saya buat dengan sebenarnya dalam keadaan sadar dan tanpa paksaan dari pihak manapun, untuk dipergunakan sebagai syarat pengurusan legalitas ISBN di Perpustakaan Nasional Republik Indonesia (Perpusnas RI).
+Demikian Surat Pernyataan ini saya buat dengan sebenarnya dalam keadaan sadar dan tanpa paksaan dari pihak manapun, untuk dipergunakan sebagai syarat pengurusan legalitas ISBN resmi penerbitan.
 
 [ Kota, Tanggal Bulan Tahun ]
 Yang Menyatakan,
@@ -53,7 +53,7 @@ ________________________
             Perbandingan Legalitas: <span className="text-amber-400">ISBN</span> vs <span className="text-sky-400">QRCBN</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Pahami perbedaan antara nomor ISBN resmi Perpustakaan Nasional RI dan QRCBN digital agar Anda dapat memilih jenis penerbitan yang paling sesuai dengan kebutuhan naskah Anda.
+            Pahami perbedaan antara nomor ISBN resmi penerbitan dan QRCBN digital agar Anda dapat memilih jenis penerbitan yang paling sesuai dengan kebutuhan naskah Anda.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ ________________________
           {/* Card 1: ISBN */}
           <div className="p-6 sm:p-8 rounded-3xl bg-slate-950 border border-amber-500/30 hover:border-amber-500/60 transition-all space-y-6 relative overflow-hidden shadow-xl">
             <div className="absolute top-0 right-0 px-4 py-1.5 bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase tracking-wider rounded-bl-2xl border-b border-l border-amber-500/30">
-              Standar Formal Perpusnas RI
+              Standar Legalitas ISBN Resmi
             </div>
 
             <div className="flex items-center gap-3">
@@ -72,22 +72,22 @@ ________________________
               </div>
               <div>
                 <h3 className="font-serif text-xl font-bold text-white">ISBN (International Standard Book Number)</h3>
-                <p className="text-xs text-amber-400 font-medium">Lembaga Resmi: Perpusnas RI (Perpustakaan Nasional)</p>
+                <p className="text-xs text-amber-400 font-medium">Standar Legalitas: Registrasi ISBN Resmi & Barcode</p>
               </div>
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              Pengodean internasional resmi 13 digit untuk buku cetak dan e-book yang terdaftar dalam database Perpusnas RI. Sangat cocok untuk <strong className="text-white">Dosen, Guru, Peneliti, dan Buku Akademik (KUM/PAK)</strong>.
+              Pengodean internasional resmi 13 digit untuk buku cetak dan e-book yang terdaftar dalam database registrasi ISBN resmi. Sangat cocok untuk <strong className="text-white">Dosen, Guru, Peneliti, dan Buku Akademik (KUM/PAK)</strong>.
             </p>
 
             <div className="space-y-3 text-xs border-t border-slate-800 pt-4">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-slate-200"><strong>Pengurusan:</strong> Diproses oleh CV Faqih ke portal Perpusnas RI (3-7 hari kerja).</span>
+                <span className="text-slate-200"><strong>Pengurusan:</strong> Diproses oleh CV Faqih ke portal registrasi resmi penerbit (3-7 hari kerja).</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-slate-200"><strong>Wajib Deposit Buku:</strong> Penulis/Penerbit wajib menyerahkan 2 eksemplar ke Perpusnas RI & 1 eksemplar ke Perpusda.</span>
+                <span className="text-slate-200"><strong>Wajib Deposit Buku:</strong> Penulis/Penerbit menyerahkan eksemplar arsip serah simpan karya cetak & rekam.</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -131,7 +131,7 @@ ________________________
             <div className="space-y-3 text-xs border-t border-slate-800 pt-4">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                <span className="text-slate-200"><strong>Proses Cepat 1x24 Jam:</strong> Bebas antrean Perpusnas RI, langsung terbit dan berbarcode.</span>
+                <span className="text-slate-200"><strong>Proses Cepat 1x24 Jam:</strong> Bebas antrean, langsung terbit dan berbarcode.</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
@@ -169,7 +169,7 @@ ________________________
                       Template Surat Statement Keaslian Karya
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Syarat Mutlak Pengurusan ISBN di Perpusnas RI oleh CV Faqih
+                      Syarat Mutlak Pengurusan ISBN Resmi oleh Penerbit CV Faqih
                     </p>
                   </div>
                 </div>
