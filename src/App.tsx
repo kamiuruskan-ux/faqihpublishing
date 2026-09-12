@@ -2,6 +2,7 @@ import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'rea
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession, Article, BookOrder } from './types';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from './data/mockData';
 import { SyncService } from './lib/syncService';
+import { sortBooksNewestFirst, fetchSingleBook } from './lib/bookUtils';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
@@ -101,20 +102,29 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 }
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<ViewMode>('home');
-  const [deepLinkProcessed, setDeepLinkProcessed] = useState(false);
+  const [currentView, setCurrentView] = useState<ViewMode>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('book')) return 'book-detail';
+      const viewParam = params.get('view');
+      if (viewParam) return viewParam as ViewMode;
+      return 'home';
+    } catch (e) {
+      return 'home';
+    }
+  });
   
-  // Initialize state with localStorage cache backup and cloud sync
+  // Initialize state with localStorage cache backup and cloud sync (sorted newest first)
   const [books, setBooks] = useState<Book[]>(() => {
     try {
       const saved = localStorage.getItem('faqih_books');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return sortBooksNewestFirst(parsed);
       }
-      return INITIAL_BOOKS;
+      return sortBooksNewestFirst(INITIAL_BOOKS);
     } catch (e) {
-      return INITIAL_BOOKS;
+      return sortBooksNewestFirst(INITIAL_BOOKS);
     }
   });
   const [projects, setProjects] = useState<BookProject[]>(() => {
@@ -203,7 +213,21 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'author' | 'admin'>('author');
 
-  const [selectedBook, setSelectedBook] = useState<Book | null>(INITIAL_BOOKS[0] || null);
+  const [selectedBook, setSelectedBook] = useState<Book | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const bookParam = params.get('book');
+      const saved = localStorage.getItem('faqih_books');
+      const pool: Book[] = saved ? JSON.parse(saved) : INITIAL_BOOKS;
+      if (bookParam && Array.isArray(pool)) {
+        const found = pool.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+        if (found) return found;
+      }
+      return pool[0] || null;
+    } catch (e) {
+      return INITIAL_BOOKS[0] || null;
+    }
+  });
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
 
   // Shopping Cart & Checkout State
@@ -273,11 +297,22 @@ export default function App() {
     const unsubscribe = SyncService.subscribe({
       onBooks: (newBooks) => {
         if (!isMounted) return;
-        setBooks(newBooks);
-        if (newBooks.length > 0) {
-          setSelectedBook(prev => (prev && newBooks.some(b => b.id === prev.id)) ? prev : newBooks[0]);
+        const sorted = sortBooksNewestFirst(newBooks);
+        setBooks(sorted);
+        try { localStorage.setItem('faqih_books', JSON.stringify(sorted)); } catch (e) {}
+
+        const params = new URLSearchParams(window.location.search);
+        const activeBookParam = params.get('book');
+        if (activeBookParam) {
+          const match = sorted.find(b => b.id === activeBookParam || b.slug === activeBookParam || b.isbn === activeBookParam);
+          if (match) {
+            setSelectedBook(match);
+            setCurrentView('book-detail');
+            return;
+          }
         }
-        try { localStorage.setItem('faqih_books', JSON.stringify(newBooks)); } catch (e) {}
+
+        setSelectedBook(prev => (prev && sorted.some(b => b.id === prev.id)) ? (sorted.find(b => b.id === prev.id) || prev) : (sorted[0] || null));
       },
       onProjects: (newProjects) => {
         if (!isMounted) return;
@@ -430,36 +465,91 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [currentView]);
 
-  // Deep linking for specific books via URL parameter ?book=id or ?book=slug
+  // Active deep linking & URL synchronization effect
   useEffect(() => {
-    if (deepLinkProcessed) return;
     try {
       const params = new URLSearchParams(window.location.search);
       const bookParam = params.get('book');
       const viewParam = params.get('view');
 
-      let handled = false;
-      if (bookParam && books.length > 0) {
+      if (bookParam) {
+        // 1. If selectedBook already matches this param, ensure view is book-detail
+        if (selectedBook && (selectedBook.id === bookParam || selectedBook.slug === bookParam || selectedBook.isbn === bookParam)) {
+          if (currentView !== 'book-detail') {
+            setCurrentView('book-detail');
+          }
+          return;
+        }
+
+        // 2. Check loaded books
         const found = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
         if (found) {
           setSelectedBook(found);
-          setCurrentView('book-detail');
-          handled = true;
+          if (currentView !== 'book-detail') {
+            setCurrentView('book-detail');
+          }
+          return;
         }
-      } else if (bookParam && books.length === 0) {
-        // Wait for books to load
-        return;
-      }
 
-      if (viewParam && !handled) {
-        setCurrentView(viewParam as ViewMode);
+        // 3. Directly fetch the single book from Firestore without waiting
+        let isCurrent = true;
+        fetchSingleBook(bookParam).then(directBook => {
+          if (!isCurrent || !directBook) return;
+          setSelectedBook(directBook);
+          setCurrentView('book-detail');
+          setBooks(prev => {
+            if (prev.some(b => b.id === directBook.id)) return prev;
+            return sortBooksNewestFirst([directBook, ...prev]);
+          });
+        }).catch(err => console.warn('Direct book fetch warning:', err));
+
+        return () => {
+          isCurrent = false;
+        };
+      } else if (viewParam) {
+        if (currentView !== (viewParam as ViewMode)) {
+          setCurrentView(viewParam as ViewMode);
+        }
       }
-      setDeepLinkProcessed(true);
     } catch (e) {
-      console.error(e);
-      setDeepLinkProcessed(true);
+      console.error('Deep link effect notice:', e);
     }
-  }, [books, deepLinkProcessed]);
+  }, [books, selectedBook, currentView]);
+
+  // Support browser Back and Forward navigation buttons
+  useEffect(() => {
+    const handlePopState = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const bookParam = params.get('book');
+        const viewParam = params.get('view');
+
+        if (bookParam) {
+          const match = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+          if (match) {
+            setSelectedBook(match);
+            setCurrentView('book-detail');
+          } else {
+            fetchSingleBook(bookParam).then(directBook => {
+              if (directBook) {
+                setSelectedBook(directBook);
+                setCurrentView('book-detail');
+              }
+            });
+          }
+        } else if (viewParam) {
+          setCurrentView(viewParam as ViewMode);
+        } else {
+          setCurrentView('home');
+        }
+      } catch (e) {
+        console.error('Popstate navigation error:', e);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [books]);
 
   const handleNavigate = (view: ViewMode) => {
     // If navigating to admin or author dashboard without login, prompt auth
@@ -649,17 +739,26 @@ export default function App() {
         )}
 
         {/* BOOK DETAIL VIEW */}
-        {currentView === 'book-detail' && selectedBook && (
-          <BookDetailPage
-            book={selectedBook}
-            allBooks={books}
-            onSelectBook={handleSelectBook}
-            onNavigate={handleNavigate}
-            onOpenSampleModal={(b) => setSampleModalBook(b)}
-            onAddToCart={handleAddToCart}
-            onBuyNow={handleBuyNow}
-            onUpdateBooks={handleUpdateBooks}
-          />
+        {currentView === 'book-detail' && (
+          selectedBook ? (
+            <BookDetailPage
+              book={selectedBook}
+              allBooks={books}
+              onSelectBook={handleSelectBook}
+              onNavigate={handleNavigate}
+              onOpenSampleModal={(b) => setSampleModalBook(b)}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+              onUpdateBooks={handleUpdateBooks}
+              siteCMS={siteCMS}
+            />
+          ) : (
+            <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center bg-slate-950">
+              <div className="w-10 h-10 border-3 border-amber-500 border-t-transparent rounded-full animate-spin mb-4" />
+              <p className="text-white font-serif text-lg font-bold">Memuat Detail Buku...</p>
+              <p className="text-slate-400 text-xs mt-1">Mengambil data resmi dari katalog penerbitan</p>
+            </div>
+          )
         )}
 
         {/* KIRIM NASKAH VIEW */}

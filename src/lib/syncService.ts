@@ -1,6 +1,7 @@
 import { db } from './firebaseClient';
 import { collection, getDocs, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ORDERS, INITIAL_ROYALTY_RECORDS, DEFAULT_SITE_CMS } from '../data/mockData';
+import { sortBooksNewestFirst } from './bookUtils';
 
 const MOCK_PROJECT_IDS = new Set(['proj-1-mock-dummy-only']);
 const MOCK_BOOK_IDS = new Set(['book-mock-dummy-only']);
@@ -176,9 +177,9 @@ export class SyncService {
         return data;
       }) as any[];
       if (booksSnap.empty && !isDbInitialized) {
-        books = INITIAL_BOOKS;
+        books = sortBooksNewestFirst(INITIAL_BOOKS);
       } else {
-        books = filterOutMockData(books, MOCK_BOOK_IDS);
+        books = sortBooksNewestFirst(filterOutMockData(books, MOCK_BOOK_IDS));
       }
 
       let projects = projectsSnap.docs.map(d => {
@@ -254,12 +255,11 @@ export class SyncService {
         orders: filterOutMockData(apiData.orders || INITIAL_ORDERS, MOCK_ORDER_IDS),
       };
     }
-
     return null;
   }
 
   /**
-   * Subscribes to real-time database updates from Firebase Firestore and API poll.
+   * Subscribes to real-time database updates from Firebase Firestore.
    */
   static subscribe(callbacks: {
     onBooks?: (books: any[]) => void;
@@ -281,7 +281,8 @@ export class SyncService {
             cacheDocHash('books', d.id, sanitizeData(data));
             return data;
           });
-          callbacks.onBooks(filterOutMockData(items, MOCK_BOOK_IDS));
+          const sorted = sortBooksNewestFirst(filterOutMockData(items, MOCK_BOOK_IDS));
+          callbacks.onBooks(sorted);
         }
       },
       (err) => console.warn('Firestore books listener notice:', err)
@@ -375,38 +376,6 @@ export class SyncService {
       (err) => console.warn('Firestore orders listener notice:', err)
     );
 
-    let lastApiHash = '';
-    const pollInterval = setInterval(async () => {
-      const apiData = await fetchFromApi();
-      if (!apiData) return;
-      
-      const currentHash = JSON.stringify(apiData);
-      if (currentHash === lastApiHash) return;
-      lastApiHash = currentHash;
-
-      if (Array.isArray(apiData.books) && callbacks.onBooks) {
-        callbacks.onBooks(filterOutMockData(apiData.books, MOCK_BOOK_IDS));
-      }
-      if (Array.isArray(apiData.projects) && callbacks.onProjects) {
-        callbacks.onProjects(filterOutMockData(apiData.projects.map(normalizeProject), MOCK_PROJECT_IDS));
-      }
-      if (Array.isArray(apiData.packages) && callbacks.onPackages) {
-        callbacks.onPackages(apiData.packages);
-      }
-      if (Array.isArray(apiData.royalties) && callbacks.onRoyalties) {
-        callbacks.onRoyalties(filterOutMockData(apiData.royalties, MOCK_ROYALTY_IDS));
-      }
-      if (apiData.cms && callbacks.onCms) {
-        callbacks.onCms({ ...DEFAULT_SITE_CMS, ...apiData.cms });
-      }
-      if (Array.isArray(apiData.articles) && callbacks.onArticles) {
-        callbacks.onArticles(apiData.articles);
-      }
-      if (Array.isArray(apiData.orders) && callbacks.onOrders) {
-        callbacks.onOrders(filterOutMockData(apiData.orders, MOCK_ORDER_IDS));
-      }
-    }, 30000);
-
     return () => {
       unsubBooks();
       unsubProjects();
@@ -415,7 +384,6 @@ export class SyncService {
       unsubCms();
       unsubArticles();
       unsubOrders();
-      clearInterval(pollInterval);
     };
   }
 

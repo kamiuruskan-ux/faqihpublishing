@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Book, ViewMode } from '../types';
 import { Search, Filter, Star, Eye, ShoppingCart, ArrowUpDown, ChevronLeft, ChevronRight, ShoppingBag, ExternalLink, BookOpen } from 'lucide-react';
+import { getBookCreatedTime } from '../lib/bookUtils';
 
 interface CatalogPageProps {
   books: Book[];
@@ -58,12 +59,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       const b = itemB.book;
 
       if (sortBy === 'newest') {
-        const timeA = (a as any).createdTimestamp || ((a as any).createdAt ? new Date((a as any).createdAt).getTime() : 0);
-        const timeB = (b as any).createdTimestamp || ((b as any).createdAt ? new Date((b as any).createdAt).getTime() : 0);
-        if (timeA && timeB && timeA !== timeB) {
+        const timeA = getBookCreatedTime(a);
+        const timeB = getBookCreatedTime(b);
+        if (timeA !== timeB) {
           return timeB - timeA;
         }
-        // If timestamps match or are undefined, respect the input array position (index 0 is latest input)
         return itemA.originalIndex - itemB.originalIndex;
       }
       if (sortBy === 'rating') return b.rating - a.rating;

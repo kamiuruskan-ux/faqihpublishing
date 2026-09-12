@@ -1,6 +1,7 @@
 import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
 import { Book, BookProject } from '../types';
+import { sortBooksNewestFirst } from '../lib/bookUtils';
 import { 
   Plus, 
   Search, 
@@ -222,10 +223,12 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     }
   };
 
-  const filteredBooks = books.filter(b => 
-    b.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    b.authorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    b.isbn.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredBooks = sortBooksNewestFirst(
+    books.filter(b => 
+      b.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      b.authorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      b.isbn.toLowerCase().includes(searchTerm.toLowerCase())
+    )
   );
 
   return (
