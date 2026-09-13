@@ -2,7 +2,7 @@ import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'rea
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession, Article, BookOrder } from './types';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from './data/mockData';
 import { SyncService } from './lib/syncService';
-import { sortBooksNewestFirst, fetchSingleBook } from './lib/bookUtils';
+import { sortBooksNewestFirst, fetchSingleBook, extractBookIdentifierFromUrl, isBookMatch, getBookSlug } from './lib/bookUtils';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
@@ -104,8 +104,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewMode>(() => {
     try {
+      if (extractBookIdentifierFromUrl()) return 'book-detail';
       const params = new URLSearchParams(window.location.search);
-      if (params.get('book')) return 'book-detail';
       const viewParam = params.get('view');
       if (viewParam) return viewParam as ViewMode;
       return 'home';
@@ -215,12 +215,11 @@ export default function App() {
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const bookParam = params.get('book');
+      const bookIdentifier = extractBookIdentifierFromUrl();
       const saved = localStorage.getItem('faqih_books');
       const pool: Book[] = saved ? JSON.parse(saved) : INITIAL_BOOKS;
-      if (bookParam && Array.isArray(pool)) {
-        const found = pool.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+      if (bookIdentifier && Array.isArray(pool)) {
+        const found = pool.find(b => isBookMatch(b, bookIdentifier));
         if (found) return found;
       }
       return pool[0] || null;
@@ -301,10 +300,9 @@ export default function App() {
         setBooks(sorted);
         try { localStorage.setItem('faqih_books', JSON.stringify(sorted)); } catch (e) {}
 
-        const params = new URLSearchParams(window.location.search);
-        const activeBookParam = params.get('book');
-        if (activeBookParam) {
-          const match = sorted.find(b => b.id === activeBookParam || b.slug === activeBookParam || b.isbn === activeBookParam);
+        const activeBookIdentifier = extractBookIdentifierFromUrl();
+        if (activeBookIdentifier) {
+          const match = sorted.find(b => isBookMatch(b, activeBookIdentifier));
           if (match) {
             setSelectedBook(match);
             setCurrentView('book-detail');
@@ -468,13 +466,13 @@ export default function App() {
   // Active deep linking & URL synchronization effect
   useEffect(() => {
     try {
+      const bookIdentifier = extractBookIdentifierFromUrl();
       const params = new URLSearchParams(window.location.search);
-      const bookParam = params.get('book');
       const viewParam = params.get('view');
 
-      if (bookParam) {
+      if (bookIdentifier) {
         // 1. If selectedBook already matches this param, ensure view is book-detail
-        if (selectedBook && (selectedBook.id === bookParam || selectedBook.slug === bookParam || selectedBook.isbn === bookParam)) {
+        if (selectedBook && isBookMatch(selectedBook, bookIdentifier)) {
           if (currentView !== 'book-detail') {
             setCurrentView('book-detail');
           }
@@ -482,7 +480,7 @@ export default function App() {
         }
 
         // 2. Check loaded books
-        const found = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+        const found = books.find(b => isBookMatch(b, bookIdentifier));
         if (found) {
           setSelectedBook(found);
           if (currentView !== 'book-detail') {
@@ -493,7 +491,7 @@ export default function App() {
 
         // 3. Directly fetch the single book from Firestore without waiting
         let isCurrent = true;
-        fetchSingleBook(bookParam).then(directBook => {
+        fetchSingleBook(bookIdentifier).then(directBook => {
           if (!isCurrent || !directBook) return;
           setSelectedBook(directBook);
           setCurrentView('book-detail');
@@ -520,17 +518,17 @@ export default function App() {
   useEffect(() => {
     const handlePopState = () => {
       try {
+        const bookIdentifier = extractBookIdentifierFromUrl();
         const params = new URLSearchParams(window.location.search);
-        const bookParam = params.get('book');
         const viewParam = params.get('view');
 
-        if (bookParam) {
-          const match = books.find(b => b.id === bookParam || b.slug === bookParam || b.isbn === bookParam);
+        if (bookIdentifier) {
+          const match = books.find(b => isBookMatch(b, bookIdentifier));
           if (match) {
             setSelectedBook(match);
             setCurrentView('book-detail');
           } else {
-            fetchSingleBook(bookParam).then(directBook => {
+            fetchSingleBook(bookIdentifier).then(directBook => {
               if (directBook) {
                 setSelectedBook(directBook);
                 setCurrentView('book-detail');
@@ -566,7 +564,7 @@ export default function App() {
     setCurrentView(view);
     try {
       if (view !== 'book-detail') {
-        const newUrl = view === 'home' ? window.location.pathname : `${window.location.pathname}?view=${view}`;
+        const newUrl = view === 'home' ? '/' : `/?view=${view}`;
         window.history.pushState({ view }, '', newUrl);
       }
     } catch (e) {
@@ -598,8 +596,9 @@ export default function App() {
     setSelectedBook(book);
     setCurrentView('book-detail');
     try {
-      const newUrl = `${window.location.pathname}?book=${encodeURIComponent(book.id)}`;
-      window.history.pushState({ bookId: book.id }, '', newUrl);
+      const slug = getBookSlug(book);
+      const newUrl = `/buku/${encodeURIComponent(slug)}`;
+      window.history.pushState({ bookId: book.id, slug }, '', newUrl);
     } catch (e) {
       console.error(e);
     }

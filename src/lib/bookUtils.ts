@@ -3,6 +3,104 @@ import { db } from './firebaseClient';
 import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
 
 /**
+ * Converts a title to a URL-friendly slug.
+ * e.g. "Hukum Pemerintahan Daerah" -> "hukum-pemerintahan-daerah"
+ */
+export function slugifyTitle(title?: string): string {
+  if (!title) return '';
+  return title
+    .toString()
+    .toLowerCase()
+    .trim()
+    .normalize('NFD') // remove diacritics
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '') // remove non-alphanumeric except space and hyphen
+    .replace(/[\s_]+/g, '-') // spaces and underscores to hyphens
+    .replace(/-+/g, '-') // collapse multiple hyphens
+    .replace(/^-+|-+$/g, ''); // trim hyphens from ends
+}
+
+/**
+ * Gets a clean, specific slug for a book based on its title.
+ */
+export function getBookSlug(book: { title?: string; slug?: string; id?: string }): string {
+  if (book.slug && book.slug.trim()) {
+    return slugifyTitle(book.slug);
+  }
+  if (book.title && book.title.trim()) {
+    return slugifyTitle(book.title);
+  }
+  return book.id || 'buku';
+}
+
+/**
+ * Returns a human-friendly, SEO-friendly shareable URL for a book based on its title.
+ * e.g. https://domain.com/buku/hukum-pemerintahan-daerah
+ */
+export function getBookShareableUrl(book: { title?: string; slug?: string; id?: string }): string {
+  const slug = getBookSlug(book);
+  if (typeof window !== 'undefined' && window.location) {
+    return `${window.location.origin}/buku/${slug}`;
+  }
+  return `/buku/${slug}`;
+}
+
+/**
+ * Extracts a book identifier (slug, title, or ID) from current window location.
+ * Checks pathname (/buku/:slug or /book/:slug) and search params (?buku=..., ?book=..., ?slug=..., ?judul=...).
+ */
+export function extractBookIdentifierFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    // 1. Check pathname: /buku/hukum-pemerintahan-daerah or /book/hukum-pemerintahan-daerah
+    const path = window.location.pathname || '';
+    const match = path.match(/^\/(?:buku|book)\/([^/?#]+)/i);
+    if (match && match[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+
+    // 2. Check query parameters
+    const params = new URLSearchParams(window.location.search);
+    const paramVal = params.get('buku') || params.get('book') || params.get('slug') || params.get('judul');
+    if (paramVal && paramVal.trim()) {
+      return decodeURIComponent(paramVal).trim();
+    }
+  } catch (e) {
+    console.warn('URL book extraction notice:', e);
+  }
+
+  return null;
+}
+
+/**
+ * Checks if a book matches an identifier (slug, title, id, or ISBN).
+ */
+export function isBookMatch(book: any, identifier: string): boolean {
+  if (!book || !identifier) return false;
+  const clean = identifier.trim().toLowerCase();
+  const rawClean = identifier.trim();
+
+  // Match by ID
+  if (book.id === rawClean || book.id?.toLowerCase() === clean) return true;
+
+  // Match by existing slug
+  if (book.slug && (book.slug === clean || slugifyTitle(book.slug) === clean)) return true;
+
+  // Match by title slug
+  if (book.title) {
+    const titleSlug = slugifyTitle(book.title);
+    if (titleSlug === clean) return true;
+    if (book.title.trim().toLowerCase() === clean) return true;
+  }
+
+  // Match by ISBN
+  if (book.isbn && (book.isbn === rawClean || book.isbn.replace(/\D/g, '') === clean.replace(/\D/g, ''))) return true;
+
+  return false;
+}
+
+/**
  * Extracts a numeric creation timestamp from a Book object.
  * Checks createdTimestamp, createdAt ISO string, or numeric ID (e.g. book-1788203049802).
  */
@@ -46,7 +144,7 @@ export function sortBooksNewestFirst<T extends { id?: string }>(books: T[]): T[]
 }
 
 /**
- * Directly fetches a single book by ID, slug, or ISBN.
+ * Directly fetches a single book by ID, slug, title, or ISBN.
  * Useful for deep-link resolution without waiting for the full collection snapshot.
  */
 export async function fetchSingleBook(identifier: string): Promise<Book | null> {
@@ -70,6 +168,17 @@ export async function fetchSingleBook(identifier: string): Promise<Book | null> 
       return { id: d.id, ...d.data() } as Book;
     }
 
+    // Also check slugifyTitle(cleanId) if cleanId had spaces or special chars
+    const slugVariant = slugifyTitle(cleanId);
+    if (slugVariant !== cleanId) {
+      const slugQ2 = query(collection(db, 'books'), where('slug', '==', slugVariant));
+      const slugSnap2 = await getDocs(slugQ2);
+      if (!slugSnap2.empty) {
+        const d = slugSnap2.docs[0];
+        return { id: d.id, ...d.data() } as Book;
+      }
+    }
+
     // 3. Lookup by ISBN
     const isbnQ = query(collection(db, 'books'), where('isbn', '==', cleanId));
     const isbnSnap = await getDocs(isbnQ);
@@ -84,12 +193,7 @@ export async function fetchSingleBook(identifier: string): Promise<Book | null> 
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json.books)) {
-          const found = json.books.find((b: any) => 
-            b.id === cleanId || 
-            b.slug === cleanId || 
-            b.isbn === cleanId ||
-            (b.title && b.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === cleanId.toLowerCase())
-          );
+          const found = json.books.find((b: any) => isBookMatch(b, cleanId));
           if (found) return found as Book;
         }
       }

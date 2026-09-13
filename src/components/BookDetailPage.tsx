@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Book, ViewMode, SiteCMSConfig, BookReview } from '../types';
+import { getBookShareableUrl, getBookSlug } from '../lib/bookUtils';
 import { 
   Star, 
   ShoppingBag, 
@@ -17,7 +18,8 @@ import {
   Copy,
   Check,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Link as LinkIcon
 } from 'lucide-react';
 
 interface BookDetailPageProps {
@@ -55,9 +57,8 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [isSynopsisExpanded, setIsSynopsisExpanded] = useState(false);
 
-  const shareableUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/?book=${encodeURIComponent(book.id)}`
-    : `/?book=${encodeURIComponent(book.id)}`;
+  const shareableUrl = getBookShareableUrl(book);
+  const bookSlug = getBookSlug(book);
 
   const handleCopyLink = () => {
     try {
@@ -295,6 +296,26 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
               </button>
             </div>
 
+            {/* Specifications Specs Grid (Placed above before sinopsis singkat) */}
+            <div className="bg-slate-900/90 p-4 sm:p-5 rounded-2xl border border-slate-800/90 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-xs shadow-inner">
+              <div>
+                <span className="text-slate-400 text-[11px] block">ISBN</span>
+                <span className="font-mono font-bold text-white text-xs sm:text-sm">{book.isbn}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Halaman</span>
+                <span className="font-mono font-bold text-white text-xs sm:text-sm">{book.pageCount} Hal</span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Ukuran Buku</span>
+                <span className="font-bold text-white text-xs sm:text-sm">{book.bookSize}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Tahun Terbit</span>
+                <span className="font-bold text-white text-xs sm:text-sm">{book.publishYear}</span>
+              </div>
+            </div>
+
             {/* Sinopsis Singkat Box (Compact, comfortable reading with expand toggle) */}
             <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2.5 shadow-inner">
               <div className="flex items-center justify-between">
@@ -447,66 +468,58 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             </div>
 
             {/* Dedicated Share Book Section */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                  <Share2 className="w-4 h-4" />
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 shadow-lg">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-white">Link Khusus Buku Ini</h4>
+                    <p className="text-[11px] text-slate-400">Gunakan link spesifik sesuai judul buku ini untuk dibagikan ke pembaca atau media sosial</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white">Link Khusus Buku Ini</h4>
-                  <p className="text-[11px] text-slate-400">Gunakan link langsung ini untuk dibagikan ke pembaca, medsos, atau grup</p>
+              </div>
+
+              {/* URL Display and Action Buttons */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-0.5">
+                <div className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2 overflow-hidden text-xs text-amber-300/90 font-mono">
+                  <LinkIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="truncate select-all" title={shareableUrl}>
+                    {shareableUrl}
+                  </span>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-sm"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Link Berhasil Disalin!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Salin Link Buku</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-sm whitespace-nowrap active:scale-95"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Link Disalin!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Salin Link</span>
+                      </>
+                    )}
+                  </button>
 
-                <a
-                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Halo! Cek buku "${book.title}" karya ${book.authorName} di katalog resmi Faqih Publishing:\n${shareableUrl}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs border border-emerald-500/30 transition-all flex items-center justify-center gap-1.5"
-                  title="Bagikan ke WhatsApp"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 fill-emerald-400" />
-                  <span>WhatsApp</span>
-                </a>
-              </div>
-            </div>
-
-            {/* Specifications Specs Grid */}
-            <div className="bg-slate-900/80 p-5 rounded-2xl border border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-              <div>
-                <span className="text-slate-500 block">ISBN</span>
-                <span className="font-mono font-bold text-white">{book.isbn}</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block">Halaman</span>
-                <span className="font-mono font-bold text-white">{book.pageCount} Hal</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block">Ukuran Buku</span>
-                <span className="font-bold text-white">{book.bookSize}</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block">Tahun Terbit</span>
-                <span className="font-bold text-white">{book.publishYear}</span>
+                  <a
+                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Halo! Cek buku "${book.title}" karya ${book.authorName} di katalog resmi Faqih Publishing:\n${shareableUrl}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs border border-emerald-500/30 transition-all flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95"
+                    title="Bagikan ke WhatsApp"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 fill-emerald-400" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
               </div>
             </div>
 
