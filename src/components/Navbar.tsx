@@ -45,17 +45,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Build nav items dynamically based on siteCMS.navMenuItems if available, or fallback
-  const navItems = siteCMS.navMenuItems && siteCMS.navMenuItems.length > 0
+  const navItems = siteCMS?.navMenuItems && siteCMS.navMenuItems.length > 0
     ? siteCMS.navMenuItems
     : [
         { id: '1', label: 'Beranda', view: 'home' as ViewMode, enabled: true },
-        { id: '2', label: 'Tentang Kami', view: 'about' as ViewMode, enabled: siteCMS.navMenuVisibility.about },
-        { id: '3', label: 'Paket & Biaya', view: 'packages' as ViewMode, enabled: siteCMS.navMenuVisibility.packages },
-        { id: '4', label: 'Alur Penerbitan', view: 'workflow' as ViewMode, enabled: siteCMS.navMenuVisibility.workflow },
-        { id: '5', label: 'Katalog Buku', view: 'catalog' as ViewMode, enabled: siteCMS.navMenuVisibility.catalog },
-        { id: '6', label: 'Artikel', view: 'blog' as ViewMode, enabled: siteCMS.navMenuVisibility.blog },
-        { id: '7', label: 'FAQ', view: 'faq' as ViewMode, enabled: siteCMS.navMenuVisibility.faq },
-        { id: '8', label: 'Dokumen PRD', view: 'prd-document' as ViewMode, enabled: siteCMS.enablePRDMenu, badge: 'PRD' },
+        { id: '2', label: 'Tentang Kami', view: 'about' as ViewMode, enabled: siteCMS?.navMenuVisibility?.about ?? true },
+        { id: '3', label: 'Paket & Biaya', view: 'packages' as ViewMode, enabled: siteCMS?.navMenuVisibility?.packages ?? true },
+        { id: '4', label: 'Alur Penerbitan', view: 'workflow' as ViewMode, enabled: siteCMS?.navMenuVisibility?.workflow ?? true },
+        { id: '5', label: 'Katalog Buku', view: 'catalog' as ViewMode, enabled: siteCMS?.navMenuVisibility?.catalog ?? true },
+        { id: '6', label: 'Artikel', view: 'blog' as ViewMode, enabled: siteCMS?.navMenuVisibility?.blog ?? true },
+        { id: '7', label: 'FAQ', view: 'faq' as ViewMode, enabled: siteCMS?.navMenuVisibility?.faq ?? true },
+        { id: '8', label: 'Dokumen PRD', view: 'prd-document' as ViewMode, enabled: siteCMS?.enablePRDMenu ?? false, badge: 'PRD' },
       ];
 
   const visibleNavItems = navItems.filter((item) => item.enabled);

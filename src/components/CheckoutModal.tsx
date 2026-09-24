@@ -381,6 +381,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 itemCopies={list.reduce((sum, item) => sum + item.quantity, 0) || 1}
                 weightGrams={list.reduce((sum, item) => sum + ((item.book.weightGrams || siteCMS?.defaultBookWeightGrams || 350) * item.quantity), 0) || (siteCMS?.defaultBookWeightGrams || 350)}
                 compactMode={true}
+                originCityName={siteCMS?.shippingOriginCity}
                 onSelectCourierRate={(rate, addr) => {
                   setShippingCost(rate.cost);
                   if (rate.courierName.includes('JNE')) setCourier('JNE');

@@ -135,6 +135,8 @@ export interface SiteCMSConfig {
   // Expedisi & Shipping API Settings
   shippingApiKey?: string;
   shippingApiType?: string;
+  shippingOriginCity?: string;
+  shippingOriginCityId?: string;
   defaultBookWeightGrams?: number;
 
   // About Us Page CMS Config

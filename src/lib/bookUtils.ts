@@ -1,6 +1,7 @@
 import { Book } from '../types';
 import { db } from './firebaseClient';
 import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { INITIAL_BOOKS } from '../data/mockData';
 
 /**
  * Converts a title to a URL-friendly slug.
@@ -145,7 +146,8 @@ export function sortBooksNewestFirst<T extends { id?: string }>(books: T[]): T[]
 
 /**
  * Directly fetches a single book by ID, slug, title, or ISBN.
- * Useful for deep-link resolution without waiting for the full collection snapshot.
+ * Immediate 0ms resolution via window.__INITIAL_BOOK__, INITIAL_BOOKS, or localStorage,
+ * falling back to local server API (/api/data) and Firestore.
  */
 export async function fetchSingleBook(identifier: string): Promise<Book | null> {
   if (!identifier || typeof identifier !== 'string') return null;
@@ -153,14 +155,54 @@ export async function fetchSingleBook(identifier: string): Promise<Book | null> 
   if (!cleanId) return null;
 
   try {
-    // 1. Direct document lookup by ID
+    // 0a. Pre-rendered / SSR injection check
+    if (typeof window !== 'undefined') {
+      const win = window as any;
+      if (win.__INITIAL_BOOK__ && isBookMatch(win.__INITIAL_BOOK__, cleanId)) {
+        return win.__INITIAL_BOOK__ as Book;
+      }
+    }
+
+    // 0b. Instant check in INITIAL_BOOKS (0ms local resolution)
+    if (Array.isArray(INITIAL_BOOKS)) {
+      const mockMatch = INITIAL_BOOKS.find(b => isBookMatch(b, cleanId));
+      if (mockMatch) return mockMatch;
+    }
+
+    // 0c. LocalStorage check
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const saved = localStorage.getItem('faqih_books');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            const found = parsed.find(b => isBookMatch(b, cleanId));
+            if (found) return found as Book;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 0d. Fast Local API Endpoint (/api/data)
+    try {
+      const res = await fetch('/api/data');
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json?.books)) {
+          const found = json.books.find((b: any) => isBookMatch(b, cleanId));
+          if (found) return found as Book;
+        }
+      }
+    } catch (_) {}
+
+    // 1. Direct document lookup by ID in Firestore
     const docRef = doc(db, 'books', cleanId);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       return { id: docSnap.id, ...docSnap.data() } as Book;
     }
 
-    // 2. Lookup by slug
+    // 2. Lookup by slug in Firestore
     const slugQ = query(collection(db, 'books'), where('slug', '==', cleanId));
     const slugSnap = await getDocs(slugQ);
     if (!slugSnap.empty) {
@@ -179,25 +221,13 @@ export async function fetchSingleBook(identifier: string): Promise<Book | null> 
       }
     }
 
-    // 3. Lookup by ISBN
+    // 3. Lookup by ISBN in Firestore
     const isbnQ = query(collection(db, 'books'), where('isbn', '==', cleanId));
     const isbnSnap = await getDocs(isbnQ);
     if (!isbnSnap.empty) {
       const d = isbnSnap.docs[0];
       return { id: d.id, ...d.data() } as Book;
     }
-
-    // 4. Fallback to API endpoint if Firestore is unreachable or indexing pending
-    try {
-      const res = await fetch('/api/data');
-      if (res.ok) {
-        const json = await res.json();
-        if (Array.isArray(json.books)) {
-          const found = json.books.find((b: any) => isBookMatch(b, cleanId));
-          if (found) return found as Book;
-        }
-      }
-    } catch (_) {}
 
     return null;
   } catch (err) {

@@ -48,6 +48,7 @@ interface RajaOngkirCalculatorProps {
   compactMode?: boolean;
   showAdminApiKeyButton?: boolean;
   allowCustomWeight?: boolean;
+  originCityName?: string;
 }
 
 export const RajaOngkirCalculator: React.FC<RajaOngkirCalculatorProps> = ({
@@ -61,7 +62,8 @@ export const RajaOngkirCalculator: React.FC<RajaOngkirCalculatorProps> = ({
   onSelectCourierRate,
   compactMode = false,
   showAdminApiKeyButton = false,
-  allowCustomWeight = false
+  allowCustomWeight = false,
+  originCityName
 }) => {
   const [province, setProvince] = useState<string>(initialProvince);
   const [city, setCity] = useState<string>(initialCity);
@@ -280,7 +282,7 @@ export const RajaOngkirCalculator: React.FC<RajaOngkirCalculatorProps> = ({
               )}
             </h4>
             <p className="text-[11px] text-slate-400">
-              Gudang Asal: <strong className="text-slate-300">Kota Yogyakarta (Kotagede / Warehouse Redaksi)</strong>
+              Gudang Asal: <strong className="text-slate-300">{originCityName || 'Kota Yogyakarta (Kotagede / Warehouse Redaksi)'}</strong>
             </p>
           </div>
         </div>

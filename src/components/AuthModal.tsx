@@ -81,7 +81,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     onClose();
   };
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminError('');
 
@@ -91,6 +91,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (!inputClean || !passwordClean) {
       setAdminError('Silakan masukkan email/username dan kata sandi');
       return;
+    }
+
+    // Try backend verification first
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: inputClean, password: passwordClean })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onLoginSuccess({
+          role: data.role || 'admin',
+          email: data.email || 'admin@faqihpublishing.com'
+        });
+        onClose();
+        return;
+      } else if (res.status === 401) {
+        setAdminError(data.error || 'Username, email, atau kata sandi tidak cocok.');
+        return;
+      }
+    } catch {
+      // Backend offline, fallback to local credentials check
     }
 
     const activeAdminPass = siteCMS?.adminPassword || 'admin';
@@ -122,14 +145,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     setAdminError('Username, email, atau kata sandi tidak cocok. Silakan periksa kembali kredensial Anda.');
-  };
-
-  const handleDemoAdmin = () => {
-    onLoginSuccess({
-      role: 'admin',
-      email: 'admin@faqihpublishing.com'
-    });
-    onClose();
   };
 
   return (

@@ -2,6 +2,7 @@ import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
 import { Book, BookProject } from '../types';
 import { sortBooksNewestFirst } from '../lib/bookUtils';
+import { SyncService } from '../lib/syncService';
 import { 
   Plus, 
   Search, 
@@ -214,9 +215,10 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     alert(`Buku "${title}" berhasil ${editingBook ? 'diperbarui' : 'ditambahkan ke live katalog'}!`);
   };
 
-  const handleDeleteBook = (id: string, bookTitle: string) => {
+  const handleDeleteBook = async (id: string, bookTitle: string) => {
     if (confirm(`Apakah Anda yakin ingin menghapus buku "${bookTitle}" dari katalog terbit?`)) {
       const filtered = books.filter(b => b.id !== id);
+      await SyncService.deleteDoc('books', id);
       if (onUpdateBooks) {
         onUpdateBooks(filtered);
       }

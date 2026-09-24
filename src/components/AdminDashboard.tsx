@@ -3631,6 +3631,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Nilai acuan berat per eksemplar jika buku di katalog belum memiliki berat khusus.
                     </p>
                   </div>
+
+                  {/* Shipping Origin Warehouse */}
+                  <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                    <label className="font-bold text-sky-400 block flex items-center gap-1.5">
+                      <Truck className="w-4 h-4" /> Kota Gudang Asal Pengiriman Ekspedisi
+                    </label>
+                    <input
+                      type="text"
+                      value={cmsForm.shippingOriginCity || 'Kota Yogyakarta (Kotagede / Warehouse Redaksi)'}
+                      onChange={(e) => setCmsForm({ ...cmsForm, shippingOriginCity: e.target.value })}
+                      placeholder="Contoh: Kota Yogyakarta atau Kota Palu"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-medium text-xs focus:outline-none focus:border-sky-400"
+                    />
+                    <p className="text-[10px] text-slate-500">
+                      Kota asal pencetakan/pengiriman yang menjadi acuan dasar perhitungan ongkos kirim.
+                    </p>
+                  </div>
                 </div>
 
                 {/* Admin Live Tester for Expedisi */}
@@ -3642,6 +3659,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     showAdminApiKeyButton={true}
                     allowCustomWeight={true}
                     weightGrams={cmsForm.defaultBookWeightGrams || 350}
+                    originCityName={cmsForm.shippingOriginCity}
                   />
                 </div>
               </div>

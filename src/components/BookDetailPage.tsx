@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Book, ViewMode, SiteCMSConfig, BookReview } from '../types';
 import { getBookShareableUrl, getBookSlug } from '../lib/bookUtils';
 import { 
@@ -47,6 +47,81 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'synopsis' | 'contents' | 'author' | 'reviews'>('synopsis');
   const [activeImage, setActiveImage] = useState<string>(book.coverImage);
+
+  // Sync activeImage if book prop changes
+  useEffect(() => {
+    setActiveImage(book.coverImage);
+  }, [book.id, book.coverImage]);
+
+  // Dynamic meta tags & JSON-LD for PERPUSNAS verification & rich snippets
+  useEffect(() => {
+    if (!book) return;
+    const originalTitle = document.title;
+    const company = siteCMS?.companyLegalName || siteCMS?.brandName || 'CV Faqih Karya Publishing';
+    document.title = `${book.title} - ${book.authorName} | ${company}`;
+
+    const updateMeta = (nameOrProperty: string, content: string, isProp = false) => {
+      const selector = isProp ? `meta[property="${nameOrProperty}"]` : `meta[name="${nameOrProperty}"]`;
+      let meta = document.querySelector(selector) as HTMLMetaElement;
+      if (!meta) {
+        meta = document.createElement('meta');
+        if (isProp) meta.setAttribute('property', nameOrProperty);
+        else meta.setAttribute('name', nameOrProperty);
+        document.head.appendChild(meta);
+      }
+      meta.content = content;
+    };
+
+    const synopsisText = (book.synopsis || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+    updateMeta('description', synopsisText || `Buku ${book.title} karya ${book.authorName}, diterbitkan resmi oleh ${company}.`);
+    updateMeta('author', book.authorName);
+    updateMeta('og:title', `${book.title} - ${book.authorName}`, true);
+    updateMeta('og:description', synopsisText || `Buku ${book.title} karya ${book.authorName}. Diterbitkan resmi oleh ${company}.`, true);
+    updateMeta('og:type', 'book', true);
+    if (typeof window !== 'undefined') {
+      updateMeta('og:url', window.location.href, true);
+      const coverUrl = book.coverImage?.startsWith('http') ? book.coverImage : `${window.location.origin}${book.coverImage}`;
+      updateMeta('og:image', coverUrl, true);
+    }
+
+    // Add JSON-LD schema for automated book verifiers
+    const jsonLdScript = document.createElement('script');
+    jsonLdScript.type = 'application/ld+json';
+    jsonLdScript.id = 'book-jsonld-schema';
+    jsonLdScript.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Book',
+      'name': book.title,
+      'author': {
+        '@type': 'Person',
+        'name': book.authorName
+      },
+      'isbn': book.isbn || 'Dalam Proses',
+      'numberOfPages': book.pageCount,
+      'publisher': {
+        '@type': 'Organization',
+        'name': company
+      },
+      'description': book.synopsis,
+      'image': book.coverImage?.startsWith('http') ? book.coverImage : (typeof window !== 'undefined' ? `${window.location.origin}${book.coverImage}` : book.coverImage),
+      'offers': {
+        '@type': 'Offer',
+        'price': book.discountPrice || book.price,
+        'priceCurrency': 'IDR',
+        'availability': 'https://schema.org/InStock'
+      }
+    });
+
+    const prevJsonLd = document.getElementById('book-jsonld-schema');
+    if (prevJsonLd) prevJsonLd.remove();
+    document.head.appendChild(jsonLdScript);
+
+    return () => {
+      document.title = originalTitle;
+      const ld = document.getElementById('book-jsonld-schema');
+      if (ld) ld.remove();
+    };
+  }, [book, siteCMS]);
 
   // Real review submission form state
   const [reviewerName, setReviewerName] = useState('');

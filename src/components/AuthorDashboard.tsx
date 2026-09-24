@@ -1689,6 +1689,7 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                         itemCopies={combinedCopiesInput}
                         weightGrams={combinedCopiesInput * (siteCMS?.defaultBookWeightGrams || 350)}
                         compactMode={true}
+                        originCityName={siteCMS?.shippingOriginCity}
                         onSelectCourierRate={(rate, addr) => {
                           setCombinedShippingCost(rate.cost);
                           setCombinedSelectedCourier(rate.serviceName);
@@ -1915,6 +1916,7 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                           itemCopies={authorCopiesInput}
                           weightGrams={authorCopiesInput * (siteCMS?.defaultBookWeightGrams || 350)}
                           compactMode={true}
+                          originCityName={siteCMS?.shippingOriginCity}
                           onSelectCourierRate={(rate, addr) => {
                             setStandaloneShippingCost(rate.cost);
                             setStandaloneSelectedCourier(rate.serviceName);

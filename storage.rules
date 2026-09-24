@@ -2,7 +2,17 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
-      allow read, write: if true;
+      // Public read for book covers, invoices, sample pdfs
+      allow read: if true;
+      // Allow write if file size is below 50MB and MIME type is safe (images or documents)
+      allow write: if request.resource.size < 50 * 1024 * 1024
+                   && (
+                     request.resource.contentType.matches('image/.*') ||
+                     request.resource.contentType.matches('application/pdf') ||
+                     request.resource.contentType.matches('application/msword') ||
+                     request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.*') ||
+                     request.resource.contentType.matches('text/.*')
+                   );
     }
   }
 }

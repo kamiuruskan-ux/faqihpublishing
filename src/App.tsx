@@ -51,7 +51,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
   private handleReset = () => {
     try {
-      localStorage.clear();
+      const keys = ['faqih_cms', 'faqih_books', 'faqih_projects', 'faqih_packages', 'faqih_royalties', 'faqih_articles', 'faqih_orders', 'faqih_cart'];
+      keys.forEach(k => localStorage.removeItem(k));
     } catch (e) {
       console.error(e);
     }
@@ -215,16 +216,24 @@ export default function App() {
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(() => {
     try {
+      // 1. Check if server pre-injected the requested book
+      if (typeof window !== 'undefined' && (window as any).__INITIAL_BOOK__) {
+        return (window as any).__INITIAL_BOOK__ as Book;
+      }
+
       const bookIdentifier = extractBookIdentifierFromUrl();
       const saved = localStorage.getItem('faqih_books');
       const pool: Book[] = saved ? JSON.parse(saved) : INITIAL_BOOKS;
       if (bookIdentifier && Array.isArray(pool)) {
         const found = pool.find(b => isBookMatch(b, bookIdentifier));
         if (found) return found;
+        // CRITICAL FIX: If URL requested a specific book, NEVER return pool[0]!
+        // Return null so loading spinner displays until exact book is matched.
+        return null;
       }
       return pool[0] || null;
     } catch (e) {
-      return INITIAL_BOOKS[0] || null;
+      return null;
     }
   });
   const [sampleModalBook, setSampleModalBook] = useState<Book | null>(null);
@@ -292,6 +301,31 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
 
+    // Fast local API hydration (sub-50ms) to ensure instant rendering without waiting for Firestore
+    fetch('/api/data')
+      .then(res => res.ok ? res.json() : null)
+      .then(apiData => {
+        if (!isMounted || !apiData) return;
+        if (Array.isArray(apiData.books) && apiData.books.length > 0) {
+          const sorted = sortBooksNewestFirst(apiData.books);
+          setBooks(sorted);
+          try { localStorage.setItem('faqih_books', JSON.stringify(sorted)); } catch (e) {}
+
+          const targetId = extractBookIdentifierFromUrl();
+          if (targetId) {
+            const match = sorted.find(b => isBookMatch(b, targetId));
+            if (match) {
+              setSelectedBook(match);
+              setCurrentView('book-detail');
+            }
+          }
+        }
+        if (apiData.cms) {
+          setSiteCMS(prev => ({ ...prev, ...apiData.cms }));
+        }
+      })
+      .catch(err => console.warn('Fast API hydration notice:', err));
+
     // Setup real-time Firestore listener with granular entity callbacks
     const unsubscribe = SyncService.subscribe({
       onBooks: (newBooks) => {
@@ -306,8 +340,9 @@ export default function App() {
           if (match) {
             setSelectedBook(match);
             setCurrentView('book-detail');
-            return;
           }
+          // If activeBookIdentifier is in URL, NEVER overwrite with sorted[0]!
+          return;
         }
 
         setSelectedBook(prev => (prev && sorted.some(b => b.id === prev.id)) ? (sorted.find(b => b.id === prev.id) || prev) : (sorted[0] || null));
@@ -393,6 +428,12 @@ export default function App() {
       localStorage.setItem('faqih_royalties', JSON.stringify(nextRoyalties));
     } catch (e) {}
 
+    // Explicitly delete from cloud database
+    await SyncService.deleteDoc('book_projects', projectId);
+    for (const b of books.filter(b => b.projectId === projectId)) {
+      await SyncService.deleteDoc('books', b.id);
+    }
+
     await SyncService.push({
       projects: nextProjects,
       books: nextBooks,
@@ -402,6 +443,9 @@ export default function App() {
 
   const handleDeleteAuthorAccount = async (authorEmailOrName: string) => {
     const target = authorEmailOrName.trim().toLowerCase();
+    const removedProjects = projects.filter(
+      p => p.authorEmail?.trim().toLowerCase() === target || p.authorName?.trim().toLowerCase() === target
+    );
     const nextProjects = projects.filter(
       p => p.authorEmail?.trim().toLowerCase() !== target && p.authorName?.trim().toLowerCase() !== target
     );
@@ -422,6 +466,10 @@ export default function App() {
       localStorage.setItem('faqih_royalties', JSON.stringify(nextRoyalties));
     } catch (e) {}
 
+    for (const p of removedProjects) {
+      await SyncService.deleteDoc('book_projects', p.id);
+    }
+
     await SyncService.push({
       projects: nextProjects,
       books: nextBooks,
@@ -433,6 +481,7 @@ export default function App() {
     const next = orders.filter(o => o.id !== orderId);
     setOrders(next);
     try { localStorage.setItem('faqih_orders', JSON.stringify(next)); } catch (e) {}
+    await SyncService.deleteDoc('book_orders', orderId);
     await SyncService.push({ orders: next });
   };
 
@@ -440,6 +489,7 @@ export default function App() {
     const next = royalties.filter(r => r.id !== royaltyId);
     setRoyalties(next);
     try { localStorage.setItem('faqih_royalties', JSON.stringify(next)); } catch (e) {}
+    await SyncService.deleteDoc('royalty_records', royaltyId);
     await SyncService.push({ royalties: next });
   };
 

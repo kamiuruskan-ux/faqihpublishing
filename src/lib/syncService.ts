@@ -431,34 +431,39 @@ export class SyncService {
     }
   }
 
+  /**
+   * Explicitly deletes a single document from Firestore and notifies backend fallback.
+   */
+  static async deleteDoc(collectionName: string, docId: string) {
+    try {
+      console.log(`🔥 Explicitly deleting doc '${docId}' from collection '${collectionName}'`);
+      itemCacheMap.delete(`${collectionName}:${docId}`);
+      await deleteDoc(doc(db, collectionName, docId));
+      try {
+        await fetch('/api/data/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ collection: collectionName, id: docId })
+        });
+      } catch (e) {}
+    } catch (e) {
+      console.warn(`Failed to delete doc '${docId}' from '${collectionName}':`, e);
+    }
+  }
+
   private static async syncTable(collectionName: string, items: any[]) {
     try {
       const promises: Promise<any>[] = [];
       let skippedCount = 0;
       let writeCount = 0;
-      let deleteCount = 0;
 
-      const currentItemIds = new Set(
-        items.map((item, idx) => String(item.id || `item_${idx}`))
-      );
-
-      // Check existing documents in Firestore to delete any removed items
-      try {
-        const existingSnap = await getDocs(collection(db, collectionName));
-        for (const docSnap of existingSnap.docs) {
-          if (!currentItemIds.has(docSnap.id)) {
-            console.log(`🔥 Deleting removed doc '${docSnap.id}' from Firestore collection '${collectionName}'`);
-            deleteCount++;
-            itemCacheMap.delete(`${collectionName}:${docSnap.id}`);
-            promises.push(deleteDoc(doc(db, collectionName, docSnap.id)));
-          }
-        }
-      } catch (err) {
-        console.warn(`Notice checking existing docs for deletion in '${collectionName}':`, err);
-      }
+      // Note: We do NOT automatically delete docs that are missing from local array
+      // to prevent catastrophic data loss caused by concurrent sessions or partial caches.
+      // Deletions MUST be triggered explicitly via SyncService.deleteDoc().
 
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
+        if (!item) continue;
         const docId = String(item.id || `item_${i}`);
         const cleanItem = sanitizeData({
           ...item,
@@ -472,12 +477,12 @@ export class SyncService {
 
         cacheDocHash(collectionName, docId, cleanItem);
         writeCount++;
-        promises.push(setDoc(doc(db, collectionName, docId), cleanItem));
+        promises.push(setDoc(doc(db, collectionName, docId), cleanItem, { merge: true }));
       }
 
       if (promises.length > 0) {
         await Promise.all(promises);
-        console.log(`🔥 Sync complete for '${collectionName}': ${writeCount} updated, ${deleteCount} deleted, ${skippedCount} skipped.`);
+        console.log(`🔥 Sync complete for '${collectionName}': ${writeCount} updated, ${skippedCount} skipped.`);
       }
     } catch (e: any) {
       console.warn(`Firestore syncTable error for ${collectionName}:`, e?.message || e);

@@ -167,7 +167,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
       layoutApprovalStatus: 'Pending' as const,
       startDate: new Date().toISOString().split('T')[0],
       updatedAt: nowStr,
-      estimatedCompletionDate: '2026-08-30',
+      estimatedCompletionDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       notes: `Naskah baru dikirim via web.${suratKeaslianLink ? ` Surat Statement Keaslian: ${suratKeaslianLink}` : ''}`,
       statusHistory: [
         {

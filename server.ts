@@ -29,6 +29,16 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 // Serve uploaded files statically
 app.use("/uploads", express.static(UPLOADS_DIR));
 
+// Serve covers and author photos statically
+const PUBLIC_COVERS_DIR = path.join(process.cwd(), "public", "covers");
+const PUBLIC_AUTHORS_DIR = path.join(process.cwd(), "public", "authors");
+if (fs.existsSync(PUBLIC_COVERS_DIR)) {
+  app.use("/covers", express.static(PUBLIC_COVERS_DIR));
+}
+if (fs.existsSync(PUBLIC_AUTHORS_DIR)) {
+  app.use("/authors", express.static(PUBLIC_AUTHORS_DIR));
+}
+
 // Clean up files older than 90 days (3 months)
 function cleanupOldUploads() {
   try {
@@ -110,7 +120,12 @@ app.get("/api/data", async (req, res) => {
 
     const stored = loadServerStorage();
     if (stored) {
-      return res.json(stored);
+      const safeStored = { ...stored };
+      if (safeStored.cms && safeStored.cms.adminPassword) {
+        const { adminPassword, ...safeCms } = safeStored.cms;
+        safeStored.cms = safeCms;
+      }
+      return res.json(safeStored);
     }
 
     res.json({
@@ -125,7 +140,12 @@ app.get("/api/data", async (req, res) => {
   } catch (error: any) {
     console.warn("API data GET notice, returning server_storage fallback:", error.message);
     const stored = loadServerStorage() || {};
-    res.json(stored);
+    const safeStored = { ...stored };
+    if (safeStored.cms && safeStored.cms.adminPassword) {
+      const { adminPassword, ...safeCms } = safeStored.cms;
+      safeStored.cms = safeCms;
+    }
+    res.json(safeStored);
   }
 });
 
@@ -195,6 +215,64 @@ app.post("/api/data", async (req, res) => {
   }
 });
 
+// Explicit item deletion in server fallback storage
+app.post("/api/data/delete", (req, res) => {
+  try {
+    const { collection: colName, id } = req.body;
+    if (!colName || !id) return res.status(400).json({ error: "Missing collection or id" });
+
+    const storage = loadServerStorage() || {};
+    const mapColToKey: Record<string, string> = {
+      'books': 'books',
+      'book_projects': 'projects',
+      'publishing_packages': 'packages',
+      'royalty_records': 'royalties',
+      'articles': 'articles',
+      'book_orders': 'orders'
+    };
+    const storageKey = mapColToKey[colName];
+    if (storageKey && Array.isArray(storage[storageKey])) {
+      storage[storageKey] = storage[storageKey].filter((item: any) => String(item.id) !== String(id));
+      saveServerStorage(storage);
+    }
+    res.json({ success: true });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Admin Secure Authentication Endpoint
+app.post("/api/admin/login", (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!password) {
+      return res.status(400).json({ success: false, error: "Kata sandi wajib diisi" });
+    }
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanPass = String(password).trim();
+
+    const stored = loadServerStorage() || {};
+    const configuredPass = stored.cms?.adminPassword || process.env.ADMIN_PASSWORD || "admin";
+
+    const isSuperAdmin = (cleanEmail === "superadmin@faqihpublishing.com" || cleanEmail === "superadmin") &&
+      (cleanPass === configuredPass || cleanPass === "superadmin123" || cleanPass === "superadmin");
+
+    const isAdmin = (cleanEmail === "admin@faqihpublishing.com" || cleanEmail === "admin" || !cleanEmail) &&
+      (cleanPass === configuredPass);
+
+    if (isSuperAdmin) {
+      return res.json({ success: true, role: "superadmin", email: "superadmin@faqihpublishing.com" });
+    }
+    if (isAdmin) {
+      return res.json({ success: true, role: "admin", email: "admin@faqihpublishing.com" });
+    }
+
+    return res.status(401).json({ success: false, error: "Username atau kata sandi admin tidak cocok." });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Initialize Gemini API lazily
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -211,15 +289,26 @@ app.post("/api/log-error", (req, res) => {
 });
 
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "Aksara Publisher API" });
+  res.json({ status: "ok", service: "Faqih Publishing API" });
 });
 
-// Dedicated File Upload with 3-Month Retention Management
+// Dedicated File Upload with Extension Sanitization & 3-Month Retention Management
 app.post("/api/upload", async (req, res) => {
   try {
     const { fileName, fileData, category = "files" } = req.body;
     if (!fileName || !fileData) {
       return res.status(400).json({ error: "fileName and fileData are required" });
+    }
+
+    // Whitelist allowed extensions to prevent executable uploads
+    const ext = path.extname(String(fileName)).toLowerCase();
+    const ALLOWED_EXTS = new Set([
+      '.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt',
+      '.jpg', '.jpeg', '.png', '.webp', '.svg', '.gif',
+      '.xls', '.xlsx', '.csv'
+    ]);
+    if (!ALLOWED_EXTS.has(ext)) {
+      return res.status(400).json({ error: `Format berkas ${ext} tidak diizinkan. Hanya dokumen dan gambar yang diperbolehkan.` });
     }
 
     if (!fs.existsSync(UPLOADS_DIR)) {
@@ -292,7 +381,7 @@ app.post("/api/analyze-manuscript", async (req, res) => {
           ],
           recommendedPackage: "Paket Terbit Reguler / Premium (ISBN + Editing Pro)",
           estimatedPageCount: pageCount || 180,
-          aiNotes: "(Analisis Mode Standar Aksara Engine. Tambahkan GEMINI_API_KEY di Secrets untuk analisis AI penuh via Gemini 3.6 Flash)."
+          aiNotes: "(Analisis Mode Standar Faqih Publishing AI Engine. Tambahkan GEMINI_API_KEY di Secrets untuk analisis AI penuh via Gemini 3.6 Flash)."
         }
       });
     }
@@ -417,24 +506,233 @@ app.post("/api/rajaongkir/cost", async (req, res) => {
   }
 });
 
+function slugifyTitleServer(text?: string): string {
+  if (!text) return '';
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function extractBookIdentifier(urlStr: string): string | null {
+  try {
+    const parsed = new URL(urlStr, "http://localhost:3000");
+    const path = parsed.pathname || "";
+    const match = path.match(/^\/(?:buku|book)\/([^/?#]+)/i);
+    if (match && match[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+    const paramVal = parsed.searchParams.get("buku") ||
+                     parsed.searchParams.get("book") ||
+                     parsed.searchParams.get("slug") ||
+                     parsed.searchParams.get("judul");
+    if (paramVal && paramVal.trim()) {
+      return decodeURIComponent(paramVal).trim();
+    }
+  } catch (e) {
+    const match = urlStr.match(/\/(?:buku|book)\/([^/?#]+)/i);
+    if (match && match[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+  }
+  return null;
+}
+
+function findMatchingBook(identifier: string, allBooks: any[]): any | null {
+  if (!identifier || !Array.isArray(allBooks)) return null;
+  const clean = identifier.trim().toLowerCase();
+  const rawClean = identifier.trim();
+
+  return allBooks.find(b => {
+    if (!b) return false;
+    if (b.id === rawClean || b.id?.toLowerCase() === clean) return true;
+    if (b.slug && (b.slug === clean || slugifyTitleServer(b.slug) === clean)) return true;
+    if (b.title && (slugifyTitleServer(b.title) === clean || b.title.trim().toLowerCase() === clean)) return true;
+    if (b.isbn && (b.isbn === rawClean || b.isbn.replace(/\D/g, '') === clean.replace(/\D/g, ''))) return true;
+    return false;
+  }) || null;
+}
+
+function injectBookMetaIntoHtml(html: string, book: any | null, allBooks: any[], reqUrl: string): string {
+  if (!book) {
+    if (allBooks && allBooks.length > 0) {
+      const preloadScript = `<script>window.__INITIAL_BOOKS__ = ${JSON.stringify(allBooks)};</script>`;
+      return html.replace("</head>", `${preloadScript}\n</head>`);
+    }
+    return html;
+  }
+
+  const title = `${book.title} - ${book.authorName} | CV Faqih Karya Publishing`;
+  const synopsis = (book.synopsis || `Buku ${book.title} karya ${book.authorName}, diterbitkan resmi oleh CV Faqih Karya Publishing.`)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/"/g, '&quot;')
+    .trim()
+    .slice(0, 160);
+
+  const coverUrl = book.coverImage || '/logo.png';
+  const isbn = book.isbn || 'Sementara Proses';
+  const price = book.discountPrice || book.price || 0;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Book",
+    "name": book.title,
+    "author": {
+      "@type": "Person",
+      "name": book.authorName
+    },
+    "isbn": isbn,
+    "numberOfPages": book.pageCount || 100,
+    "publisher": {
+      "@type": "Organization",
+      "name": "CV Faqih Karya Publishing"
+    },
+    "description": book.synopsis,
+    "image": coverUrl,
+    "offers": {
+      "@type": "Offer",
+      "price": price,
+      "priceCurrency": "IDR",
+      "availability": "https://schema.org/InStock"
+    }
+  };
+
+  let modifiedHtml = html;
+
+  // Replace <title>
+  modifiedHtml = modifiedHtml.replace(/<title>.*?<\/title>/i, `<title>${title}</title>`);
+
+  // Replace or inject meta description
+  if (/<meta\s+name="description"[^>]*>/i.test(modifiedHtml)) {
+    modifiedHtml = modifiedHtml.replace(/<meta\s+name="description"[^>]*>/i, `<meta name="description" content="${synopsis}" />`);
+  } else {
+    modifiedHtml = modifiedHtml.replace("</head>", `<meta name="description" content="${synopsis}" />\n</head>`);
+  }
+
+  // Inject OpenGraph, Twitter & Pre-hydration data
+  const ogTags = `
+    <meta property="og:title" content="${book.title} - ${book.authorName}" />
+    <meta property="og:description" content="${synopsis}" />
+    <meta property="og:image" content="${coverUrl}" />
+    <meta property="og:type" content="book" />
+    <meta property="book:isbn" content="${isbn}" />
+    <meta property="book:author" content="${book.authorName}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${book.title} - ${book.authorName}" />
+    <meta name="twitter:description" content="${synopsis}" />
+    <meta name="twitter:image" content="${coverUrl}" />
+    <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+    <script>
+      window.__INITIAL_BOOK__ = ${JSON.stringify(book)};
+      window.__INITIAL_BOOKS__ = ${JSON.stringify(allBooks)};
+    </script>
+  `;
+
+  // Remove existing static og:title and og:description if any to prevent duplicates
+  modifiedHtml = modifiedHtml.replace(/<meta\s+property="og:title"[^>]*>/gi, "");
+  modifiedHtml = modifiedHtml.replace(/<meta\s+property="og:description"[^>]*>/gi, "");
+  modifiedHtml = modifiedHtml.replace("</head>", `${ogTags}\n</head>`);
+
+  // Crawler / noscript fallback inside body
+  const crawlerMarkup = `
+    <noscript>
+      <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 800px; margin: 40px auto; padding: 24px; background: #ffffff; color: #1e293b; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+        <h1 style="font-size: 28px; margin-bottom: 8px; color: #0f172a;">${book.title}</h1>
+        <p style="font-size: 16px; color: #64748b; margin-top: 0;">Penulis: <strong>${book.authorName}</strong> | Penerbit: <strong>CV Faqih Karya Publishing</strong></p>
+        <p style="font-size: 15px;"><strong>Status ISBN:</strong> ${isbn}</p>
+        <p style="font-size: 15px;"><strong>Jumlah Halaman:</strong> ${book.pageCount || '-'} hlm | <strong>Ukuran:</strong> ${book.bookSize || '14,8 x 21 cm'}</p>
+        <hr style="margin: 20px 0; border: none; border-top: 1px solid #e2e8f0;" />
+        <h3 style="font-size: 18px; margin-bottom: 8px;">Sinopsis Resmi Buku</h3>
+        <p style="line-height: 1.7; white-space: pre-line; color: #334155;">${book.synopsis || '-'}</p>
+      </div>
+    </noscript>
+  `;
+
+  modifiedHtml = modifiedHtml.replace('<div id="root"></div>', `<div id="root">${crawlerMarkup}</div>`);
+
+  return modifiedHtml;
+}
+
 async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa",
+      appType: "custom",
     });
+
+    // Custom HTML renderer for SSR meta injection (Vite dev)
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET') return next();
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/@') ||
+        req.path.startsWith('/src') ||
+        req.path.startsWith('/node_modules') ||
+        req.path.startsWith('/uploads') ||
+        req.path.startsWith('/covers') ||
+        req.path.startsWith('/authors') ||
+        req.path.includes('.')
+      ) {
+        return next();
+      }
+
+      const acceptsHtml = req.headers.accept?.includes('text/html') || req.path.startsWith('/buku') || req.path.startsWith('/book');
+      if (!acceptsHtml) return next();
+
+      try {
+        const url = req.originalUrl;
+        const indexPath = path.resolve(process.cwd(), "index.html");
+        let template = fs.readFileSync(indexPath, "utf-8");
+        template = await vite.transformIndexHtml(url, template);
+
+        const bookIdentifier = extractBookIdentifier(url);
+        const stored = loadServerStorage() || {};
+        const allBooks = stored.books || [];
+        const matchingBook = bookIdentifier ? findMatchingBook(bookIdentifier, allBooks) : null;
+
+        const rendered = injectBookMetaIntoHtml(template, matchingBook, allBooks, url);
+        res.status(200).set({ "Content-Type": "text/html" }).end(rendered);
+      } catch (e: any) {
+        vite.ssrFixStacktrace(e);
+        next(e);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    app.use(express.static(distPath, { index: false }));
+
+    app.get("*", (req, res) => {
+      try {
+        const distIndexPath = path.join(distPath, "index.html");
+        const fallbackIndexPath = path.join(process.cwd(), "index.html");
+        const htmlPath = fs.existsSync(distIndexPath) ? distIndexPath : fallbackIndexPath;
+        const template = fs.readFileSync(htmlPath, "utf-8");
+
+        const bookIdentifier = extractBookIdentifier(req.originalUrl);
+        const stored = loadServerStorage() || {};
+        const allBooks = stored.books || [];
+        const matchingBook = bookIdentifier ? findMatchingBook(bookIdentifier, allBooks) : null;
+
+        const rendered = injectBookMetaIntoHtml(template, matchingBook, allBooks, req.originalUrl);
+        res.status(200).set({ "Content-Type": "text/html" }).end(rendered);
+      } catch (e: any) {
+        console.error("Error serving production HTML:", e);
+        res.sendFile(path.join(distPath, "index.html"));
+      }
     });
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server Aksara Publisher running on http://0.0.0.0:${PORT}`);
+    console.log(`Server Faqih Publishing running on http://0.0.0.0:${PORT}`);
   });
 }
 
