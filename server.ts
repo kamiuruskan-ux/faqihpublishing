@@ -524,9 +524,10 @@ function extractBookIdentifier(urlStr: string): string | null {
   try {
     const parsed = new URL(urlStr, "http://localhost:3000");
     const path = parsed.pathname || "";
-    const match = path.match(/^\/(?:buku|book)\/([^/?#]+)/i);
+    const match = path.match(/^\/(?:buku|book)\/([^?#]+)/i);
     if (match && match[1]) {
-      return decodeURIComponent(match[1]).trim();
+      const raw = decodeURIComponent(match[1]).trim().replace(/\/+$/, '');
+      if (raw) return raw;
     }
     const paramVal = parsed.searchParams.get("buku") ||
                      parsed.searchParams.get("book") ||
@@ -536,9 +537,10 @@ function extractBookIdentifier(urlStr: string): string | null {
       return decodeURIComponent(paramVal).trim();
     }
   } catch (e) {
-    const match = urlStr.match(/\/(?:buku|book)\/([^/?#]+)/i);
+    const match = urlStr.match(/\/(?:buku|book)\/([^?#]+)/i);
     if (match && match[1]) {
-      return decodeURIComponent(match[1]).trim();
+      const raw = decodeURIComponent(match[1]).trim().replace(/\/+$/, '');
+      if (raw) return raw;
     }
   }
   return null;
@@ -546,15 +548,49 @@ function extractBookIdentifier(urlStr: string): string | null {
 
 function findMatchingBook(identifier: string, allBooks: any[]): any | null {
   if (!identifier || !Array.isArray(allBooks)) return null;
-  const clean = identifier.trim().toLowerCase();
-  const rawClean = identifier.trim();
+  const rawClean = decodeURIComponent(String(identifier)).trim();
+  if (!rawClean) return null;
+
+  const clean = rawClean.toLowerCase();
+  const idSlug = slugifyTitleServer(rawClean);
 
   return allBooks.find(b => {
     if (!b) return false;
-    if (b.id === rawClean || b.id?.toLowerCase() === clean) return true;
-    if (b.slug && (b.slug === clean || slugifyTitleServer(b.slug) === clean)) return true;
-    if (b.title && (slugifyTitleServer(b.title) === clean || b.title.trim().toLowerCase() === clean)) return true;
-    if (b.isbn && (b.isbn === rawClean || b.isbn.replace(/\D/g, '') === clean.replace(/\D/g, ''))) return true;
+    // 1. Direct ID match
+    if (b.id) {
+      const rawBookId = String(b.id).trim();
+      const cleanBookId = rawBookId.toLowerCase();
+      if (rawBookId === rawClean || cleanBookId === clean || slugifyTitleServer(rawBookId) === idSlug) {
+        return true;
+      }
+    }
+    // 2. Slug match
+    if (b.slug) {
+      const bSlug = String(b.slug).trim().toLowerCase();
+      const bSlugNorm = slugifyTitleServer(b.slug);
+      if (bSlug === clean || bSlugNorm === clean || (idSlug && bSlugNorm === idSlug) || (idSlug && bSlug === idSlug)) {
+        return true;
+      }
+    }
+    // 3. Title match
+    if (b.title) {
+      const bTitle = String(b.title).trim().toLowerCase();
+      const bTitleSlug = slugifyTitleServer(b.title);
+      if (bTitle === clean || bTitleSlug === clean || (idSlug && bTitleSlug === idSlug)) {
+        return true;
+      }
+      if (idSlug && idSlug.length >= 4 && (bTitleSlug.includes(idSlug) || idSlug.includes(bTitleSlug))) {
+        return true;
+      }
+    }
+    // 4. ISBN match
+    if (b.isbn) {
+      const cleanIsbn = String(b.isbn).replace(/\D/g, '');
+      const cleanIdDigits = rawClean.replace(/\D/g, '');
+      if (b.isbn === rawClean || (cleanIsbn && cleanIdDigits && cleanIsbn === cleanIdDigits)) {
+        return true;
+      }
+    }
     return false;
   }) || null;
 }

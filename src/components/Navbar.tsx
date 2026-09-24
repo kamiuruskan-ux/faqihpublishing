@@ -76,7 +76,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 src={siteCMS?.logoUrl || "/logo.png"} 
                 alt="Faqih Publishing Logo" 
                 className="h-10 w-auto object-contain"
-                 
+                width={40}
+                height={40}
+                loading="eager"
+                decoding="sync"
               />
             </div>
             <div>

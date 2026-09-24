@@ -4,6 +4,8 @@ export const DEFAULT_SITE_CMS: SiteCMSConfig = {
   brandName: 'Faqih Publishing',
   companyLegalName: 'CV Faqih Karya Publishing',
   tagline: 'Platform Penerbit Buku Indie & Publishing Management System',
+  logoUrl: '/logo.png',
+  faviconUrl: '/logo.png',
   heroHeadline: 'Wujudkan Impian Menerbitkan Buku Ber-ISBN Resmi',
   heroSubheadline: 'Faqih Publishing (CV Faqih Karya Publishing) membantu penulis, akademisi, dan praktisi merilis buku impian secara profesional. Dari editing EBI, desain cover elegan, layout indah, pengurusan ISBN dan barcode resmi, hingga cetak & distribusi marketplace.',
   heroBullets: [
@@ -511,9 +513,9 @@ export const INITIAL_BOOKS: Book[] = [
   },
   {
     id: "book-1784874757148",
-    slug: "metode-penelitian-bahasa-arab",
+    slug: "metodologi-penelitian-bahasa-arab",
     authorId: "auth-1784874757148",
-    title: "Metode Penelitian Bahasa Arab",
+    title: "Metodologi Penelitian Bahasa Arab",
     subtitle: "-",
     authorName: "Dr Sitti Hasnah,S.Ag.,M.Pd., Drs. H. Ahmad Asse, M.Pd.I., Dr. H. Muh Jabir, M.Pd.I., dan Atna Akhiryani, S.SI,M.Pd.I",
     authorAvatar: "/authors/metode-penelitian-bahasa-arab-author.jpg",

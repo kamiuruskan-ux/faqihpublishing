@@ -54,11 +54,13 @@ export function extractBookIdentifierFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
 
   try {
-    // 1. Check pathname: /buku/hukum-pemerintahan-daerah or /book/hukum-pemerintahan-daerah
+    // 1. Check pathname: /buku/... or /book/...
     const path = window.location.pathname || '';
-    const match = path.match(/^\/(?:buku|book)\/([^/?#]+)/i);
+    const match = path.match(/^\/(?:buku|book)\/([^?#]+)/i);
     if (match && match[1]) {
-      return decodeURIComponent(match[1]).trim();
+      // Decode and clean up trailing slashes and edge whitespace
+      const raw = decodeURIComponent(match[1]).trim().replace(/\/+$/, '');
+      if (raw) return raw;
     }
 
     // 2. Check query parameters
@@ -76,27 +78,67 @@ export function extractBookIdentifierFromUrl(): string | null {
 
 /**
  * Checks if a book matches an identifier (slug, title, id, or ISBN).
+ * Fully normalized: supports spaced hyphens, partial titles, and URL-encoded variants.
  */
 export function isBookMatch(book: any, identifier: string): boolean {
   if (!book || !identifier) return false;
-  const clean = identifier.trim().toLowerCase();
-  const rawClean = identifier.trim();
 
-  // Match by ID
-  if (book.id === rawClean || book.id?.toLowerCase() === clean) return true;
+  const rawClean = decodeURIComponent(String(identifier)).trim();
+  if (!rawClean) return false;
 
-  // Match by existing slug
-  if (book.slug && (book.slug === clean || slugifyTitle(book.slug) === clean)) return true;
+  const clean = rawClean.toLowerCase();
+  const idSlug = slugifyTitle(rawClean);
 
-  // Match by title slug
-  if (book.title) {
-    const titleSlug = slugifyTitle(book.title);
-    if (titleSlug === clean) return true;
-    if (book.title.trim().toLowerCase() === clean) return true;
+  // 1. Direct ID match
+  if (book.id) {
+    const rawBookId = String(book.id).trim();
+    const cleanBookId = rawBookId.toLowerCase();
+    if (rawBookId === rawClean || cleanBookId === clean || slugifyTitle(rawBookId) === idSlug) {
+      return true;
+    }
   }
 
-  // Match by ISBN
-  if (book.isbn && (book.isbn === rawClean || book.isbn.replace(/\D/g, '') === clean.replace(/\D/g, ''))) return true;
+  // 2. Match by existing slug
+  if (book.slug) {
+    const bSlug = String(book.slug).trim().toLowerCase();
+    const bSlugNorm = slugifyTitle(book.slug);
+    if (
+      bSlug === clean ||
+      bSlugNorm === clean ||
+      (idSlug && bSlugNorm === idSlug) ||
+      (idSlug && bSlug === idSlug)
+    ) {
+      return true;
+    }
+  }
+
+  // 3. Match by title slug & direct title comparison
+  if (book.title) {
+    const bTitle = String(book.title).trim().toLowerCase();
+    const bTitleSlug = slugifyTitle(book.title);
+    if (
+      bTitle === clean ||
+      bTitleSlug === clean ||
+      (idSlug && bTitleSlug === idSlug)
+    ) {
+      return true;
+    }
+    // Substring / partial title match for cases like "sujud" or "hukum pemerintahan"
+    if (idSlug && idSlug.length >= 4) {
+      if (bTitleSlug.includes(idSlug) || idSlug.includes(bTitleSlug)) {
+        return true;
+      }
+    }
+  }
+
+  // 4. Match by ISBN (digits only or exact)
+  if (book.isbn) {
+    const cleanIsbn = String(book.isbn).replace(/\D/g, '');
+    const cleanIdDigits = rawClean.replace(/\D/g, '');
+    if (book.isbn === rawClean || (cleanIsbn && cleanIdDigits && cleanIsbn === cleanIdDigits)) {
+      return true;
+    }
+  }
 
   return false;
 }
@@ -228,6 +270,19 @@ export async function fetchSingleBook(identifier: string): Promise<Book | null> 
       const d = isbnSnap.docs[0];
       return { id: d.id, ...d.data() } as Book;
     }
+
+    // 4. Fallback: Search all Firestore books using comprehensive isBookMatch
+    try {
+      const allSnap = await getDocs(collection(db, 'books'));
+      if (!allSnap.empty) {
+        for (const docD of allSnap.docs) {
+          const bData = { id: docD.id, ...docD.data() } as Book;
+          if (isBookMatch(bData, cleanId)) {
+            return bData;
+          }
+        }
+      }
+    } catch (_) {}
 
     return null;
   } catch (err) {
