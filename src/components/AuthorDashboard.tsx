@@ -4,6 +4,7 @@ import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService'
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import { InvoiceModal, InvoiceData } from './InvoiceModal';
 import { RajaOngkirCalculator } from './RajaOngkirCalculator';
+import { ThemeToggle } from './ThemeToggle';
 import { 
   BookOpen, 
   CheckCircle2, 
@@ -861,6 +862,9 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
               <LogOut className="w-4 h-4" />
               <span>Keluar</span>
             </button>
+
+            {/* Theme Toggle (Dark / Light Mode) */}
+            <ThemeToggle variant="icon" />
           </div>
         </div>
       </div>

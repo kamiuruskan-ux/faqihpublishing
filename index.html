@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,10 +10,30 @@
     <meta property="og:title" content="Faqih Publishing - Platform Penerbit Buku Indie" />
     <meta property="og:description" content="Website resmi Faqih Publishing: company profile, katalog buku, layanan penerbitan indie, pendaftaran ISBN, dan Publishing Management System." />
     
+    <!-- Theme Initializer (prevents flickering before React mounts) -->
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('faqih_theme');
+          var theme = saved || 'dark';
+          var root = document.documentElement;
+          if (theme === 'light') {
+            root.classList.remove('dark');
+            root.classList.add('light');
+            root.setAttribute('data-theme', 'light');
+            root.style.colorScheme = 'light';
+          } else {
+            root.classList.remove('light');
+            root.classList.add('dark');
+            root.setAttribute('data-theme', 'dark');
+            root.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased">
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-amber-500 selection:text-slate-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

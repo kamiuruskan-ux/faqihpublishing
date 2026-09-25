@@ -7,6 +7,7 @@ import { AdminManuscriptMonitoring } from './AdminManuscriptMonitoring';
 import { RajaOngkirCalculator } from './RajaOngkirCalculator';
 import { saveRajaOngkirKey } from '../lib/rajaOngkirService';
 import { uploadToStorage } from '../lib/storageService';
+import { ThemeToggle } from './ThemeToggle';
 import { 
   Image,
   LayoutDashboard, 
@@ -640,6 +641,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <RefreshCw className="w-4 h-4 text-rose-400" />
               <span>Logout Admin</span>
             </button>
+
+            {/* Theme Toggle (Dark / Light Mode) */}
+            <ThemeToggle variant="icon" />
 
             <button
               onClick={() => onNavigate('submit-manuscript')}

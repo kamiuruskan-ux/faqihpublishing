@@ -18,6 +18,7 @@ import {
   LogOut,
   ShoppingBag
 } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavbarProps {
   currentView: ViewMode;
@@ -204,6 +205,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
+            {/* Theme Toggle Button (Dark / Light Mode) */}
+            <ThemeToggle variant="icon" />
+
             {/* Kirim Naskah CTA */}
             <button
               onClick={() => onNavigate('submit-manuscript')}
@@ -217,6 +221,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile Menu Button */}
           <div className="flex xl:hidden items-center gap-2">
+            {/* Mobile Theme Toggle */}
+            <ThemeToggle variant="icon" className="p-1.5" />
+
             {onOpenCart && (
               <button
                 onClick={onOpenCart}
@@ -275,7 +282,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           ))}
           
-          <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
+          {/* Mobile Mode Switcher (Dark & Light) */}
+          <div className="pt-3 pb-1 border-t border-slate-800">
+            <ThemeToggle variant="row" />
+          </div>
+
+          <div className="pt-2 border-t border-slate-800 flex flex-col gap-2">
             {userSession.role === 'admin' || userSession.role === 'superadmin' ? (
               <div className="flex flex-col gap-2">
                 <button

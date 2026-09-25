@@ -20,6 +20,8 @@ export type ViewMode =
 
 export type UserRole = 'guest' | 'author' | 'admin' | 'superadmin';
 
+export type ThemeMode = 'dark' | 'light';
+
 export interface UserSession {
   role: UserRole;
   email?: string;

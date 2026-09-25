@@ -22,6 +22,7 @@ import { AboutPage } from './components/AboutPage';
 import { SampleChapterModal } from './components/SampleChapterModal';
 import { CartModal, CartItem } from './components/CartModal';
 import { CheckoutModal } from './components/CheckoutModal';
+import { useTheme } from './context/ThemeContext';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -103,6 +104,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 }
 
 export default function App() {
+  const { theme, isDark } = useTheme();
   const [currentView, setCurrentView] = useState<ViewMode>(() => {
     try {
       if (extractBookIdentifierFromUrl()) return 'book-detail';
@@ -692,7 +694,9 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-slate-950 font-sans text-slate-100 flex flex-col selection:bg-amber-500 selection:text-slate-950">
+      <div className={`min-h-screen font-sans flex flex-col selection:bg-amber-500 selection:text-slate-950 transition-colors duration-200 ${
+        isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+      }`}>
         
         {/* Navigation Header */}
         <Navbar

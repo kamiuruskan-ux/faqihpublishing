@@ -1,7 +1,7 @@
-
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { ThemeProvider } from './context/ThemeContext';
 
 window.addEventListener("error", (e) => {
   if (e.message && e.message.includes("Expected static flag was missing")) {
@@ -19,6 +19,9 @@ window.addEventListener("unhandledrejection", (e) => {
 
 const rootElement = document.getElementById('root');
 if (rootElement) {
-  createRoot(rootElement).render(<App />);
+  createRoot(rootElement).render(
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>
+  );
 }
-
