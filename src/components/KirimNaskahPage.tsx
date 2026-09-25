@@ -1,7 +1,7 @@
 import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService';
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import React, { useState, useEffect } from 'react';
-import { ViewMode, SiteCMSConfig, UserSession, BookProject, PublishingPackage } from '../types';
+import { ViewMode, SiteCMSConfig, UserSession, BookProject, PublishingPackage, CoAuthor } from '../types';
 import { INITIAL_PACKAGES } from '../data/mockData';
 import { 
   Send, 
@@ -19,7 +19,10 @@ import {
   Award,
   Lock,
   Download,
-  Key
+  Key,
+  Users,
+  Plus,
+  Trash2
 } from 'lucide-react';
 
 interface KirimNaskahPageProps {
@@ -49,6 +52,42 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [authorPassword, setAuthorPassword] = useState('');
+
+  // Multiple authors state
+  const [authorType, setAuthorType] = useState<'single' | 'multiple'>('single');
+  const [authorAffiliation, setAuthorAffiliation] = useState('');
+  const [coAuthors, setCoAuthors] = useState<CoAuthor[]>([]);
+
+  const handleAddCoAuthor = () => {
+    setCoAuthors(prev => [
+      ...prev,
+      {
+        name: '',
+        role: `Penulis ${prev.length + 2}`,
+        affiliation: '',
+        email: '',
+        phone: ''
+      }
+    ]);
+  };
+
+  const handleRemoveCoAuthor = (index: number) => {
+    setCoAuthors(prev => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleUpdateCoAuthor = (index: number, field: keyof CoAuthor, value: string) => {
+    setCoAuthors(prev => prev.map((item, idx) => idx === index ? { ...item, [field]: value } : item));
+  };
+
+  // Preview formatted author name
+  const validCoAuthors = coAuthors.filter(c => c.name && c.name.trim() !== '');
+  const allAuthorNames = authorType === 'multiple' && validCoAuthors.length > 0
+    ? [authorName.trim(), ...validCoAuthors.map(c => c.name.trim())].filter(Boolean)
+    : [authorName.trim()].filter(Boolean);
+
+  const formattedAuthorsDisplay = allAuthorNames.length > 2
+    ? `${allAuthorNames.slice(0, -1).join(', ')} & ${allAuthorNames[allAuthorNames.length - 1]}`
+    : allAuthorNames.join(' & ');
 
   // Prefill when logged in as author
   React.useEffect(() => {
@@ -140,13 +179,17 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
     const packageFee = chosenPkgObj ? chosenPkgObj.price : 0;
 
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+    const finalAuthorName = formattedAuthorsDisplay || authorName || 'Penulis Baru';
 
     const newProject = {
       id: `prj-${Date.now()}`,
       projectNumber: projNo,
       title: bookTitle || 'Naskah Tanpa Judul',
       genre,
-      authorName: authorName || 'Penulis Baru',
+      authorName: finalAuthorName,
+      primaryAuthorName: authorName.trim(),
+      authorType,
+      coAuthors: validCoAuthors,
       authorEmail: email,
       authorPhone: phone,
       authorPassword: authorPassword || '123456',
@@ -300,21 +343,229 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                 </div>
               )}
 
+              {/* Mode Kepenulisan: Tunggal vs Lebih dari 1 */}
+              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-white flex items-center gap-2">
+                    <Users className="w-4 h-4 text-amber-400" />
+                    <span>Jumlah / Kategori Penulis Naskah:</span>
+                  </label>
+                  <span className="text-[10px] text-amber-400 font-mono">
+                    {authorType === 'single' ? 'Penulis Tunggal (1 Orang)' : `Kolaborasi (${validCoAuthors.length + 1} Penulis)`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAuthorType('single')}
+                    className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                      authorType === 'single'
+                        ? 'bg-amber-500/15 border-amber-500 text-white font-bold ring-1 ring-amber-500/30'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className={`p-2 rounded-lg ${authorType === 'single' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold">Penulis Tunggal (Individu)</p>
+                      <p className="text-[10px] opacity-75">Karya ditulis oleh 1 orang penulis mandiri</p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthorType('multiple');
+                      if (coAuthors.length === 0) {
+                        handleAddCoAuthor();
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                      authorType === 'multiple'
+                        ? 'bg-amber-500/15 border-amber-500 text-white font-bold ring-1 ring-amber-500/30'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className={`p-2 rounded-lg ${authorType === 'multiple' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'}`}>
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold">Lebih dari 1 Penulis (Kolaborasi / Tim)</p>
+                      <p className="text-[10px] opacity-75">Buku bersama, dosen & mahasiswa, antologi, bunga rampai</p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Input Penulis Utama */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">Nama Lengkap / Nama Pena *</label>
+                <div className={authorType === 'multiple' ? 'sm:col-span-1' : 'sm:col-span-2'}>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">
+                    {authorType === 'multiple' ? 'Nama Penulis Utama (Ketua / Koordinator Naskah) *' : 'Nama Lengkap / Nama Pena Penulis *'}
+                  </label>
                   <input
                     type="text"
                     required
-                    placeholder="Contoh: Aradhana Putra, M.Psi."
+                    placeholder={authorType === 'multiple' ? "Contoh: Dr. Budi Santoso, M.Pd. (Penulis 1)" : "Contoh: Aradhana Putra, M.Psi."}
                     value={authorName}
                     onChange={(e) => setAuthorName(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   />
+                  {authorType === 'multiple' && (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Penulis Utama akan menjadi penanggung jawab naskah, menerima info redaksi, dan akun login portal.
+                    </p>
+                  )}
                 </div>
 
+                {authorType === 'multiple' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-2">
+                      Afiliasi / Instansi Penulis Utama (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: Universitas Gadjah Mada / Guru SMA 1"
+                      value={authorAffiliation}
+                      onChange={(e) => setAuthorAffiliation(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {/* Co-Authors Dynamic Section */}
+                {authorType === 'multiple' && (
+                  <div className="sm:col-span-2 space-y-4 pt-2 border-t border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-xs font-bold text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
+                          <Users className="w-4 h-4" /> Daftar Penulis Tambahan / Co-Authors
+                        </h4>
+                        <p className="text-[11px] text-slate-400">
+                          Masukkan seluruh penulis kedua, ketiga, atau kontributor yang namanya akan dicantumkan di buku & sertifikat.
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleAddCoAuthor}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>+ Tambah Penulis ({coAuthors.length + 2})</span>
+                      </button>
+                    </div>
+
+                    {coAuthors.length === 0 ? (
+                      <div className="p-4 rounded-xl border border-dashed border-slate-800 text-center space-y-2">
+                        <p className="text-xs text-slate-400">Belum ada penulis tambahan yang ditambahkan.</p>
+                        <button
+                          type="button"
+                          onClick={handleAddCoAuthor}
+                          className="text-xs font-bold text-amber-400 hover:underline inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Klik di sini untuk menambah Penulis 2 (Co-Author)
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {coAuthors.map((ca, idx) => (
+                          <div
+                            key={idx}
+                            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 space-y-3 relative transition-all"
+                          >
+                            <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+                              <span className="text-xs font-bold text-sky-400 flex items-center gap-1.5">
+                                <span className="w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-[10px] font-mono font-bold">
+                                  {idx + 2}
+                                </span>
+                                <span>Penulis Tambahan #{idx + 2}</span>
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveCoAuthor(idx)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                title="Hapus Penulis Ini"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
+                              <div className="sm:col-span-5">
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                                  Nama Lengkap & Gelar *
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  placeholder="Contoh: Siti Aminah, S.Si., M.Sc."
+                                  value={ca.name}
+                                  onChange={(e) => handleUpdateCoAuthor(idx, 'name', e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-3">
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                                  Peran / Kategori
+                                </label>
+                                <select
+                                  value={ca.role || `Penulis ${idx + 2}`}
+                                  onChange={(e) => handleUpdateCoAuthor(idx, 'role', e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                                >
+                                  <option value={`Penulis ${idx + 2}`}>Penulis {idx + 2}</option>
+                                  <option value="Penulis Pendamping">Penulis Pendamping</option>
+                                  <option value="Co-Author">Co-Author</option>
+                                  <option value="Editor / Penyusun">Editor / Penyusun</option>
+                                  <option value="Kontributor Bab">Kontributor Bab</option>
+                                  <option value="Pembimbing / Promotor">Pembimbing / Promotor</option>
+                                  <option value="Anggota Tim">Anggota Tim</option>
+                                </select>
+                              </div>
+
+                              <div className="sm:col-span-4">
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                                  Afiliasi / Instansi (Opsional)
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Contoh: Universitas Indonesia"
+                                  value={ca.affiliation || ''}
+                                  onChange={(e) => handleUpdateCoAuthor(idx, 'affiliation', e.target.value)}
+                                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Live Preview Box */}
+                    {authorType === 'multiple' && (
+                      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-amber-300 font-bold text-xs">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                          <span>Pratinjau Format Nama di Sampul Buku & Legalitas ISBN:</span>
+                        </div>
+                        <p className="font-serif font-bold text-sm text-white">
+                          {formattedAuthorsDisplay || authorName || 'Nama-nama Penulis Buku'}
+                        </p>
+                        <p className="text-[10px] text-slate-300">
+                          Format gabungan di atas akan otomatis tercantum pada halaman judul, cover, sertifikat penerbitan, dan pendaftaran metadata resmi di Perpusnas RI.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">Nomor WhatsApp Aktif *</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Nomor WhatsApp Aktif (Koordinator) *</label>
                   <input
                     type="tel"
                     required
@@ -326,7 +577,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-2">Alamat Email *</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-2">Alamat Email (Akun Portal) *</label>
                   <input
                     type="email"
                     required
@@ -337,7 +588,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-300 mb-2">Kota Dominan Domisili *</label>
                   <input
                     type="text"
@@ -365,7 +616,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
                   />
                   <p className="text-[10px] text-slate-300">
-                    💡 Password ini digunakan untuk login di Portal Penulis. Jika terlupa di kemudian hari, Admin Redaksi dapat membantu meresetnya.
+                    💡 Password ini digunakan oleh Penulis Utama / Koordinator untuk login di Portal Penulis memantau progres naskah.
                   </p>
                 </div>
               </div>
@@ -621,7 +872,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                   <button
                     type="button"
                     onClick={() => downloadSuratKeaslianDoc({
-                      authorName,
+                      authorName: formattedAuthorsDisplay || authorName,
                       bookTitle,
                       authorAddress: city,
                       authorPhone: phone

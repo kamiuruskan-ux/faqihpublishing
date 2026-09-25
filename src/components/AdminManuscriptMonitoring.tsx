@@ -34,7 +34,8 @@ import {
   Receipt,
   Trash2,
   Save,
-  Loader2
+  Loader2,
+  Users
 } from 'lucide-react';
 
 interface AdminManuscriptMonitoringProps {
@@ -1149,6 +1150,16 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
               <div>
                 <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider block">Detail Naskah & Log Histori</span>
                 <h3 className="font-serif text-xl font-bold text-white">"{selectedProjectForDetail.title}"</h3>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <span className="text-xs text-slate-300">
+                    Penulis: <strong className="text-amber-400">{selectedProjectForDetail.authorName}</strong>
+                  </span>
+                  {selectedProjectForDetail.coAuthors && selectedProjectForDetail.coAuthors.length > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      +{selectedProjectForDetail.coAuthors.length} Co-Authors
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -1185,6 +1196,37 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                   <span>Perubahan data tagihan, draft cover/layout & tarif cetak berhasil disimpan!</span>
                 </div>
                 <span className="text-[10px] bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded font-bold uppercase tracking-wider">Tersinkron</span>
+              </div>
+            )}
+
+            {/* MULTI-AUTHOR / CO-AUTHORS DETAILS */}
+            {selectedProjectForDetail.coAuthors && selectedProjectForDetail.coAuthors.length > 0 && (
+              <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 space-y-2 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <h4 className="font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-amber-400" /> Tim Penulis Naskah ({selectedProjectForDetail.coAuthors.length + 1} Orang)
+                  </h4>
+                  <span className="text-[10px] bg-amber-500/10 text-amber-300 border border-amber-500/20 px-2 py-0.5 rounded font-bold">
+                    Kolaborasi
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                    <span className="text-[10px] text-amber-400 font-bold block">Penulis Utama / Ketua:</span>
+                    <span className="font-bold text-white text-xs block">{selectedProjectForDetail.primaryAuthorName || selectedProjectForDetail.authorName.split(',')[0]}</span>
+                    <span className="text-[10px] text-slate-400 font-mono block mt-0.5">{selectedProjectForDetail.authorEmail}</span>
+                  </div>
+                  {selectedProjectForDetail.coAuthors.map((ca, idx) => (
+                    <div key={idx} className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] text-sky-400 font-bold">{ca.role || `Penulis ${idx + 2}`}:</span>
+                        {ca.affiliation && <span className="text-[10px] text-slate-400 font-medium truncate max-w-[130px]">{ca.affiliation}</span>}
+                      </div>
+                      <span className="font-bold text-white text-xs block">{ca.name}</span>
+                      {ca.email && <span className="text-[10px] text-slate-400 font-mono block mt-0.5">{ca.email}</span>}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

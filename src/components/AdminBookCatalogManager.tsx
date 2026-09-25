@@ -1,6 +1,6 @@
 import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
-import { Book, BookProject } from '../types';
+import { Book, BookProject, CoAuthor } from '../types';
 import { sortBooksNewestFirst } from '../lib/bookUtils';
 import { SyncService } from '../lib/syncService';
 import { 
@@ -18,7 +18,9 @@ import {
   CheckCircle2, 
   Upload,
   ExternalLink,
-  UserCheck
+  UserCheck,
+  Users,
+  UserPlus
 } from 'lucide-react';
 
 interface AdminBookCatalogManagerProps {
@@ -40,6 +42,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [authorName, setAuthorName] = useState('');
+  const [authorType, setAuthorType] = useState<'single' | 'multiple'>('single');
+  const [coAuthors, setCoAuthors] = useState<CoAuthor[]>([]);
   const [authorEmail, setAuthorEmail] = useState('');
   const [projectId, setProjectId] = useState('');
   const [authorAvatar, setAuthorAvatar] = useState('');
@@ -75,6 +79,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle('');
     setSubtitle('');
     setAuthorName('');
+    setAuthorType('single');
+    setCoAuthors([]);
     setAuthorEmail('');
     setProjectId('');
     setAuthorAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
@@ -112,6 +118,8 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setTitle(book.title);
     setSubtitle(book.subtitle || '');
     setAuthorName(book.authorName);
+    setAuthorType(book.authorType || (book.coAuthors && book.coAuthors.length > 0 ? 'multiple' : 'single'));
+    setCoAuthors(book.coAuthors || []);
     setAuthorEmail(book.authorEmail || '');
     setProjectId(book.projectId || '');
     setAuthorAvatar(book.authorPhotoUrl || book.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
@@ -144,12 +152,48 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setShowModal(true);
   };
 
+  const handleAddCoAuthor = () => {
+    setCoAuthors(prev => [
+      ...prev,
+      { name: '', role: `Penulis ${prev.length + 2}`, affiliation: '', email: '' }
+    ]);
+  };
+
+  const handleRemoveCoAuthor = (index: number) => {
+    setCoAuthors(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleCoAuthorChange = (index: number, field: keyof CoAuthor, value: string) => {
+    setCoAuthors(prev => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: value };
+      return updated;
+    });
+  };
+
+  const handleFormatCombinedAuthorNames = () => {
+    const validCo = coAuthors.filter(c => c.name.trim() !== '');
+    if (!authorName.trim()) return;
+    if (validCo.length === 0) return;
+    const names = [authorName.trim(), ...validCo.map(c => c.name.trim())];
+    let formatted = '';
+    if (names.length === 2) {
+      formatted = `${names[0]} & ${names[1]}`;
+    } else {
+      formatted = `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}`;
+    }
+    setAuthorName(formatted);
+  };
+
   const handleSaveBook = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !authorName) {
       alert('Mohon lengkapi Judul Buku dan Nama Penulis!');
       return;
     }
+
+    const validCoAuthors = coAuthors.filter(c => c.name.trim() !== '');
+    const effectiveAuthorType = authorType === 'multiple' && validCoAuthors.length > 0 ? 'multiple' : 'single';
 
     const parsedTOC = tableOfContentsText
       ? tableOfContentsText.split('\n').map(line => line.trim()).filter(Boolean)
@@ -162,6 +206,9 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       authorId: editingBook ? editingBook.authorId : `auth-${Date.now()}`,
       authorName,
+      primaryAuthorName: authorName.split(',')[0].split('&')[0].trim(),
+      authorType: effectiveAuthorType,
+      coAuthors: validCoAuthors.length > 0 ? validCoAuthors : undefined,
       authorEmail: authorEmail.trim() || undefined,
       projectId: projectId || undefined,
       authorAvatar,
@@ -466,17 +513,158 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     </div>
                   )}
 
-                  <div>
-                    <label className="block font-semibold text-slate-300 mb-1">Nama Penulis / Penyusun *</label>
+                  {/* Segmented Author Type Selector */}
+                  <div className="sm:col-span-2 space-y-2 bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800">
+                    <label className="block font-semibold text-slate-300 text-xs">
+                      Jumlah & Susunan Penulis:
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAuthorType('single')}
+                        className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all ${
+                          authorType === 'single'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
+                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
+                        }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>Penulis Tunggal (1 Orang)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthorType('multiple');
+                          if (coAuthors.length === 0) {
+                            setCoAuthors([{ name: '', role: 'Penulis 2', affiliation: '', email: '' }]);
+                          }
+                        }}
+                        className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all ${
+                          authorType === 'multiple'
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
+                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
+                        }`}
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Lebih dari 1 Penulis ({coAuthors.length + 1} Orang)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Primary Author Name */}
+                  <div className={authorType === 'multiple' ? 'sm:col-span-2' : ''}>
+                    <label className="block font-semibold text-slate-300 mb-1">
+                      {authorType === 'multiple' ? 'Nama Penulis Utama (Ketua / Penulis 1) *' : 'Nama Penulis / Penyusun *'}
+                    </label>
                     <input
                       type="text"
                       required
-                      placeholder="Contoh: Nursyam, S.Ag., M.Pd.I."
+                      placeholder="Contoh: Dr. Budi Santoso, M.Pd."
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                   </div>
+
+                  {/* Multiple Co-Authors Section */}
+                  {authorType === 'multiple' && (
+                    <div className="sm:col-span-2 space-y-3 bg-slate-950 p-4 rounded-2xl border border-amber-500/30">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h5 className="font-bold text-amber-400 text-xs flex items-center gap-1.5">
+                            <Users className="w-4 h-4 text-amber-400" />
+                            Daftar Rekan Penulis (Co-Authors / Kontributor / Editor)
+                          </h5>
+                          <p className="text-[11px] text-slate-400">
+                            Masukkan data semua penulis pendamping naskah buku
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddCoAuthor}
+                          className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Co-Author</span>
+                        </button>
+                      </div>
+
+                      {coAuthors.map((ca, idx) => (
+                        <div key={idx} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+                              Penulis #{idx + 2}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCoAuthor(idx)}
+                              className="text-red-400 hover:text-red-300 text-xs flex items-center gap-1 hover:underline"
+                            >
+                              <Trash2 className="w-3 h-3" /> Hapus
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div className="sm:col-span-1">
+                              <label className="text-[10px] text-slate-400 block mb-0.5">Nama Lengkap & Gelar *</label>
+                              <input
+                                type="text"
+                                placeholder="Contoh: Siti Aminah, M.Sc."
+                                value={ca.name}
+                                onChange={(e) => handleCoAuthorChange(idx, 'name', e.target.value)}
+                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-0.5">Peran / Kontribusi</label>
+                              <select
+                                value={ca.role || 'Penulis 2'}
+                                onChange={(e) => handleCoAuthorChange(idx, 'role', e.target.value)}
+                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
+                              >
+                                <option value="Penulis 2">Penulis 2</option>
+                                <option value="Penulis 3">Penulis 3</option>
+                                <option value="Penulis 4">Penulis 4</option>
+                                <option value="Co-Author">Co-Author</option>
+                                <option value="Editor / Penyusun">Editor / Penyusun</option>
+                                <option value="Kontributor Naskah">Kontributor Naskah</option>
+                                <option value="Dosen Pembimbing">Dosen Pembimbing</option>
+                                <option value="Penulis Mahasiswa">Penulis Mahasiswa</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-slate-400 block mb-0.5">Afiliasi / Universitas</label>
+                              <input
+                                type="text"
+                                placeholder="Contoh: Universitas Indonesia"
+                                value={ca.affiliation || ''}
+                                onChange={(e) => handleCoAuthorChange(idx, 'affiliation', e.target.value)}
+                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+
+                      {coAuthors.filter(c => c.name.trim() !== '').length > 0 && (
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="text-[11px] text-slate-300">
+                            <span className="text-amber-400 font-bold">Format Cover: </span>
+                            {[authorName.trim(), ...coAuthors.filter(c => c.name.trim()).map(c => c.name.trim())].join(', ')}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleFormatCombinedAuthorNames}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0"
+                            title="Formatkan ke nama cover buku"
+                          >
+                            Formatkan Gabungan Nama
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">Email Akun Penulis (Sinkronasi)</label>

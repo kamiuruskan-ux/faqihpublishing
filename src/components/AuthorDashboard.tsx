@@ -1028,6 +1028,19 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
                   <p className="text-xs text-slate-400">
                     Genre: {activeProject.genre} • Paket: {activeProject.selectedPackage}
                   </p>
+                  {activeProject.coAuthors && activeProject.coAuthors.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                      <span className="text-[10px] font-bold text-slate-400">Tim Penulis:</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-semibold">
+                        👑 {activeProject.primaryAuthorName || activeProject.authorName.split(',')[0]} (Penulis Utama)
+                      </span>
+                      {activeProject.coAuthors.map((ca, idx) => (
+                        <span key={idx} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 font-medium">
+                          ✍️ {ca.name} <span className="text-[10px] text-amber-400">({ca.role || 'Co-Author'})</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="px-4 py-2 rounded-2xl bg-slate-950 border border-slate-800 text-center shrink-0">

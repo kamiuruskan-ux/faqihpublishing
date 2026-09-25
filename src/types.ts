@@ -177,6 +177,14 @@ export interface BookReview {
   verifiedBuyer?: boolean;
 }
 
+export interface CoAuthor {
+  name: string;
+  role?: string;
+  affiliation?: string;
+  email?: string;
+  phone?: string;
+}
+
 export interface Book {
   id: string;
   title: string;
@@ -184,6 +192,9 @@ export interface Book {
   slug: string;
   authorId: string;
   authorName: string;
+  primaryAuthorName?: string;
+  authorType?: 'single' | 'multiple';
+  coAuthors?: CoAuthor[];
   authorAvatar?: string;
   authorPhotoUrl?: string;
   authorBio?: string;
@@ -308,6 +319,9 @@ export interface BookProject {
   title: string;
   genre: string;
   authorName: string;
+  primaryAuthorName?: string;
+  authorType?: 'single' | 'multiple';
+  coAuthors?: CoAuthor[];
   authorEmail: string;
   authorPhone: string;
   authorAddress?: string;

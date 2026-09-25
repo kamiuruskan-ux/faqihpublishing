@@ -308,9 +308,26 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                 </p>
               )}
 
-              <div className="text-sm text-slate-300 font-medium flex items-center gap-2 pt-1">
-                <span className="text-slate-400 font-semibold">Nama Penulis / Pengarang:</span>
-                <span className="font-bold text-amber-400 text-base">{book.authorName}</span>
+              <div className="space-y-1.5 pt-1">
+                <div className="text-sm text-slate-300 font-medium flex flex-wrap items-center gap-2">
+                  <span className="text-slate-400 font-semibold">Penulis / Pengarang:</span>
+                  <span className="font-bold text-amber-400 text-base">{book.authorName}</span>
+                </div>
+
+                {book.coAuthors && book.coAuthors.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] font-bold text-slate-400">Tim Penulis:</span>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
+                      👑 {book.primaryAuthorName || book.authorName.split(',')[0].split('&')[0].trim()} (Penulis Utama)
+                    </span>
+                    {book.coAuthors.map((ca, idx) => (
+                      <span key={idx} className="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 font-medium flex items-center gap-1">
+                        <span>✍️ {ca.name}</span>
+                        <span className="text-[10px] text-amber-400 font-semibold">({ca.role || 'Co-Author'}{ca.affiliation ? ` - ${ca.affiliation}` : ''})</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -705,17 +722,71 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             )}
 
             {activeTab === 'author' && (
-              <div className="flex items-start gap-5 p-4 rounded-2xl bg-slate-950 border border-slate-800">
-                <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 border-2 border-amber-500/50">
-                  <img src={book.authorAvatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200"} alt={book.authorName} className="w-full h-full object-cover" />
-                </div>
-                <div>
-                  <h4 className="font-serif text-lg font-bold text-white">{book.authorName}</h4>
-                  <p className="text-xs text-sky-400 mb-2">Penulis Terdaftar Faqih Publishing</p>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Penulis berpengalaman yang berkomitmen menghadirkan karya berbobot bagi pembaca Indonesia. Telah menerbitkan karya resmi ber-ISBN melalui Faqih Publishing.
-                  </p>
-                </div>
+              <div className="space-y-4">
+                {book.coAuthors && book.coAuthors.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-2xl bg-slate-950 border border-amber-500/30 flex items-start gap-5">
+                      <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 border-2 border-amber-500/70 shadow-md">
+                        <img src={book.authorAvatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200"} alt={book.authorName} className="w-full h-full object-cover" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <h4 className="font-serif text-lg font-bold text-white">
+                            {book.primaryAuthorName || book.authorName.split(',')[0].split('&')[0].trim()}
+                          </h4>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-wider">
+                            Penulis Utama / Ketua
+                          </span>
+                        </div>
+                        <p className="text-xs text-sky-400 mb-2">Penulis Terdaftar Faqih Publishing</p>
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {book.authorBio || 'Penulis utama dan penggagas karya ini yang berkomitmen menghadirkan referensi berkualitas tinggi bagi pembaca Indonesia.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h5 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                        <span>Tim Rekan Penulis ({book.coAuthors.length} Co-Authors)</span>
+                      </h5>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {book.coAuthors.map((ca, idx) => (
+                          <div key={idx} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 hover:border-slate-700 transition-colors">
+                            <div className="flex items-center justify-between gap-2">
+                              <h6 className="font-bold text-white text-sm">{ca.name}</h6>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
+                                {ca.role || 'Co-Author'}
+                              </span>
+                            </div>
+                            {ca.affiliation && (
+                              <p className="text-xs text-sky-400 font-medium">
+                                🏛️ {ca.affiliation}
+                              </p>
+                            )}
+                            {ca.email && (
+                              <p className="text-[11px] text-slate-400 font-mono">
+                                ✉️ {ca.email}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-5 p-4 rounded-2xl bg-slate-950 border border-slate-800">
+                    <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 border-2 border-amber-500/50">
+                      <img src={book.authorAvatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200"} alt={book.authorName} className="w-full h-full object-cover" />
+                    </div>
+                    <div>
+                      <h4 className="font-serif text-lg font-bold text-white">{book.authorName}</h4>
+                      <p className="text-xs text-sky-400 mb-2">Penulis Terdaftar Faqih Publishing</p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {book.authorBio || 'Penulis berpengalaman yang berkomitmen menghadirkan karya berbobot bagi pembaca Indonesia. Telah menerbitkan karya resmi ber-ISBN melalui Faqih Publishing.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
