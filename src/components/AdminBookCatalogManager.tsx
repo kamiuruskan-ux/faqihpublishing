@@ -1,8 +1,8 @@
 import { uploadToStorage } from '../lib/storageService';
-import React, { useState } from 'react';
-import { Book, BookProject, CoAuthor } from '../types';
-import { sortBooksNewestFirst } from '../lib/bookUtils';
 import { SyncService } from '../lib/syncService';
+import React, { useState } from 'react';
+import { Book, BookProject } from '../types';
+import { sortBooksNewestFirst } from '../lib/bookUtils';
 import { 
   Plus, 
   Search, 
@@ -19,14 +19,14 @@ import {
   Upload,
   ExternalLink,
   UserCheck,
-  Users,
-  UserPlus
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 
 interface AdminBookCatalogManagerProps {
   books: Book[];
   projects?: BookProject[];
-  onUpdateBooks?: (updatedBooks: Book[]) => void;
+  onUpdateBooks?: (updatedBooks: Book[]) => void | Promise<void>;
 }
 
 export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = ({
@@ -38,12 +38,18 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const [showModal, setShowModal] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
 
+  // Loading & feedback states
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveStatusMessage, setSaveStatusMessage] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
   // Form State for Add / Edit Book
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [authorName, setAuthorName] = useState('');
-  const [authorType, setAuthorType] = useState<'single' | 'multiple'>('single');
-  const [coAuthors, setCoAuthors] = useState<CoAuthor[]>([]);
   const [authorEmail, setAuthorEmail] = useState('');
   const [projectId, setProjectId] = useState('');
   const [authorAvatar, setAuthorAvatar] = useState('');
@@ -76,11 +82,10 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
 
   const openAddModal = () => {
     setEditingBook(null);
+    setSaveStatusMessage(null);
     setTitle('');
     setSubtitle('');
     setAuthorName('');
-    setAuthorType('single');
-    setCoAuthors([]);
     setAuthorEmail('');
     setProjectId('');
     setAuthorAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
@@ -115,11 +120,10 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
 
   const openEditModal = (book: Book) => {
     setEditingBook(book);
+    setSaveStatusMessage(null);
     setTitle(book.title);
     setSubtitle(book.subtitle || '');
     setAuthorName(book.authorName);
-    setAuthorType(book.authorType || (book.coAuthors && book.coAuthors.length > 0 ? 'multiple' : 'single'));
-    setCoAuthors(book.coAuthors || []);
     setAuthorEmail(book.authorEmail || '');
     setProjectId(book.projectId || '');
     setAuthorAvatar(book.authorPhotoUrl || book.authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200');
@@ -152,48 +156,15 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     setShowModal(true);
   };
 
-  const handleAddCoAuthor = () => {
-    setCoAuthors(prev => [
-      ...prev,
-      { name: '', role: `Penulis ${prev.length + 2}`, affiliation: '', email: '' }
-    ]);
-  };
-
-  const handleRemoveCoAuthor = (index: number) => {
-    setCoAuthors(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const handleCoAuthorChange = (index: number, field: keyof CoAuthor, value: string) => {
-    setCoAuthors(prev => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
-    });
-  };
-
-  const handleFormatCombinedAuthorNames = () => {
-    const validCo = coAuthors.filter(c => c.name.trim() !== '');
-    if (!authorName.trim()) return;
-    if (validCo.length === 0) return;
-    const names = [authorName.trim(), ...validCo.map(c => c.name.trim())];
-    let formatted = '';
-    if (names.length === 2) {
-      formatted = `${names[0]} & ${names[1]}`;
-    } else {
-      formatted = `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}`;
-    }
-    setAuthorName(formatted);
-  };
-
-  const handleSaveBook = (e: React.FormEvent) => {
+  const handleSaveBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !authorName) {
-      alert('Mohon lengkapi Judul Buku dan Nama Penulis!');
+    if (!title.trim() || !authorName.trim()) {
+      setSaveStatusMessage('Mohon lengkapi Judul Buku dan Nama Penulis!');
       return;
     }
 
-    const validCoAuthors = coAuthors.filter(c => c.name.trim() !== '');
-    const effectiveAuthorType = authorType === 'multiple' && validCoAuthors.length > 0 ? 'multiple' : 'single';
+    setIsSaving(true);
+    setSaveStatusMessage('Menyimpan ke Cloud Firestore...');
 
     const parsedTOC = tableOfContentsText
       ? tableOfContentsText.split('\n').map(line => line.trim()).filter(Boolean)
@@ -201,48 +172,45 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
 
     const bookPayload: Book = {
       id: editingBook ? editingBook.id : `book-${Date.now()}`,
-      title,
-      subtitle,
+      title: title.trim(),
+      subtitle: subtitle.trim(),
       slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       authorId: editingBook ? editingBook.authorId : `auth-${Date.now()}`,
-      authorName,
-      primaryAuthorName: authorName.split(',')[0].split('&')[0].trim(),
-      authorType: effectiveAuthorType,
-      coAuthors: validCoAuthors.length > 0 ? validCoAuthors : undefined,
+      authorName: authorName.trim(),
       authorEmail: authorEmail.trim() || undefined,
       projectId: projectId || undefined,
-      authorAvatar,
-      authorPhotoUrl: authorAvatar,
-      authorBio,
-      coverImage: coverImage || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
-      synopsis: synopsis || 'Buku pilihan terbitan resmi CV Faqih Karya Publishing.',
+      authorAvatar: authorAvatar.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+      authorPhotoUrl: authorAvatar.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+      authorBio: authorBio.trim() || 'Penulis berpengalaman terdaftar resmi di Faqih Publishing.',
+      coverImage: coverImage.trim() || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+      synopsis: synopsis.trim() || 'Buku pilihan terbitan resmi CV Faqih Karya Publishing.',
       tableOfContents: parsedTOC,
-      sampleChapterText: sampleChapterText || 'Sampel bab draf buku ini...',
-      samplePdfUrl,
-      isbn: isbn || '978-623-00000-0-0',
+      sampleChapterText: sampleChapterText.trim() || 'Sampel bab draf buku ini...',
+      samplePdfUrl: samplePdfUrl.trim() || '',
+      isbn: isbn.trim() || '978-623-00000-0-0',
       publishingType,
       categories: [category],
-      pageCount: Number(pageCount),
+      pageCount: Number(pageCount) || 150,
       bookSize: bookSize || '14 x 20 cm',
       paperType: paperType || 'Bookpaper Premium 57gr',
       coverType: coverType || 'Softcover Doff Spot UV',
       weightGrams: Number(weightGrams) || 350,
       publishYear: Number(publishYear) || 2026,
-      price: Number(price),
-      discountPrice: Number(discountPrice),
+      price: Number(price) || 85000,
+      discountPrice: Number(discountPrice) || Number(price) || 75000,
       rating: editingBook?.rating || 4.9,
       reviewCount: editingBook?.reviewCount || 12,
       isBestSeller,
       isNewRelease,
-      shopeeUrl,
-      tokopediaUrl,
-      googlePlayBooksUrl,
-      whatsappBuyUrl,
-      officialWebsiteBuyUrl,
+      shopeeUrl: shopeeUrl.trim() || '',
+      tokopediaUrl: tokopediaUrl.trim() || '',
+      googlePlayBooksUrl: googlePlayBooksUrl.trim() || '',
+      whatsappBuyUrl: whatsappBuyUrl.trim() || '',
+      officialWebsiteBuyUrl: officialWebsiteBuyUrl.trim() || '',
       salesChannels: ['whatsapp', 'shopee', 'google_play', 'website'],
       directBuyAvailable: true,
-      stockCount: Number(stockCount),
-      soldCount: Number(soldCount),
+      stockCount: Number(stockCount) || 50,
+      soldCount: Number(soldCount) || 0,
       createdAt: (editingBook as any)?.createdAt || new Date().toISOString(),
       createdTimestamp: (editingBook as any)?.createdTimestamp || Date.now()
     };
@@ -254,20 +222,38 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
       updatedList = [bookPayload, ...books];
     }
 
-    if (onUpdateBooks) {
-      onUpdateBooks(updatedList);
-    }
+    try {
+      // 1. Direct atomic save to Firestore document
+      await SyncService.saveSingleBook(bookPayload);
 
-    setShowModal(false);
-    alert(`Buku "${title}" berhasil ${editingBook ? 'diperbarui' : 'ditambahkan ke live katalog'}!`);
+      // 2. Propagate to App state, localStorage, and server backup
+      if (onUpdateBooks) {
+        await onUpdateBooks(updatedList);
+      }
+
+      setToastMessage(`Buku "${title}" berhasil ${editingBook ? 'diperbarui' : 'ditambahkan secara permanen ke Live Katalog'}!`);
+      setTimeout(() => setToastMessage(null), 5000);
+      setShowModal(false);
+    } catch (err: any) {
+      console.error('Error saving book:', err);
+      setSaveStatusMessage('Gagal menyimpan ke database cloud: ' + (err?.message || 'Koneksi error'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDeleteBook = async (id: string, bookTitle: string) => {
     if (confirm(`Apakah Anda yakin ingin menghapus buku "${bookTitle}" dari katalog terbit?`)) {
-      const filtered = books.filter(b => b.id !== id);
-      await SyncService.deleteDoc('books', id);
-      if (onUpdateBooks) {
-        onUpdateBooks(filtered);
+      try {
+        await SyncService.deleteSingleBook(id);
+        const filtered = books.filter(b => b.id !== id);
+        if (onUpdateBooks) {
+          await onUpdateBooks(filtered);
+        }
+        setToastMessage(`Buku "${bookTitle}" berhasil dihapus.`);
+        setTimeout(() => setToastMessage(null), 4000);
+      } catch (err: any) {
+        console.error('Error deleting book:', err);
       }
     }
   };
@@ -282,6 +268,23 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
 
   return (
     <div className="space-y-6 pt-4">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-between gap-3 shadow-xl animate-fade-in">
+          <div className="flex items-center gap-2 text-xs font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+          <button 
+            type="button" 
+            onClick={() => setToastMessage(null)}
+            className="text-emerald-400 hover:text-emerald-200 text-xs p-1"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       
       {/* Top Banner Action */}
       <div className="p-6 rounded-3xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
@@ -513,158 +516,17 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     </div>
                   )}
 
-                  {/* Segmented Author Type Selector */}
-                  <div className="sm:col-span-2 space-y-2 bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800">
-                    <label className="block font-semibold text-slate-300 text-xs">
-                      Jumlah & Susunan Penulis:
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setAuthorType('single')}
-                        className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all ${
-                          authorType === 'single'
-                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
-                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
-                        }`}
-                      >
-                        <UserCheck className="w-3.5 h-3.5" />
-                        <span>Penulis Tunggal (1 Orang)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthorType('multiple');
-                          if (coAuthors.length === 0) {
-                            setCoAuthors([{ name: '', role: 'Penulis 2', affiliation: '', email: '' }]);
-                          }
-                        }}
-                        className={`py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all ${
-                          authorType === 'multiple'
-                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
-                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-850'
-                        }`}
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>Lebih dari 1 Penulis ({coAuthors.length + 1} Orang)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Primary Author Name */}
-                  <div className={authorType === 'multiple' ? 'sm:col-span-2' : ''}>
-                    <label className="block font-semibold text-slate-300 mb-1">
-                      {authorType === 'multiple' ? 'Nama Penulis Utama (Ketua / Penulis 1) *' : 'Nama Penulis / Penyusun *'}
-                    </label>
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Nama Penulis / Penyusun *</label>
                     <input
                       type="text"
                       required
-                      placeholder="Contoh: Dr. Budi Santoso, M.Pd."
+                      placeholder="Contoh: Nursyam, S.Ag., M.Pd.I."
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white focus:outline-none"
                     />
                   </div>
-
-                  {/* Multiple Co-Authors Section */}
-                  {authorType === 'multiple' && (
-                    <div className="sm:col-span-2 space-y-3 bg-slate-950 p-4 rounded-2xl border border-amber-500/30">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h5 className="font-bold text-amber-400 text-xs flex items-center gap-1.5">
-                            <Users className="w-4 h-4 text-amber-400" />
-                            Daftar Rekan Penulis (Co-Authors / Kontributor / Editor)
-                          </h5>
-                          <p className="text-[11px] text-slate-400">
-                            Masukkan data semua penulis pendamping naskah buku
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleAddCoAuthor}
-                          className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Tambah Co-Author</span>
-                        </button>
-                      </div>
-
-                      {coAuthors.map((ca, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                              Penulis #{idx + 2}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveCoAuthor(idx)}
-                              className="text-red-400 hover:text-red-300 text-xs flex items-center gap-1 hover:underline"
-                            >
-                              <Trash2 className="w-3 h-3" /> Hapus
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <div className="sm:col-span-1">
-                              <label className="text-[10px] text-slate-400 block mb-0.5">Nama Lengkap & Gelar *</label>
-                              <input
-                                type="text"
-                                placeholder="Contoh: Siti Aminah, M.Sc."
-                                value={ca.name}
-                                onChange={(e) => handleCoAuthorChange(idx, 'name', e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] text-slate-400 block mb-0.5">Peran / Kontribusi</label>
-                              <select
-                                value={ca.role || 'Penulis 2'}
-                                onChange={(e) => handleCoAuthorChange(idx, 'role', e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
-                              >
-                                <option value="Penulis 2">Penulis 2</option>
-                                <option value="Penulis 3">Penulis 3</option>
-                                <option value="Penulis 4">Penulis 4</option>
-                                <option value="Co-Author">Co-Author</option>
-                                <option value="Editor / Penyusun">Editor / Penyusun</option>
-                                <option value="Kontributor Naskah">Kontributor Naskah</option>
-                                <option value="Dosen Pembimbing">Dosen Pembimbing</option>
-                                <option value="Penulis Mahasiswa">Penulis Mahasiswa</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="text-[10px] text-slate-400 block mb-0.5">Afiliasi / Universitas</label>
-                              <input
-                                type="text"
-                                placeholder="Contoh: Universitas Indonesia"
-                                value={ca.affiliation || ''}
-                                onChange={(e) => handleCoAuthorChange(idx, 'affiliation', e.target.value)}
-                                className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white text-xs focus:outline-none"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-
-                      {coAuthors.filter(c => c.name.trim() !== '').length > 0 && (
-                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div className="text-[11px] text-slate-300">
-                            <span className="text-amber-400 font-bold">Format Cover: </span>
-                            {[authorName.trim(), ...coAuthors.filter(c => c.name.trim()).map(c => c.name.trim())].join(', ')}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleFormatCombinedAuthorNames}
-                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0"
-                            title="Formatkan ke nama cover buku"
-                          >
-                            Formatkan Gabungan Nama
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
 
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">Email Akun Penulis (Sinkronasi)</label>
@@ -685,29 +547,30 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                         <img src={authorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="Author Avatar" className="w-full h-full object-cover" />
                       </div>
                       <input
-                        type="url"
-                        placeholder="https://... URL Foto Penulis"
+                        type="text"
+                        placeholder="URL foto penulis atau upload file..."
                         value={authorAvatar}
                         onChange={(e) => setAuthorAvatar(e.target.value)}
                         className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white text-xs font-mono focus:outline-none"
                       />
-                      <label className="cursor-pointer px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 flex items-center gap-1.5 font-bold text-xs shrink-0 transition-colors">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Upload Foto</span>
+                      <label className={`cursor-pointer px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 flex items-center gap-1.5 font-bold text-xs shrink-0 transition-colors ${uploadingAvatar ? 'opacity-60 pointer-events-none' : ''}`}>
+                        {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                        <span>{uploadingAvatar ? 'Mengunggah...' : 'Upload Foto'}</span>
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadingAvatar}
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah foto penulis...");
+                                setUploadingAvatar(true);
                                 const url = await uploadToStorage(file, `authors/${Date.now()}_${file.name}`);
                                 setAuthorAvatar(url);
-                                alert("Foto penulis berhasil diunggah!");
                               } catch (err) {
-                                console.error(err);
-                                alert("Gagal mengunggah foto.");
+                                console.error('Error uploading author avatar:', err);
+                              } finally {
+                                setUploadingAvatar(false);
                               }
                             }
                           }}
@@ -766,29 +629,30 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                     <label className="block font-semibold text-slate-300 mb-1">Link File PDF Sampel Bab (Atau Upload PDF)</label>
                     <div className="flex flex-col sm:flex-row items-center gap-3">
                       <input
-                        type="url"
-                        placeholder="https://... URL File PDF Pratinjau Sampel Bab"
+                        type="text"
+                        placeholder="URL link file PDF atau upload berkas PDF..."
                         value={samplePdfUrl}
                         onChange={(e) => setSamplePdfUrl(e.target.value)}
                         className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white text-xs font-mono focus:outline-none"
                       />
-                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0">
-                        <Upload className="w-4 h-4" />
-                        <span>Upload File PDF</span>
+                      <label className={`cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0 ${uploadingPdf ? 'opacity-60 pointer-events-none' : ''}`}>
+                        {uploadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        <span>{uploadingPdf ? 'Mengunggah...' : 'Upload File PDF'}</span>
                         <input
                           type="file"
                           accept=".pdf,application/pdf"
+                          disabled={uploadingPdf}
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah file PDF sampel bab...");
+                                setUploadingPdf(true);
                                 const url = await uploadToStorage(file, `sample_pdfs/${Date.now()}_${file.name}`);
                                 setSamplePdfUrl(url);
-                                alert("PDF Sampel bab berhasil diunggah!");
                               } catch (err) {
-                                console.error(err);
-                                alert("Gagal mengunggah PDF.");
+                                console.error('Error uploading sample pdf:', err);
+                              } finally {
+                                setUploadingPdf(false);
                               }
                             }
                           }}
@@ -810,23 +674,24 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   <div className="sm:col-span-2 space-y-2">
                     <label className="block font-semibold text-slate-300">Foto Cover Buku *</label>
                     <div className="flex flex-col sm:flex-row items-stretch gap-3">
-                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0">
-                        <Upload className="w-4 h-4" />
-                        <span>Upload Cover</span>
+                      <label className={`cursor-pointer px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-2 font-bold text-xs transition-colors shrink-0 ${uploadingCover ? 'opacity-60 pointer-events-none' : ''}`}>
+                        {uploadingCover ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        <span>{uploadingCover ? 'Mengunggah...' : 'Upload Cover'}</span>
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadingCover}
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah cover...");
+                                setUploadingCover(true);
                                 const url = await uploadToStorage(file, `covers/${Date.now()}_${file.name}`);
                                 setCoverImage(url);
-                                alert("Upload cover berhasil!");
                               } catch (err) {
-                                console.error(err);
-                                alert("Gagal mengunggah cover.");
+                                console.error('Error uploading book cover:', err);
+                              } finally {
+                                setUploadingCover(false);
                               }
                             }
                           }}
@@ -835,9 +700,9 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                       </label>
                       
                       <input
-                        type="url"
+                        type="text"
                         required
-                        placeholder="Atau tempel URL foto/gambar cover..."
+                        placeholder="URL foto/gambar cover atau klik tombol Upload Cover..."
                         value={coverImage}
                         onChange={(e) => setCoverImage(e.target.value)}
                         className="flex-1 bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-white font-mono focus:outline-none text-xs"
@@ -854,6 +719,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                       </div>
                     )}
                   </div>
+
 
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">Jenis Legalitas</label>
@@ -1024,7 +890,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   <div>
                     <label className="block font-semibold text-sky-400 mb-1">Link E-Book Google Play Books</label>
                     <input
-                      type="url"
+                      type="text"
                       value={googlePlayBooksUrl}
                       onChange={(e) => setGooglePlayBooksUrl(e.target.value)}
                       placeholder="https://play.google.com/store/books/details/..."
@@ -1035,7 +901,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   <div>
                     <label className="block font-semibold text-emerald-400 mb-1">Link Tokopedia Official Store</label>
                     <input
-                      type="url"
+                      type="text"
                       value={tokopediaUrl}
                       onChange={(e) => setTokopediaUrl(e.target.value)}
                       placeholder="https://tokopedia.com/..."
@@ -1046,7 +912,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   <div>
                     <label className="block font-semibold text-emerald-400 mb-1">Link Direct WhatsApp Redaksi</label>
                     <input
-                      type="url"
+                      type="text"
                       value={whatsappBuyUrl}
                       onChange={(e) => setWhatsappBuyUrl(e.target.value)}
                       placeholder="https://wa.me/6281234567890?text=..."
@@ -1057,7 +923,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                   <div className="sm:col-span-2">
                     <label className="block font-semibold text-slate-300 mb-1">Link Landing Page / Website Resmi</label>
                     <input
-                      type="url"
+                      type="text"
                       value={officialWebsiteBuyUrl}
                       onChange={(e) => setOfficialWebsiteBuyUrl(e.target.value)}
                       placeholder="https://faqihpublishing.com/katalog/buku-xxx"
@@ -1079,21 +945,40 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                 />
               </div>
 
+              {/* Status or Error Banner */}
+              {saveStatusMessage && (
+                <div className={`p-3 rounded-xl flex items-center gap-2 text-xs font-semibold ${isSaving ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'bg-rose-500/10 text-rose-300 border border-rose-500/30'}`}>
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin text-amber-400 shrink-0" /> : <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />}
+                  <span>{saveStatusMessage}</span>
+                </div>
+              )}
+
               {/* Footer Save Button inside modal */}
               <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-7 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-2 shadow"
+                  disabled={isSaving}
+                  className="px-7 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-2 shadow disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>Simpan ke Katalog Live</span>
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Menyimpan ke Cloud...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Simpan ke Katalog Live</span>
+                    </>
+                  )}
                 </button>
               </div>
 
