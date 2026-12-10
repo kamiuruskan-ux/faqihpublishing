@@ -122,11 +122,19 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const viewParam = params.get('view');
       if (viewParam) return viewParam as ViewMode;
+
+      const savedSession = localStorage.getItem('faqih_user_session');
+      if (savedSession) {
+        const parsed = JSON.parse(savedSession);
+        if (parsed.role === 'admin' || parsed.role === 'superadmin') return 'admin-dashboard';
+        if (parsed.role === 'author') return 'author-dashboard';
+      }
       return 'home';
     } catch (e) {
       return 'home';
     }
   });
+
   
   // Initialize state with localStorage cache backup and cloud sync (sorted newest first)
   const [books, setBooks] = useState<Book[]>(() => {
@@ -225,7 +233,7 @@ export default function App() {
 
   const [userSession, setUserSession] = useState<UserSession>(() => {
     try {
-      const saved = sessionStorage.getItem('faqih_user_session');
+      const saved = localStorage.getItem('faqih_user_session') || sessionStorage.getItem('faqih_user_session');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.role) return parsed;
@@ -652,7 +660,7 @@ export default function App() {
 
   const handleLoginSuccess = (session: UserSession) => {
     setUserSession(session);
-    try { sessionStorage.setItem('faqih_user_session', JSON.stringify(session)); } catch (e) {}
+    try { localStorage.setItem('faqih_user_session', JSON.stringify(session)); } catch (e) {}
     setAuthModalOpen(false);
     if (session.role === 'admin' || session.role === 'superadmin') {
       setCurrentView('admin-dashboard');
@@ -664,6 +672,7 @@ export default function App() {
   const handleLogout = () => {
     setUserSession({ role: 'guest' });
     try {
+      localStorage.removeItem('faqih_user_session');
       sessionStorage.removeItem('faqih_user_session');
       sessionStorage.removeItem('faqih_admin_token');
     } catch (e) {}
@@ -696,7 +705,7 @@ export default function App() {
       projectNumber: newProject.projectNumber
     };
     setUserSession(newSession);
-    try { sessionStorage.setItem('faqih_user_session', JSON.stringify(newSession)); } catch (e) {}
+    try { localStorage.setItem('faqih_user_session', JSON.stringify(newSession)); } catch (e) {}
   };
 
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {
@@ -715,14 +724,15 @@ export default function App() {
 
   const handleUpdateUserProfile = (updatedSession: Partial<UserSession>, updatedProjects: BookProject[]) => {
     setUserSession(prev => {
-      const next = { ...prev, ...updatedSession };
-      try { sessionStorage.setItem('faqih_user_session', JSON.stringify(next)); } catch (e) {}
-      return next;
+      const nextSession = { ...prev, ...updatedSession };
+      try { localStorage.setItem('faqih_user_session', JSON.stringify(nextSession)); } catch (e) {}
+      return nextSession;
     });
     setProjects(updatedProjects);
     try { localStorage.setItem('faqih_projects', JSON.stringify(updatedProjects)); } catch (e) {}
     SyncService.push({ projects: updatedProjects }).catch(err => console.error('Sync push error:', err));
   };
+
 
   return (
     <ErrorBoundary>

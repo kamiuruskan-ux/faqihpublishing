@@ -488,4 +488,37 @@ export class SyncService {
       console.warn(`Firestore syncTable error for ${collectionName}:`, e?.message || e);
     }
   }
+
+  /**
+   * Directly saves or updates a single book in Firestore and server backup.
+   */
+  static async saveSingleBook(book: any): Promise<boolean> {
+    try {
+      const docId = String(book.id || `book-${Date.now()}`);
+      const clean = sanitizeData(book);
+      cacheDocHash('books', docId, clean);
+      await setDoc(doc(db, 'books', docId), clean);
+      console.log(`✅ Book '${book.title}' (${docId}) directly saved to Firestore.`);
+      return true;
+    } catch (err: any) {
+      console.error('Error saving single book to Firestore:', err);
+      return false;
+    }
+  }
+
+  /**
+   * Directly deletes a single book from Firestore.
+   */
+  static async deleteSingleBook(bookId: string): Promise<boolean> {
+    try {
+      itemCacheMap.delete(`books:${bookId}`);
+      await deleteDoc(doc(db, 'books', String(bookId)));
+      console.log(`✅ Book (${bookId}) deleted from Firestore.`);
+      return true;
+    } catch (err: any) {
+      console.error('Error deleting book from Firestore:', err);
+      return false;
+    }
+  }
 }
+
