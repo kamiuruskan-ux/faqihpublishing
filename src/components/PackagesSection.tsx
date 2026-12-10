@@ -5,11 +5,12 @@ import { Check, Sparkles, Send, Calculator, HelpCircle, DollarSign, BookOpen } f
 
 interface PackagesSectionProps {
   onNavigate: (view: ViewMode) => void;
+  onSelectPackage?: (packageName: string) => void;
   packages?: PublishingPackage[];
   siteCMS?: SiteCMSConfig;
 }
 
-export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, packages, siteCMS }) => {
+export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, onSelectPackage, packages, siteCMS }) => {
   const packagesToRender = packages && packages.length > 0 ? packages : INITIAL_PACKAGES;
   // Calculator States
   const [pages, setPages] = useState<number>(180);
@@ -58,7 +59,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
               key={pkg.id}
               className={`rounded-2xl p-8 flex flex-col justify-between transition-all relative ${
                 pkg.popular
-                  ? 'bg-slate-800 border-2 border-amber-500 shadow-2xl shadow-amber-500/10 scale-105 z-10'
+                  ? 'bg-slate-800 border-2 border-amber-500 shadow-2xl shadow-amber-500/10 lg:scale-105 z-10'
                   : 'bg-slate-900/90 border border-slate-800 hover:border-slate-700'
               }`}
             >
@@ -104,7 +105,7 @@ export const PackagesSection: React.FC<PackagesSectionProps> = ({ onNavigate, pa
 
               <div>
                 <button
-                  onClick={() => onNavigate('submit-manuscript')}
+                  onClick={() => onSelectPackage ? onSelectPackage(pkg.name) : onNavigate('submit-manuscript')}
                   className={`w-full py-3 px-4 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 ${
                     pkg.popular
                       ? 'bg-amber-500 text-slate-950 hover:bg-amber-400 shadow-lg shadow-amber-500/20'

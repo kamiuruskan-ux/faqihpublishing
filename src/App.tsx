@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
+import React, { useState, useEffect, Component, ErrorInfo, ReactNode, lazy, Suspense } from 'react';
 import { ViewMode, Book, BookProject, SiteCMSConfig, PublishingPackage, UserSession, Article, BookOrder } from './types';
 import { INITIAL_BOOKS, INITIAL_PROJECTS, DEFAULT_SITE_CMS, INITIAL_PACKAGES, INITIAL_ARTICLES, INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from './data/mockData';
 import { SyncService } from './lib/syncService';
@@ -9,20 +9,31 @@ import { Hero } from './components/Hero';
 import { WhyChooseUs } from './components/WhyChooseUs';
 import { WorkflowSection } from './components/WorkflowSection';
 import { PackagesSection } from './components/PackagesSection';
-import { CatalogPage } from './components/CatalogPage';
-import { BookDetailPage } from './components/BookDetailPage';
-import { KirimNaskahPage } from './components/KirimNaskahPage';
-import { AdminDashboard } from './components/AdminDashboard';
-import { AuthorDashboard } from './components/AuthorDashboard';
 import { AuthModal } from './components/AuthModal';
-import { PRDViewer } from './components/PRDViewer';
-import { BlogSection } from './components/BlogSection';
-import { FAQSection } from './components/FAQSection';
-import { AboutPage } from './components/AboutPage';
-import { SampleChapterModal } from './components/SampleChapterModal';
 import { CartModal, CartItem } from './components/CartModal';
-import { CheckoutModal } from './components/CheckoutModal';
+import { NotificationHost } from './components/NotificationHost';
 import { useTheme } from './context/ThemeContext';
+
+// Code-split heavy views and modals to dramatically reduce initial bundle size
+const CatalogPage = lazy(() => import('./components/CatalogPage').then(m => ({ default: m.CatalogPage })));
+const BookDetailPage = lazy(() => import('./components/BookDetailPage').then(m => ({ default: m.BookDetailPage })));
+const KirimNaskahPage = lazy(() => import('./components/KirimNaskahPage').then(m => ({ default: m.KirimNaskahPage })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AuthorDashboard = lazy(() => import('./components/AuthorDashboard').then(m => ({ default: m.AuthorDashboard })));
+const PRDViewer = lazy(() => import('./components/PRDViewer').then(m => ({ default: m.PRDViewer })));
+const BlogSection = lazy(() => import('./components/BlogSection').then(m => ({ default: m.BlogSection })));
+const FAQSection = lazy(() => import('./components/FAQSection').then(m => ({ default: m.FAQSection })));
+const AboutPage = lazy(() => import('./components/AboutPage').then(m => ({ default: m.AboutPage })));
+const SampleChapterModal = lazy(() => import('./components/SampleChapterModal').then(m => ({ default: m.SampleChapterModal })));
+const CheckoutModal = lazy(() => import('./components/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
+
+const PageLoader: React.FC = () => (
+  <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center">
+    <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mb-4" />
+    <p className="font-serif text-base font-bold text-white">Memuat Halaman...</p>
+    <p className="text-slate-400 text-xs mt-1">Mohon tunggu sebentar</p>
+  </div>
+);
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -69,9 +80,9 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
               ⚠️
             </div>
             <div className="space-y-2">
-              <h2 className="font-serif text-2xl font-bold text-white">Terjadi Kendala Sesi Admin</h2>
+              <h2 className="font-serif text-2xl font-bold text-white">Terjadi Kendala Aplikasi</h2>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Aplikasi telah memulihkan diri secara otomatis dari kendala sesi. Klik tombol di bawah untuk kembali ke halaman utama atau reset cache.
+                Aplikasi telah memulihkan diri secara otomatis dari kendala teknis. Klik tombol di bawah untuk kembali ke halaman utama atau reset cache.
               </p>
             </div>
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 text-left overflow-auto max-h-24">
@@ -212,7 +223,17 @@ export default function App() {
     await SyncService.push({ articles: updatedArticles });
   };
 
-  const [userSession, setUserSession] = useState<UserSession>({ role: 'guest' });
+  const [userSession, setUserSession] = useState<UserSession>(() => {
+    try {
+      const saved = sessionStorage.getItem('faqih_user_session');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.role) return parsed;
+      }
+    } catch (e) {}
+    return { role: 'guest' };
+  });
+  const [preselectedPackage, setPreselectedPackage] = useState<string | undefined>(undefined);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'author' | 'admin'>('author');
 
@@ -309,7 +330,7 @@ export default function App() {
       .then(apiData => {
         if (!isMounted || !apiData) return;
         if (Array.isArray(apiData.books) && apiData.books.length > 0) {
-          const sorted = sortBooksNewestFirst(apiData.books);
+          const sorted = sortBooksNewestFirst(apiData.books as Book[]);
           setBooks(sorted);
           try { localStorage.setItem('faqih_books', JSON.stringify(sorted)); } catch (e) {}
 
@@ -631,6 +652,7 @@ export default function App() {
 
   const handleLoginSuccess = (session: UserSession) => {
     setUserSession(session);
+    try { sessionStorage.setItem('faqih_user_session', JSON.stringify(session)); } catch (e) {}
     setAuthModalOpen(false);
     if (session.role === 'admin' || session.role === 'superadmin') {
       setCurrentView('admin-dashboard');
@@ -641,6 +663,10 @@ export default function App() {
 
   const handleLogout = () => {
     setUserSession({ role: 'guest' });
+    try {
+      sessionStorage.removeItem('faqih_user_session');
+      sessionStorage.removeItem('faqih_admin_token');
+    } catch (e) {}
     setCurrentView('home');
   };
 
@@ -663,12 +689,14 @@ export default function App() {
     SyncService.push({ projects: updated }).catch(err => console.error('Sync push error:', err));
 
     // Automatically authenticate author session with generated credentials
-    setUserSession({
+    const newSession: UserSession = {
       role: 'author',
       email: newProject.authorEmail,
       authorName: newProject.authorName,
       projectNumber: newProject.projectNumber
-    });
+    };
+    setUserSession(newSession);
+    try { sessionStorage.setItem('faqih_user_session', JSON.stringify(newSession)); } catch (e) {}
   };
 
   const handleUpdateProjectStatus = (projectId: string, newStatus: any) => {
@@ -686,7 +714,11 @@ export default function App() {
   };
 
   const handleUpdateUserProfile = (updatedSession: Partial<UserSession>, updatedProjects: BookProject[]) => {
-    setUserSession(prev => ({ ...prev, ...updatedSession }));
+    setUserSession(prev => {
+      const next = { ...prev, ...updatedSession };
+      try { sessionStorage.setItem('faqih_user_session', JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
     setProjects(updatedProjects);
     try { localStorage.setItem('faqih_projects', JSON.stringify(updatedProjects)); } catch (e) {}
     SyncService.push({ projects: updatedProjects }).catch(err => console.error('Sync push error:', err));
@@ -713,6 +745,7 @@ export default function App() {
 
       {/* Main Page Router */}
       <main className="flex-grow">
+        <Suspense fallback={<PageLoader />}>
         
         {/* HOME VIEW */}
         {currentView === 'home' && (
@@ -721,7 +754,15 @@ export default function App() {
             <WhyChooseUs />
             <WorkflowSection siteCMS={siteCMS} />
             {(siteCMS?.showPackagesSection ?? true) && (
-              <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
+              <PackagesSection
+                onNavigate={handleNavigate}
+                onSelectPackage={(pkgName) => {
+                  setPreselectedPackage(pkgName);
+                  handleNavigate('submit-manuscript');
+                }}
+                packages={packages}
+                siteCMS={siteCMS}
+              />
             )}
             
             {/* Catalog Preview Section */}
@@ -772,7 +813,15 @@ export default function App() {
 
         {/* PACKAGES VIEW */}
         {currentView === 'packages' && (
-          <PackagesSection onNavigate={handleNavigate} packages={packages} siteCMS={siteCMS} />
+          <PackagesSection
+            onNavigate={handleNavigate}
+            onSelectPackage={(pkgName) => {
+              setPreselectedPackage(pkgName);
+              handleNavigate('submit-manuscript');
+            }}
+            packages={packages}
+            siteCMS={siteCMS}
+          />
         )}
 
         {/* WORKFLOW VIEW */}
@@ -823,6 +872,7 @@ export default function App() {
             userSession={userSession}
             projects={projects}
             packages={packages}
+            initialPackage={preselectedPackage}
           />
         )}
 
@@ -849,6 +899,7 @@ export default function App() {
             projects={projects}
             books={books}
             packages={packages}
+            royalties={royalties}
             siteCMS={siteCMS}
             articles={articles}
             orders={orders}
@@ -897,6 +948,7 @@ export default function App() {
           </div>
         )}
 
+        </Suspense>
       </main>
 
       {/* Footer */}
@@ -913,17 +965,22 @@ export default function App() {
       />
 
       {/* Sample Chapter Reader Modal */}
-      <SampleChapterModal
-        book={sampleModalBook}
-        onClose={() => setSampleModalBook(null)}
-        onAddToCart={handleAddToCart}
-      />
+      {sampleModalBook && (
+        <Suspense fallback={null}>
+          <SampleChapterModal
+            book={sampleModalBook}
+            onClose={() => setSampleModalBook(null)}
+            onAddToCart={handleAddToCart}
+          />
+        </Suspense>
+      )}
 
       {/* Shopping Cart Modal */}
       <CartModal
         isOpen={isCartOpen}
         items={cartItems}
         onClose={() => setIsCartOpen(false)}
+        onNavigate={handleNavigate}
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveCartItem}
         onCheckout={() => {
@@ -933,17 +990,24 @@ export default function App() {
       />
 
       {/* Professional Marketplace Checkout Modal */}
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        items={cartItems}
-        siteCMS={siteCMS}
-        onClose={() => setIsCheckoutOpen(false)}
-        onCompleteOrder={handleCompleteOrder}
-        onSuccessOrder={() => {
-          setCartItems([]);
-          try { localStorage.removeItem('faqih_cart'); } catch (e) {}
-        }}
-      />
+      {isCheckoutOpen && (
+        <Suspense fallback={null}>
+          <CheckoutModal
+            isOpen={isCheckoutOpen}
+            items={cartItems}
+            siteCMS={siteCMS}
+            onClose={() => setIsCheckoutOpen(false)}
+            onCompleteOrder={handleCompleteOrder}
+            onSuccessOrder={() => {
+              setCartItems([]);
+              try { localStorage.removeItem('faqih_cart'); } catch (e) {}
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Global Toast & Confirm Dialog Host */}
+      <NotificationHost />
 
     </div>
     </ErrorBoundary>

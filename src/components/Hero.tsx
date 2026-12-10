@@ -201,11 +201,15 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate, siteCMS, books, projects
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                   <div>
                     <p className="text-xs font-bold text-white">Status Penerbitan Real-time</p>
-                    <p className="text-[11px] text-slate-400">23 Proyek Naskah Aktif Bulan Ini</p>
+                    <p className="text-[11px] text-slate-400">
+                      {projects && projects.length > 0
+                        ? `${projects.filter(p => p.status !== 'Selesai').length || projects.length} Proyek Naskah Aktif`
+                        : 'Pantau Progres Naskah Anda Secara Langsung'}
+                    </p>
                   </div>
                 </div>
                 <button
-                  onClick={() => onNavigate('admin-dashboard')}
+                  onClick={() => onNavigate('author-dashboard')}
                   className="text-xs font-semibold text-amber-400 hover:underline flex items-center gap-1"
                 >
                   Pantau <ArrowRight className="w-3 h-3" />

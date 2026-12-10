@@ -67,10 +67,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-between h-20">
           
           {/* Logo */}
-          <div 
-            className="flex items-center gap-3 cursor-pointer group"
+          <button
+            type="button"
+            className="flex items-center gap-3 cursor-pointer group text-left bg-transparent border-0 p-0"
             onClick={() => onNavigate('home')}
             id="nav-logo"
+            aria-label="Kembali ke Beranda Faqih Publishing"
           >
             <div className="h-12 w-auto bg-white/10 backdrop-blur p-1 rounded-xl border border-sky-500/20 shadow-md group-hover:scale-105 transition-transform flex items-center justify-center">
               <img 
@@ -96,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {siteCMS.companyLegalName || 'CV Faqih Karya Publishing'}
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Desktop Navigation */}
           <nav className="hidden xl:flex items-center gap-1">
@@ -124,8 +126,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Action Buttons */}
-          <div className="hidden lg:flex items-center gap-3">
+          {/* Action Buttons (Desktop xl+) */}
+          <div className="hidden xl:flex items-center gap-3">
             
             {/* User Session Status & Portal Button */}
             {userSession.role === 'admin' || userSession.role === 'superadmin' ? (
@@ -229,6 +231,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onOpenCart}
                 className="relative p-2 rounded-lg bg-slate-800 text-amber-400 border border-slate-700"
                 id="btn-cart-nav-mobile"
+                aria-label="Buka Keranjang Belanja"
               >
                 <ShoppingBag className="w-4 h-4" />
                 {cartCount > 0 && (
@@ -240,15 +243,39 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             <button
-              onClick={() => onOpenAuthModal('author')}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg bg-sky-500 text-slate-950"
+              onClick={() => {
+                if (userSession.role === 'author') {
+                  onNavigate('author-dashboard');
+                } else if (userSession.role === 'admin' || userSession.role === 'superadmin') {
+                  onNavigate('admin-dashboard');
+                } else {
+                  onOpenAuthModal('author');
+                }
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg ${
+                userSession.role === 'admin' || userSession.role === 'superadmin'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-sky-500 text-slate-950'
+              }`}
+              aria-label={userSession.role === 'guest' ? 'Login Penulis' : 'Buka Portal'}
             >
-              <User className="w-3.5 h-3.5" />
-              <span>Penulis</span>
+              {userSession.role === 'admin' || userSession.role === 'superadmin' ? (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </>
+              ) : (
+                <>
+                  <User className="w-3.5 h-3.5" />
+                  <span>{userSession.role === 'author' ? 'Portal' : 'Penulis'}</span>
+                </>
+              )}
             </button>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
+              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>

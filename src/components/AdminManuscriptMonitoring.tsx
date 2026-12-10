@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, SiteCMSConfig, ProjectStageHistory, ProjectChatMessage, StageSLAConfig, PublishingPackage, UserSession } from '../types';
 import { uploadToStorage } from '../lib/storageService';
@@ -111,7 +112,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
       }, 3500);
     } catch (err) {
       console.error('Error saving project detail:', err);
-      alert('Gagal menyimpan perubahan. Silakan coba lagi.');
+      notify.alert('Gagal menyimpan perubahan. Silakan coba lagi.');
     } finally {
       setIsDetailSaving(false);
     }
@@ -268,7 +269,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
       });
     }
     setShowSLACmsModal(false);
-    alert('Pengaturan Standar Waktu SLA berhasil diperbarui untuk seluruh naskah redaksi!');
+    notify.alert('Pengaturan Standar Waktu SLA berhasil diperbarui untuk seluruh naskah redaksi!');
   };
 
   // Handle stage update with history log
@@ -331,7 +332,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
     setStageNote('');
     setStageDocUrl('');
     setStageDocName('');
-    alert(`Status naskah "${updated.title}" berhasil diperbarui ke ${nextStage} dan tanggal log tersimpan!`);
+    notify.alert(`Status naskah "${updated.title}" berhasil diperbarui ke ${nextStage} dan tanggal log tersimpan!`);
   };
 
   // Handle custom deadline save
@@ -350,7 +351,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
 
     onUpdateProjectDetails(updated);
     setDeadlineProject(null);
-    alert('Deadline khusus naskah berhasil diperbarui!');
+    notify.alert('Deadline khusus naskah berhasil diperbarui!');
   };
 
   // Handle sending chat message
@@ -610,23 +611,24 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                     </button>
 
                     <button
-                      onClick={() => {
+                      onClick={async () => {
                         if (!isSuperAdmin) {
-                          alert('Hanya Super Admin yang berhak menghapus proyek naskah & akun penulis!');
+                          notify.alert('Hanya Super Admin yang berhak menghapus proyek naskah & akun penulis!');
                           return;
                         }
 
-                        const choice = window.prompt(
+                        const choice = await notify.prompt(
                           `MENU HAPUS SUPERADMIN:\n1 = Hapus Naskah Ini Saja ("${project.title}")\n2 = Hapus Akun Penulis & Seluruh Naskahnya ("${project.authorName}" - ${project.authorEmail})\n\nKetik 1 atau 2:`,
-                          '1'
+                          '1',
+                          { title: 'Menu Hapus Super Admin', confirmLabel: 'Lanjutkan' }
                         );
 
                         if (choice === '1') {
-                          if (confirm(`Konfirmasi hapus naskah "${project.title}" (${project.projectNumber})?`)) {
+                          if (await notify.confirm(`Konfirmasi hapus naskah "${project.title}" (${project.projectNumber})?`)) {
                             if (onDeleteProject) onDeleteProject(project.id);
                           }
                         } else if (choice === '2') {
-                          if (confirm(`PERINGATAN SUPERADMIN: Hapus seluruh akun penulis "${project.authorName}" (${project.authorEmail}) beserta seluruh naskahnya?`)) {
+                          if (await notify.confirm(`PERINGATAN SUPERADMIN: Hapus seluruh akun penulis "${project.authorName}" (${project.authorEmail}) beserta seluruh naskahnya?`)) {
                             if (onDeleteAuthorAccount) onDeleteAuthorAccount(project.authorEmail || project.authorName);
                             else if (onDeleteProject) onDeleteProject(project.id);
                           }
@@ -950,7 +952,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                           setStageDocUrl(url);
                           setStageDocName(file.name);
                         } catch (err) {
-                          alert('Gagal mengunggah file.');
+                          notify.alert('Gagal mengunggah file.');
                         } finally {
                           setIsUploadingStageDoc(false);
                         }
@@ -1309,7 +1311,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                                 };
                                 setSelectedProjectForDetail(updated);
                                 onUpdateProjectDetails(updated);
-                                alert('Pembayaran Paket Terbit Berhasil Diverifikasi LUNAS!');
+                                notify.alert('Pembayaran Paket Terbit Berhasil Diverifikasi LUNAS!');
                               }}
                               className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow"
                             >
@@ -1457,7 +1459,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                                 };
                                 setSelectedProjectForDetail(updated);
                                 onUpdateProjectDetails(updated);
-                                alert('Draft Desain Cover Berhasil Diupload & Tersinkron Ke Penulis!');
+                                notify.alert('Draft Desain Cover Berhasil Diupload & Tersinkron Ke Penulis!');
                               };
                               reader.readAsDataURL(file);
                             }}
@@ -1545,7 +1547,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                                 };
                                 setSelectedProjectForDetail(updated);
                                 onUpdateProjectDetails(updated);
-                                alert('Draft Layout Isi Berhasil Diupload & Tersinkron Ke Penulis!');
+                                notify.alert('Draft Layout Isi Berhasil Diupload & Tersinkron Ke Penulis!');
                               };
                               reader.readAsDataURL(file);
                             }}
@@ -1700,7 +1702,7 @@ export const AdminManuscriptMonitoring: React.FC<AdminManuscriptMonitoringProps>
                             };
                             setSelectedProjectForDetail(updated);
                             onUpdateProjectDetails(updated);
-                            alert('Order Cetak Penulis Diverifikasi & Masuk Antrean Percetakan Vendor!');
+                            notify.alert('Order Cetak Penulis Diverifikasi & Masuk Antrean Percetakan Vendor!');
                           }}
                           className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow ml-auto"
                         >

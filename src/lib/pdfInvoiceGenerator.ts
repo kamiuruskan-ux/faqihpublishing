@@ -46,20 +46,16 @@ async function toDataURLSafely(url: string): Promise<string | null> {
 }
 
 /**
- * Downloads a high-resolution, pixel-perfect PDF invoice matching the preview layout 100%.
- * Creates a clean, unconstrained offscreen DOM sandbox to ensure ZERO scrollbars,
- * ZERO clipping, and complete capture of all headers, QRIS, bank cards, and verification stamps.
+ * Captures the printable invoice sheet inside a clean, unconstrained offscreen A4 sandbox
+ * and returns a high-resolution PNG/JPEG Data URL.
  */
-export async function downloadInvoiceElementAsPdf(
-  element: HTMLElement | null,
-  invoiceData: InvoiceData,
-  _companyName: string = 'CV Faqih Karya Publishing',
-  _siteCMS?: SiteCMSConfig
-): Promise<boolean> {
+export async function captureInvoiceElementToDataUrl(
+  element: HTMLElement | null
+): Promise<string | null> {
   const targetElement = element || document.getElementById('printable-invoice-sheet');
   if (!targetElement) {
     console.error('Invoice printable sheet element not found in DOM');
-    return false;
+    return null;
   }
 
   // 1. Create a dedicated off-screen sandbox container with fixed A4 width (794px)
@@ -119,14 +115,11 @@ export async function downloadInvoiceElementAsPdf(
       await document.fonts.ready;
     }
 
-    // Measure exact unconstrained dimensions
     const captureWidth = 794;
     const captureHeight = clonedSheet.scrollHeight || clonedSheet.offsetHeight || 1123;
 
-    // 4. Capture clean DOM clone using html-to-image
-    let dataUrl: string;
     try {
-      dataUrl = await toPng(clonedSheet, {
+      return await toPng(clonedSheet, {
         quality: 0.98,
         pixelRatio: 2.5,
         width: captureWidth,
@@ -140,7 +133,7 @@ export async function downloadInvoiceElementAsPdf(
       });
     } catch (pngErr) {
       console.warn('toPng fallback to toJpeg...', pngErr);
-      dataUrl = await toJpeg(clonedSheet, {
+      return await toJpeg(clonedSheet, {
         quality: 0.96,
         pixelRatio: 2.5,
         width: captureWidth,
@@ -153,8 +146,60 @@ export async function downloadInvoiceElementAsPdf(
         },
       });
     }
+  } catch (err) {
+    console.error('Invoice Capture Error:', err);
+    return null;
+  } finally {
+    if (sandbox.parentNode) {
+      sandbox.parentNode.removeChild(sandbox);
+    }
+  }
+}
 
-    // 5. Calculate precise A4 portrait scaling
+/**
+ * Downloads a high-resolution PNG image of the invoice matching the preview layout 100%.
+ */
+export async function downloadInvoiceElementAsImage(
+  element: HTMLElement | null,
+  invoiceData: InvoiceData
+): Promise<boolean> {
+  try {
+    const dataUrl = await captureInvoiceElementToDataUrl(element);
+    if (!dataUrl) return false;
+
+    const safeNumber = (invoiceData.invoiceNumber || 'INV').replace(/[\/\\?%*:|"<>]/g, '-');
+    const safeName = (invoiceData.customerName || 'Pelanggan').replace(/\s+/g, '_').replace(/[\/\\?%*:|"<>]/g, '');
+    const ext = dataUrl.startsWith('data:image/jpeg') ? 'jpg' : 'png';
+    const filename = `Invoice_${safeNumber}_${safeName}.${ext}`;
+
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return true;
+  } catch (err) {
+    console.error('Image Generation Error:', err);
+    return false;
+  }
+}
+
+/**
+ * Downloads a high-resolution, pixel-perfect PDF invoice matching the preview layout 100%.
+ * Creates a clean, unconstrained offscreen DOM sandbox to ensure ZERO scrollbars,
+ * ZERO clipping, and complete capture of all headers, QRIS, bank cards, and verification stamps.
+ */
+export async function downloadInvoiceElementAsPdf(
+  element: HTMLElement | null,
+  invoiceData: InvoiceData,
+  _companyName: string = 'CV Faqih Karya Publishing',
+  _siteCMS?: SiteCMSConfig
+): Promise<boolean> {
+  try {
+    const dataUrl = await captureInvoiceElementToDataUrl(element);
+    if (!dataUrl) return false;
+
     const capturedImg = new Image();
     capturedImg.src = dataUrl;
     await new Promise<void>((resolve, reject) => {
@@ -180,7 +225,6 @@ export async function downloadInvoiceElementAsPdf(
     let xPos = margin;
     let yPos = margin;
 
-    // Constrain fully inside single A4 page with proportional aspect ratio
     if (imgHeight > usableHeight) {
       const scale = usableHeight / imgHeight;
       imgHeight = usableHeight;
@@ -203,10 +247,5 @@ export async function downloadInvoiceElementAsPdf(
   } catch (err) {
     console.error('PDF Generation Error:', err);
     return false;
-  } finally {
-    // Clean up sandbox DOM element
-    if (sandbox.parentNode) {
-      sandbox.parentNode.removeChild(sandbox);
-    }
   }
 }

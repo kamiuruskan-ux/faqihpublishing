@@ -20,14 +20,10 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (saved === 'light' || saved === 'dark') {
         return saved;
       }
-      // Check system preference if available
-      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-        return 'light';
-      }
     } catch (e) {
       console.warn('Failed to read theme from localStorage', e);
     }
-    return 'dark'; // Default fallback
+    return 'light'; // Default to light mode
   });
 
   const applyThemeToDOM = (mode: ThemeMode) => {

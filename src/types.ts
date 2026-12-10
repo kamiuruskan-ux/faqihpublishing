@@ -506,6 +506,7 @@ export interface BookOrder {
   paymentProofUrl?: string;
   createdAt: string;
   notes?: string;
+  invoiceSnapshot?: InvoiceData;
 }
 
 export interface InvoiceItem {

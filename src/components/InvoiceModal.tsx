@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode, MessageSquare, Mail, Send, Copy, ExternalLink, Download, Loader2, Sparkles } from 'lucide-react';
+import { Printer, CheckCircle2, X, Building2, ShieldCheck, FileText, QrCode, MessageSquare, Mail, Send, Copy, ExternalLink, Download, Loader2, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { SiteCMSConfig, InvoiceData, InvoiceItem } from '../types';
 import { sendInvoiceViaWhatsApp, generateEmailInvoiceData } from '../lib/invoiceNotificationService';
-import { downloadInvoiceElementAsPdf } from '../lib/pdfInvoiceGenerator';
+import { downloadInvoiceElementAsPdf, downloadInvoiceElementAsImage } from '../lib/pdfInvoiceGenerator';
 
 export type { InvoiceData, InvoiceItem };
 
@@ -24,6 +24,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [copiedBankIdx, setCopiedBankIdx] = useState<number | null>(null);
   const [emailSentStatus, setEmailSentStatus] = useState<string | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
 
   if (!isOpen || !invoiceData) return null;
 
@@ -33,17 +34,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     || (siteCMS?.brandName && siteCMS.brandName.trim()) 
     || 'CV Faqih Karya Publishing';
 
-  const companyAddress = (siteCMS?.footerAddress && siteCMS.footerAddress.trim()) 
-    || (siteCMS?.address && siteCMS.address.trim()) 
+  // Prioritaskan Pengaturan ke-4: "Kontak & Alamat Resmi Redaksi" (address, email, whatsappNumber)
+  const companyAddress = (siteCMS?.address && siteCMS.address.trim())
+    || (siteCMS?.footerAddress && siteCMS.footerAddress.trim())
     || 'Jl. Kebun Sari, Kompleks Kampung Peradaban, Ruko No.3, Petobo, Palu Selatan, Palu, Sulawesi Tengah';
 
-  const companyEmail = (siteCMS?.footerEmail && siteCMS.footerEmail.trim()) 
-    || (siteCMS?.email && siteCMS.email.trim()) 
+  const companyEmail = (siteCMS?.email && siteCMS.email.trim())
+    || (siteCMS?.footerEmail && siteCMS.footerEmail.trim())
     || 'faqihpublishing@gmail.com';
 
-  const companyPhone = (siteCMS?.footerPhone && siteCMS.footerPhone.trim()) 
-    || (siteCMS?.whatsappNumber && siteCMS.whatsappNumber.trim()) 
-    || (siteCMS?.phone && siteCMS.phone.trim()) 
+  const companyPhone = (siteCMS?.whatsappNumber && siteCMS.whatsappNumber.trim())
+    || (siteCMS?.phone && siteCMS.phone.trim())
+    || (siteCMS?.footerPhone && siteCMS.footerPhone.trim())
     || '085155317760';
 
   const companyContact = `${companyEmail} • WA: ${companyPhone}`;
@@ -62,6 +64,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       console.error('Download PDF error:', err);
     } finally {
       setIsGeneratingPdf(false);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    if (!invoiceData || isGeneratingImage) return;
+    setIsGeneratingImage(true);
+    try {
+      const element = document.getElementById('printable-invoice-sheet');
+      await downloadInvoiceElementAsImage(element, invoiceData);
+    } catch (err) {
+      console.error('Download Image error:', err);
+    } finally {
+      setIsGeneratingImage(false);
     }
   };
 
@@ -213,6 +228,26 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <>
                     <Download className="w-4 h-4 text-sky-400" />
                     <span>Unduh PDF</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isGeneratingImage}
+                onClick={handleDownloadImage}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition border border-slate-700 shadow-md"
+                title="Unduh invoice langsung sebagai gambar PNG resolusi tinggi"
+              >
+                {isGeneratingImage ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                    <span>Menyimpan Gambar...</span>
+                  </>
+                ) : (
+                  <>
+                    <ImageIcon className="w-4 h-4 text-emerald-400" />
+                    <span>Unduh Gambar</span>
                   </>
                 )}
               </button>

@@ -28,6 +28,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setAdminError('');
     }
   }, [isOpen, initialTab]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
   
   // Author state
   const [authorInput, setAuthorInput] = useState('');
@@ -43,7 +52,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const validAdminPassword = siteCMS?.adminPassword || 'admin';
 
-  const handleAuthorLogin = (e: React.FormEvent) => {
+  const handleAuthorLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthorError('');
     const inputClean = authorInput.trim();
@@ -52,6 +61,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (!inputClean || !passwordClean) {
       setAuthorError('Silakan masukkan Email / Nomor Proyek dan Kata Sandi (Password) Anda.');
       return;
+    }
+
+    // Try server-side verification first so passwords are not exposed to browser
+    try {
+      const res = await fetch('/api/author/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: inputClean, password: passwordClean })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.session) {
+        onLoginSuccess(data.session);
+        onClose();
+        return;
+      } else if (res.status === 401 || res.status === 404) {
+        setAuthorError(data.error || 'Email/Nomor Proyek atau kata sandi tidak cocok.');
+        return;
+      }
+    } catch {
+      // Backend offline, fallback to local verification
     }
 
     // Match existing project strictly by project number OR email
@@ -118,9 +147,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     const activeAdminPass = siteCMS?.adminPassword || 'admin';
 
-    // Super Admin Credentials Check (requires configured admin password or default if unchanged)
+    // Super Admin Credentials Check (requires configured admin password, no hardcoded backdoor)
     const isSuperAdminUser = inputClean === 'superadmin@faqihpublishing.com' || inputClean === 'superadmin';
-    const isSuperAdminPass = passwordClean === activeAdminPass || (activeAdminPass === 'admin' && (passwordClean === 'superadmin123' || passwordClean === 'superadmin'));
+    const isSuperAdminPass = passwordClean === activeAdminPass;
 
     if (isSuperAdminUser && isSuperAdminPass) {
       onLoginSuccess({
@@ -148,12 +177,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Autentikasi Portal"
+      onClick={onClose}
+    >
+      <div
+        className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Close Button */}
         <button
           onClick={onClose}
+          aria-label="Tutup modal login"
           className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors z-10"
         >
           <X className="w-5 h-5" />

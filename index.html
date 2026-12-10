@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" class="dark" data-theme="dark">
+<html lang="id" class="light" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -20,7 +20,7 @@
       (function() {
         try {
           var saved = localStorage.getItem('faqih_theme');
-          var theme = saved || 'dark';
+          var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
           var root = document.documentElement;
           if (theme === 'light') {
             root.classList.remove('dark');

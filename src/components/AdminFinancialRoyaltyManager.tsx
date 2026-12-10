@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Book, RoyaltyRecord, BookProject, PublishingPackage, BookOrder, UserSession, SiteCMSConfig, InvoiceData, InvoiceItem } from '../types';
 import { INITIAL_ROYALTY_RECORDS, INITIAL_ORDERS } from '../data/mockData';
@@ -241,6 +242,154 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     }
   }, [manualInvoices]);
 
+  // Gabungkan riwayat invoice manual dari localStorage + orders (database/Firebase) agar seluruh invoice yang pernah dibuat selalu muncul
+  const combinedManualInvoices = useMemo<InvoiceData[]>(() => {
+    const byNumber = new Map<string, InvoiceData>();
+
+    (manualInvoices || []).forEach(inv => {
+      if (inv && inv.invoiceNumber) {
+        byNumber.set(inv.invoiceNumber, inv);
+      }
+    });
+
+    (orders || []).forEach(ord => {
+      if (!ord) return;
+      const invNum = ord.invoiceNumber || ord.id;
+      const isManualOrder =
+        (invNum && invNum.toUpperCase().includes('INV-MANUAL')) ||
+        (ord.notes && ord.notes.includes('Invoice Manual')) ||
+        Boolean(ord.invoiceSnapshot);
+
+      if (!isManualOrder || !invNum) return;
+
+      if (!byNumber.has(invNum)) {
+        if (ord.invoiceSnapshot) {
+          byNumber.set(invNum, ord.invoiceSnapshot);
+        } else {
+          const parsedDate = ord.createdAt
+            ? new Date(ord.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+            : new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+          const isPaidOrder = ['Paid', 'Completed', 'Shipped'].includes(ord.paymentStatus);
+          const mappedItems = (ord.items || []).map((it, idx) => ({
+            id: `item-${idx}`,
+            description: it.book?.title || 'Layanan Penerbitan & Cetak',
+            quantity: it.quantity || 1,
+            unitPrice: it.book?.price || ord.totalAmount || 0,
+            total: (it.quantity || 1) * (it.book?.price || ord.totalAmount || 0)
+          }));
+          const subtotal = ord.subtotal || mappedItems.reduce((s, i) => s + i.total, 0) || ord.totalAmount || 0;
+          const totalAmount = ord.grandTotal || ord.totalAmount || subtotal;
+          const discount = Math.max(0, subtotal - totalAmount);
+
+          byNumber.set(invNum, {
+            id: ord.id,
+            invoiceNumber: invNum,
+            invoiceDate: parsedDate,
+            verifiedDate: isPaidOrder ? parsedDate : undefined,
+            customerName: ord.customerName || 'Pelanggan / Penulis',
+            customerEmail: ord.customerEmail || '',
+            customerPhone: ord.customerPhone || '',
+            customerAddress: ord.shippingAddress && ord.shippingAddress !== '-' ? ord.shippingAddress : '',
+            paymentMethod: ord.paymentMethod || 'Transfer Bank',
+            paymentStatus: isPaidOrder ? 'LUNAS' : 'PENDING',
+            items: mappedItems.length > 0 ? mappedItems : [{
+              description: 'Layanan Penerbitan & Cetak',
+              quantity: 1,
+              unitPrice: totalAmount,
+              total: totalAmount
+            }],
+            subtotal,
+            discount,
+            totalAmount,
+            paymentType: 'CUSTOM_SERVICE',
+            bookTitle: ord.items?.[0]?.book?.title,
+            notes: ord.notes ? ord.notes.replace(/^Invoice Manual\s*\([^)]*\):\s*/i, '') : '',
+            createdAt: ord.createdAt
+          });
+        }
+      }
+    });
+
+    return Array.from(byNumber.values()).sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
+  }, [manualInvoices, orders]);
+
+  // Helper: Bangun InvoiceData dari baris transaksi Ledger Pembayaran Terverifikasi
+  const buildInvoiceFromTransaction = (tx: AutoIngestedTransaction): InvoiceData => {
+    const matchedManual = combinedManualInvoices.find(inv => inv.invoiceNumber === tx.invoiceNumber);
+    if (matchedManual) return matchedManual;
+
+    if (tx.rawOrder?.invoiceSnapshot) {
+      return tx.rawOrder.invoiceSnapshot;
+    }
+
+    const formattedDate = tx.date && !isNaN(new Date(tx.date).getTime())
+      ? new Date(tx.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+      : tx.date || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    if (tx.rawOrder) {
+      const ord = tx.rawOrder;
+      const items = (ord.items || []).map(it => ({
+        description: it.book?.title || tx.category,
+        quantity: it.quantity || 1,
+        unitPrice: it.book?.price || tx.grossAmount,
+        total: (it.quantity || 1) * (it.book?.price || tx.grossAmount)
+      }));
+      const subtotal = ord.subtotal || items.reduce((s, i) => s + i.total, 0) || tx.grossAmount;
+      const totalAmount = ord.grandTotal || ord.totalAmount || tx.grossAmount;
+      return {
+        id: ord.id,
+        invoiceNumber: tx.invoiceNumber,
+        invoiceDate: formattedDate,
+        verifiedDate: formattedDate,
+        customerName: ord.customerName || tx.payerName,
+        customerEmail: ord.customerEmail || tx.payerEmail,
+        customerPhone: ord.customerPhone || tx.payerPhone,
+        customerAddress: ord.shippingAddress && ord.shippingAddress !== '-' ? ord.shippingAddress : undefined,
+        paymentMethod: ord.paymentMethod || 'Transfer Bank',
+        paymentStatus: 'LUNAS',
+        items: items.length > 0 ? items : [{ description: tx.category, quantity: 1, unitPrice: totalAmount, total: totalAmount }],
+        subtotal,
+        discount: Math.max(0, subtotal - totalAmount),
+        totalAmount,
+        paymentType: 'STORE_ORDER',
+        bookTitle: ord.items?.[0]?.book?.title,
+        notes: ord.notes || tx.note
+      };
+    }
+
+    return {
+      id: tx.id,
+      invoiceNumber: tx.invoiceNumber,
+      invoiceDate: formattedDate,
+      verifiedDate: formattedDate,
+      customerName: tx.payerName,
+      customerEmail: tx.payerEmail,
+      customerPhone: tx.payerPhone,
+      customerAddress: tx.rawProject?.authorAddress,
+      paymentMethod: 'Transfer Bank / QRIS',
+      paymentStatus: 'LUNAS',
+      items: [
+        {
+          description: tx.category,
+          quantity: 1,
+          unitPrice: tx.grossAmount,
+          total: tx.grossAmount
+        }
+      ],
+      subtotal: tx.grossAmount,
+      discount: 0,
+      totalAmount: tx.grossAmount,
+      paymentType: tx.sourceType === 'paket_terbit' ? 'PUBLISHING_FEE' : tx.sourceType === 'cetak_penulis' ? 'AUTHOR_PRINT_ORDER' : 'STORE_ORDER',
+      bookTitle: tx.rawProject?.title,
+      projectNumber: tx.rawProject?.projectNumber,
+      notes: tx.note
+    };
+  };
+
   // Manual Invoice Creation & Editing State
   const [showManualInvoiceModal, setShowManualInvoiceModal] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
@@ -341,9 +490,9 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     });
   };
 
-  const handleDeleteManualInvoice = (invId?: string, invNum?: string) => {
+  const handleDeleteManualInvoice = async (invId?: string, invNum?: string) => {
     if (!invId && !invNum) return;
-    if (window.confirm(`Yakin ingin menghapus invoice #${invNum} dari riwayat?`)) {
+    if (await notify.confirm(`Yakin ingin menghapus invoice #${invNum} dari riwayat?`)) {
       setManualInvoices(prev => prev.filter(inv => inv.id !== invId && inv.invoiceNumber !== invNum));
       if (onUpdateOrders) {
         onUpdateOrders(orders.filter(o => o.invoiceNumber !== invNum));
@@ -351,31 +500,62 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     }
   };
 
-  const handleToggleInvoiceStatus = (invId?: string, currentStatus?: string) => {
+  const handleToggleInvoiceStatus = (invId?: string, currentStatus?: string, invNumber?: string) => {
     const isNowPending = (currentStatus || '').toUpperCase() === 'PENDING';
     const newStatus = isNowPending ? 'VERIFIED' : 'PENDING';
     const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    setManualInvoices(prev => prev.map(inv => {
-      if (inv.id === invId || inv.invoiceNumber === invId) {
-        return {
-          ...inv,
-          paymentStatus: newStatus as any,
-          verifiedDate: newStatus === 'VERIFIED' ? todayStr : undefined
-        };
+    const existsInLocal = manualInvoices.some(inv => inv.id === invId || inv.invoiceNumber === invId || (invNumber && inv.invoiceNumber === invNumber));
+    if (existsInLocal) {
+      setManualInvoices(prev => prev.map(inv => {
+        if (inv.id === invId || inv.invoiceNumber === invId || (invNumber && inv.invoiceNumber === invNumber)) {
+          return {
+            ...inv,
+            paymentStatus: newStatus as any,
+            verifiedDate: newStatus === 'VERIFIED' ? todayStr : undefined
+          };
+        }
+        return inv;
+      }));
+    } else {
+      const targetInv = combinedManualInvoices.find(inv => inv.id === invId || (invNumber && inv.invoiceNumber === invNumber));
+      if (targetInv) {
+        setManualInvoices(prev => [
+          {
+            ...targetInv,
+            paymentStatus: newStatus as any,
+            verifiedDate: newStatus === 'VERIFIED' ? todayStr : undefined
+          },
+          ...prev
+        ]);
       }
-      return inv;
-    }));
+    }
+
+    if (onUpdateOrders && invNumber) {
+      const updatedOrders = orders.map(o => {
+        if (o.invoiceNumber === invNumber) {
+          return {
+            ...o,
+            paymentStatus: (newStatus === 'PENDING' ? 'Pending' : 'Paid') as BookOrder['paymentStatus'],
+            invoiceSnapshot: o.invoiceSnapshot
+              ? { ...o.invoiceSnapshot, paymentStatus: newStatus as any, verifiedDate: newStatus === 'VERIFIED' ? todayStr : undefined }
+              : undefined
+          };
+        }
+        return o;
+      });
+      onUpdateOrders(updatedOrders);
+    }
   };
 
   const handleSubmitManualInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualInvoiceForm.customerName.trim()) {
-      alert('Silakan masukkan nama pelanggan / penulis.');
+      notify.alert('Silakan masukkan nama pelanggan / penulis.');
       return;
     }
     if (manualInvoiceForm.items.length === 0) {
-      alert('Silakan tambahkan minimal 1 item tagihan.');
+      notify.alert('Silakan tambahkan minimal 1 item tagihan.');
       return;
     }
 
@@ -420,18 +600,24 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     };
 
     if (editingInvoiceId) {
-      // Update existing record in history
-      setManualInvoices(prev => prev.map(inv => 
-        (inv.id === editingInvoiceId || inv.invoiceNumber === invoiceRecord.invoiceNumber) 
-          ? invoiceRecord 
-          : inv
-      ));
-      alert(`✓ Invoice #${invoiceRecord.invoiceNumber} berhasil diperbarui!`);
+      // Update existing record in history (or insert if it came from orders)
+      setManualInvoices(prev => {
+        const exists = prev.some(inv => inv.id === editingInvoiceId || inv.invoiceNumber === invoiceRecord.invoiceNumber);
+        if (exists) {
+          return prev.map(inv =>
+            (inv.id === editingInvoiceId || inv.invoiceNumber === invoiceRecord.invoiceNumber)
+              ? invoiceRecord
+              : inv
+          );
+        }
+        return [invoiceRecord, ...prev];
+      });
+      notify.alert(`✓ Invoice #${invoiceRecord.invoiceNumber} berhasil diperbarui!`);
     } else {
       // Add new record to history
       invoiceRecord.createdAt = new Date().toISOString();
       setManualInvoices(prev => [invoiceRecord, ...prev]);
-      alert(`✓ Invoice Manual #${invoiceRecord.invoiceNumber} berhasil diterbitkan dan disimpan ke riwayat!`);
+      notify.alert(`✓ Invoice Manual #${invoiceRecord.invoiceNumber} berhasil diterbitkan dan disimpan ke riwayat!`);
     }
 
     // Sync with order records if handler provided
@@ -473,16 +659,20 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       subtotal: invoiceRecord.subtotal,
       totalAmount: invoiceRecord.totalAmount,
       grandTotal: invoiceRecord.totalAmount,
-      items: [
-        {
-          book: dummyBook,
-          quantity: 1
-        }
-      ],
+      items: invoiceRecord.items.map((it, idx) => ({
+        book: {
+          ...dummyBook,
+          id: `custom-item-${idx}`,
+          title: it.description || dummyBook.title,
+          price: it.unitPrice
+        },
+        quantity: it.quantity || 1
+      })),
       paymentMethod: invoiceRecord.paymentMethod || 'Transfer Bank BCA',
       paymentStatus: invoiceRecord.paymentStatus === 'PENDING' ? 'Pending' : 'Paid',
-      createdAt: new Date().toISOString(),
-      notes: `Invoice Manual (${invoiceRecord.paymentType}): ${invoiceRecord.notes || ''}`
+      createdAt: invoiceRecord.createdAt || new Date().toISOString(),
+      notes: `Invoice Manual (${invoiceRecord.paymentType}): ${invoiceRecord.notes || ''}`,
+      invoiceSnapshot: invoiceRecord
     };
 
     if (onUpdateOrders) {
@@ -498,6 +688,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 
     setShowManualInvoiceModal(false);
     setEditingInvoiceId(null);
+    setActiveSubTab('manual_invoices');
     setInvoiceModalData(invoiceRecord);
   };
 
@@ -864,7 +1055,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 
   // Manual Invoices Filtered for Manual Invoices History Tab
   const filteredManualInvoices = useMemo(() => {
-    return (manualInvoices || []).filter(inv => {
+    return (combinedManualInvoices || []).filter(inv => {
       // Search
       if (manualInvoiceSearchQuery.trim()) {
         const q = manualInvoiceSearchQuery.toLowerCase();
@@ -893,7 +1084,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 
       return true;
     });
-  }, [manualInvoices, manualInvoiceSearchQuery, manualInvoiceStatusFilter, manualInvoiceTypeFilter]);
+  }, [combinedManualInvoices, manualInvoiceSearchQuery, manualInvoiceStatusFilter, manualInvoiceTypeFilter]);
 
   const manualInvoiceStats = useMemo(() => {
     const totalCount = filteredManualInvoices.length;
@@ -918,7 +1109,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expAmount || expAmount <= 0) {
-      alert('Silakan masukkan nominal pengeluaran yang valid');
+      notify.alert('Silakan masukkan nominal pengeluaran yang valid');
       return;
     }
     const newExp: CustomExpenseRecord = {
@@ -936,19 +1127,19 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     setShowExpenseModal(false);
     setExpRecipient('');
     setExpNote('');
-    alert('Pengeluaran operasional baru berhasil dicatat!');
+    notify.alert('Pengeluaran operasional baru berhasil dicatat!');
   };
 
-  const handleDeleteExpense = (expId: string) => {
-    if (window.confirm('Apakah Anda yakin ingin menghapus catatan pengeluaran ini?')) {
+  const handleDeleteExpense = async (expId: string) => {
+    if (await notify.confirm('Apakah Anda yakin ingin menghapus catatan pengeluaran ini?')) {
       const updated = customExpenses.filter(e => e.id !== expId);
       setCustomExpenses(updated);
       try { localStorage.setItem('faqih_custom_expenses', JSON.stringify(updated)); } catch (e) {}
     }
   };
 
-  const handleResetFinancialData = () => {
-    if (window.confirm('Apakah Anda yakin ingin meriset seluruh data mockup keuangan, royalti, dan pengeluaran ke kondisi awal bersih?')) {
+  const handleResetFinancialData = async () => {
+    if (await notify.confirm('Apakah Anda yakin ingin meriset seluruh data mockup keuangan, royalti, dan pengeluaran ke kondisi awal bersih?')) {
       try {
         localStorage.removeItem('faqih_custom_expenses');
         localStorage.removeItem('faqih_royalties');
@@ -957,7 +1148,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       setCustomExpenses(INITIAL_CUSTOM_EXPENSES);
       onUpdateRoyalties?.(INITIAL_ROYALTY_RECORDS);
       onUpdateOrders?.(INITIAL_ORDERS);
-      alert('Data mockup keuangan & royalti berhasil diriset ke kondisi bersih!');
+      notify.alert('Data mockup keuangan & royalti berhasil diriset ke kondisi bersih!');
     }
   };
 
@@ -992,7 +1183,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
 
     onUpdateRoyalties?.([newRec, ...(royalties || [])]);
     setShowAddModal(false);
-    alert('Rekam penjualan & royalti manual baru berhasil ditambahkan!');
+    notify.alert('Rekam penjualan & royalti manual baru berhasil ditambahkan!');
   };
 
   const handleExecutePayout = (recId: string) => {
@@ -1025,7 +1216,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
     }
 
     setSelectedRecordForPayout(null);
-    alert('Status pembayaran royalti berhasil diubah menjadi Lunas Ditransfer!');
+    notify.alert('Status pembayaran royalti berhasil diubah menjadi Lunas Ditransfer!');
   };
 
   // Export Financial Ledger CSV
@@ -1069,9 +1260,13 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
       <div className="hidden print:block space-y-4 p-8 bg-white text-black text-left">
         <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
           <div>
-            <h1 className="text-2xl font-serif font-black uppercase tracking-wider text-slate-900">CV FAQIH KARYA PUBLISHING</h1>
+            <h1 className="text-2xl font-serif font-black uppercase tracking-wider text-slate-900">
+              {siteCMS?.companyLegalName || 'CV FAQIH KARYA PUBLISHING'}
+            </h1>
             <p className="text-xs text-slate-600 font-mono">Penerbitan Buku, Cetak, Percetakan & Layanan Self Publishing Resmi Perpusnas RI</p>
-            <p className="text-xs text-slate-600">Alamat: Jl. Redaksi Utama No. 88, Yogyakarta | Telp/WA: 0812-3456-7890</p>
+            <p className="text-xs text-slate-600">
+              Alamat: {siteCMS?.address || siteCMS?.footerAddress || 'Jl. Kebun Sari, Kompleks Kampung Peradaban, Ruko No.3, Petobo, Palu Selatan, Palu, Sulawesi Tengah'} | Telp/WA: {siteCMS?.whatsappNumber || siteCMS?.phone || '085155317760'}
+            </p>
           </div>
           <div className="text-right">
             <span className="px-3 py-1 bg-slate-100 border border-slate-300 text-xs font-bold uppercase rounded">LAPORAN KEUANGAN RESMI</span>
@@ -1194,7 +1389,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
             { id: 'overview', label: 'Ringkasan Eksekutif', icon: PieChart, superOnly: true },
             { id: 'income_statement', label: 'Laba Rugi (P&L)', icon: FileText, superOnly: true },
             { id: 'cash_flow', label: 'Arus Kas', icon: Landmark, superOnly: true },
-            { id: 'manual_invoices', label: 'Riwayat Invoice Manual', icon: FileCheck, badge: manualInvoices.length },
+            { id: 'manual_invoices', label: 'Riwayat Invoice Manual', icon: FileCheck, badge: combinedManualInvoices.length },
             { id: 'expense_ledger', label: 'Pengeluaran (OpEx)', icon: ArrowDownRight, superOnly: true, badge: customExpenses.length },
             { id: 'auto_ledger', label: 'Pembayaran Terverifikasi', icon: Receipt, badge: filteredAutoTransactions.length },
             { id: 'royalty_ledger', label: 'Royalti Penulis', icon: Wallet }
@@ -1754,7 +1949,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   <th className="py-3.5 px-4">Tanggal</th>
                   <th className="py-3.5 px-4">Nominal</th>
                   <th className="py-3.5 px-4">Verifikasi</th>
-                  <th className="py-3.5 px-4 text-right">Aksi Bukti</th>
+                  <th className="py-3.5 px-4 text-right">Aksi Invoice & Bukti</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
@@ -1767,7 +1962,17 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                 ) : (
                   filteredAutoTransactions.map(tx => (
                     <tr key={tx.id} className="hover:bg-slate-800/40 transition-all">
-                      <td className="py-3.5 px-4 font-mono text-amber-300 font-semibold">{tx.invoiceNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-amber-300 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceModalData(buildInvoiceFromTransaction(tx))}
+                          className="text-left hover:underline flex items-center gap-1"
+                          title="Klik untuk melihat & mengunduh Invoice (PDF / Gambar)"
+                        >
+                          <span>{tx.invoiceNumber}</span>
+                          <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
+                        </button>
+                      </td>
                       <td className="py-3.5 px-4">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
                           tx.sourceType === 'paket_terbit' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' :
@@ -1793,28 +1998,38 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {tx.receiptUrl ? (
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setInvoiceModalData(buildInvoiceFromTransaction(tx))}
+                            className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-bold transition-all flex items-center gap-1"
+                            title="Lihat Invoice & Unduh PDF / Gambar"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>PDF / Gambar</span>
+                          </button>
+
+                          {tx.receiptUrl && (
                             <button
+                              type="button"
                               onClick={() => setSelectedReceiptUrl(tx.receiptUrl || null)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold transition-all flex items-center gap-1.5"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-bold transition-all flex items-center gap-1"
+                              title="Lihat Lampiran Bukti Transfer"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>Lihat Bukti</span>
+                              <span>Bukti</span>
                             </button>
-                          ) : (
-                            <span className="text-slate-500 text-[10px] italic">Tidak ada lampiran</span>
                           )}
 
                           <button
-                            onClick={() => {
-                              if (confirm(`Apakah Anda yakin ingin menghapus transaksi keuangan ${tx.invoiceNumber} (${tx.payerName}) ini secara manual?`)) {
+                            onClick={async () => {
+                              if (await notify.confirm(`Apakah Anda yakin ingin menghapus transaksi keuangan ${tx.invoiceNumber} (${tx.payerName}) ini secara manual?`)) {
                                 if (tx.rawOrder && onDeleteOrder) {
                                   onDeleteOrder(tx.rawOrder.id);
                                 } else if (onDeleteRoyalty && tx.id) {
                                   onDeleteRoyalty(tx.id);
                                 } else {
-                                  alert('Transaksi berhasil dihapus.');
+                                  notify.alert('Transaksi berhasil dihapus.');
                                 }
                               }
                             }}
@@ -2046,7 +2261,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                   Modul Invoice Manual
                 </span>
                 <span className="text-slate-400 text-xs font-medium">
-                  • {manualInvoices.length} Invoice Tersimpan
+                  • {combinedManualInvoices.length} Invoice Tersimpan
                 </span>
               </div>
               <h3 className="font-serif text-xl font-bold text-white flex items-center gap-2">
@@ -2266,7 +2481,7 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                         {/* Status & Payment Method */}
                         <td className="py-3.5 px-4">
                           <button
-                            onClick={() => handleToggleInvoiceStatus(inv.id, inv.paymentStatus)}
+                            onClick={() => handleToggleInvoiceStatus(inv.id, inv.paymentStatus, inv.invoiceNumber)}
                             title="Klik untuk mengubah status (Lunas / Pending)"
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-all hover:scale-105 ${
                               isPaid 
@@ -2286,14 +2501,14 @@ export const AdminFinancialRoyaltyManager: React.FC<AdminFinancialRoyaltyManager
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             
-                            {/* View / Print / PDF Trigger */}
+                            {/* View / Print / PDF / Image Trigger */}
                             <button
                               onClick={() => setInvoiceModalData(inv)}
                               className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-xs font-bold flex items-center gap-1 border border-sky-500/30 transition-all"
-                              title="Lihat Invoice & Unduh PDF"
+                              title="Lihat Invoice & Unduh PDF / Gambar"
                             >
                               <FileText className="w-3.5 h-3.5" />
-                              <span>Lihat / PDF</span>
+                              <span>PDF / Gambar</span>
                             </button>
 
                             {/* Edit Invoice */}

@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import React, { useState, useMemo } from 'react';
 import { BookProject, BookProjectStatus, UserSession, ProjectStageHistory, ProjectChatMessage, SiteCMSConfig, RoyaltyRecord, PublishingPackage, BookOrder, Book } from '../types';
 import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService';
@@ -88,10 +89,10 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   );
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
-    authorProjects[0]?.id || projects[0]?.id || ''
+    authorProjects[0]?.id || ''
   );
 
-  const activeProject = authorProjects.find(p => p.id === selectedProjectId) || authorProjects[0] || projects[0];
+  const activeProject = authorProjects.find(p => p.id === selectedProjectId) || authorProjects[0] || null;
 
   // Calculate Royalty Statistics for current author matching email, name, or project titles
   const authorRoyaltyRecords = useMemo(() => {
@@ -265,7 +266,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editAuthorName || !editAuthorEmail) {
-      alert('Nama Penulis dan Email wajib diisi.');
+      notify.alert('Nama Penulis dan Email wajib diisi.');
       return;
     }
 
@@ -461,7 +462,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     return idx >= 0 ? idx : 0;
   };
 
-  const currentStepIdx = getCurrentStepIndex(activeProject.status);
+  const currentStepIdx = activeProject ? getCurrentStepIndex(activeProject.status) : 0;
 
   // Author approval actions
   const handleApproveDocument = (type: 'cover' | 'layout') => {
@@ -500,7 +501,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     }
 
     onUpdateProjectDetails(updated);
-    alert(`Terima kasih! Persetujuan (ACC) draf ${type === 'cover' ? 'Cover' : 'Layout'} Anda telah tercatat.`);
+    notify.alert(`Terima kasih! Persetujuan (ACC) draf ${type === 'cover' ? 'Cover' : 'Layout'} Anda telah tercatat.`);
   };
 
   // Author revision request
@@ -538,14 +539,14 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     onUpdateProjectDetails(updated);
     setShowRevisionModal(null);
     setRevisionNote('');
-    alert(`Catatan revisi ${type === 'cover' ? 'Cover' : 'Layout'} berhasil dikirim ke tim Redaksi Faqih Publishing.`);
+    notify.alert(`Catatan revisi ${type === 'cover' ? 'Cover' : 'Layout'} berhasil dikirim ke tim Redaksi Faqih Publishing.`);
   };
 
   // Upload Surat Pernyataan Keaslian Karya (Dengan Masa Simpan Retensi 3 Bulan)
   const handleSaveStatementDocument = async () => {
     if (!activeProject || !onUpdateProjectDetails) return;
     if (!statementFile) {
-      alert('Silakan pilih file Surat Pernyataan Keaslian Karya (PDF/Word/Gambar) terlebih dahulu.');
+      notify.alert('Silakan pilih file Surat Pernyataan Keaslian Karya (PDF/Word/Gambar) terlebih dahulu.');
       return;
     }
 
@@ -562,10 +563,10 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
       };
       onUpdateProjectDetails(updatedProject);
       setStatementFile(null);
-      alert('✓ Berhasil mengunggah Surat Pernyataan Keaslian Karya!\nDokumen tersimpan aman di server redaksi dengan masa retensi aktif maksimal 3 bulan (90 hari).');
+      notify.alert('✓ Berhasil mengunggah Surat Pernyataan Keaslian Karya!\nDokumen tersimpan aman di server redaksi dengan masa retensi aktif maksimal 3 bulan (90 hari).');
     } catch (err) {
       console.error('Error uploading statement document:', err);
-      alert('Gagal mengunggah file. Silakan coba lagi.');
+      notify.alert('Gagal mengunggah file. Silakan coba lagi.');
     } finally {
       setIsUploadingStatement(false);
     }
@@ -615,7 +616,7 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
   // Upload Publishing Fee Receipt
   const handleUploadPubFeeReceipt = async () => {
     if (!activeProject || !pubFeeFile || !onUpdateProjectDetails) {
-      alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
+      notify.alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
       return;
     }
 
@@ -653,10 +654,10 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
 
       onUpdateProjectDetails(updated);
       setPubFeeFile(null);
-      alert('Bukti transfer pembayaran paket penerbitan berhasil diunggah! Redaksi akan memverifikasi.');
+      notify.alert('Bukti transfer pembayaran paket penerbitan berhasil diunggah! Redaksi akan memverifikasi.');
     } catch (err) {
       console.error(err);
-      alert('Gagal mengunggah bukti transfer.');
+      notify.alert('Gagal mengunggah bukti transfer.');
     } finally {
       setIsUploadingPubFee(false);
     }
@@ -667,17 +668,17 @@ export const AuthorDashboard: React.FC<AuthorDashboardProps> = ({
     if (!activeProject || !onUpdateProjectDetails) return;
 
     if (!combinedPaymentFile) {
-      alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
+      notify.alert('Silakan pilih file/foto bukti transfer pembayaran terlebih dahulu.');
       return;
     }
 
     if (combinedCopiesInput < 1) {
-      alert('Jumlah eksemplar tambahan minimal 1 kopi.');
+      notify.alert('Jumlah eksemplar tambahan minimal 1 kopi.');
       return;
     }
 
     if (!combinedShippingAddress.trim()) {
-      alert('Silakan isi alamat lengkap pengiriman buku cetak.');
+      notify.alert('Silakan isi alamat lengkap pengiriman buku cetak.');
       return;
     }
 
@@ -736,10 +737,10 @@ Bukti transfer kombinasi telah terlampir. Mohon verifikasi oleh tim Keuangan & R
 
       onUpdateProjectDetails(updated);
       setCombinedPaymentFile(null);
-      alert('Bukti transfer pembayaran kombinasi (Biaya Paket + Cetak Buku + Ongkir) berhasil diunggah dalam 1 kali kirim! Redaksi akan memverifikasi.');
+      notify.alert('Bukti transfer pembayaran kombinasi (Biaya Paket + Cetak Buku + Ongkir) berhasil diunggah dalam 1 kali kirim! Redaksi akan memverifikasi.');
     } catch (err) {
       console.error(err);
-      alert('Gagal mengunggah bukti transfer kombinasi.');
+      notify.alert('Gagal mengunggah bukti transfer kombinasi.');
     } finally {
       setIsUploadingCombined(false);
     }
@@ -750,17 +751,17 @@ Bukti transfer kombinasi telah terlampir. Mohon verifikasi oleh tim Keuangan & R
     if (!activeProject || !onUpdateProjectDetails) return;
 
     if (authorCopiesInput < 1) {
-      alert('Jumlah eksemplar minimal 1 kopi.');
+      notify.alert('Jumlah eksemplar minimal 1 kopi.');
       return;
     }
 
     if (!authorPrintAddressInput.trim()) {
-      alert('Silakan masukkan alamat lengkap pengiriman buku cetak.');
+      notify.alert('Silakan masukkan alamat lengkap pengiriman buku cetak.');
       return;
     }
 
     if (!printFeeFile && !activeProject.authorPrintOrderReceiptUrl) {
-      alert('Silakan sertakan foto/file bukti transfer pembayaran cetak.');
+      notify.alert('Silakan sertakan foto/file bukti transfer pembayaran cetak.');
       return;
     }
 
@@ -811,14 +812,48 @@ Alamat Pengiriman: "${authorPrintAddressInput}". Bukti transfer telah terlampir.
 
       onUpdateProjectDetails(updated);
       setPrintFeeFile(null);
-      alert('Order cetak khusus penulis & bukti transfer berhasil dikirimkan ke redaksi!');
+      notify.alert('Order cetak khusus penulis & bukti transfer berhasil dikirimkan ke redaksi!');
     } catch (err) {
       console.error(err);
-      alert('Gagal mengirimkan order cetak.');
+      notify.alert('Gagal mengirimkan order cetak.');
     } finally {
       setIsUploadingPrintFee(false);
     }
   };
+
+  if (!activeProject) {
+    return (
+      <div className="py-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto animate-fadeIn">
+        <div className="p-8 rounded-3xl bg-slate-900 border border-slate-800 text-center space-y-5 shadow-2xl">
+          <div className="w-16 h-16 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-400 flex items-center justify-center mx-auto">
+            <BookOpen className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-serif text-2xl font-bold text-white">Belum Ada Proyek Naskah Terdaftar</h2>
+            <p className="text-sm text-slate-400 max-w-md mx-auto">
+              Akun Anda belum memiliki proyek naskah aktif. Silakan kirim naskah pertama Anda atau hubungi redaksi jika nomor proyek belum muncul.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              onClick={() => onNavigate('submit-manuscript')}
+              className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all"
+            >
+              <Send className="w-4 h-4" />
+              <span>Kirim Naskah Sekarang</span>
+            </button>
+            <button
+              onClick={onLogout}
+              className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 flex items-center gap-2 transition-all"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fadeIn">

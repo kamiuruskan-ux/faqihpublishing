@@ -40,6 +40,15 @@ export const CartModal: React.FC<CartModalProps> = ({
   const list = rawCartItems || rawItems || [];
   const handleCheckout = onCheckout || onProceedToCheckout || (() => {});
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const subtotal = list.reduce((acc, item) => {
@@ -50,8 +59,17 @@ export const CartModal: React.FC<CartModalProps> = ({
   const totalItemsCount = list.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-end p-0 sm:p-4">
-      <div className="bg-slate-900 border-l sm:border border-slate-800 w-full sm:max-w-md h-full sm:h-[92vh] sm:rounded-3xl flex flex-col shadow-2xl relative animate-slideInRight">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-end p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Keranjang Belanja"
+      onClick={onClose}
+    >
+      <div
+        className="bg-slate-900 border-l sm:border border-slate-800 w-full sm:max-w-md h-full sm:h-[92vh] sm:rounded-3xl flex flex-col shadow-2xl relative animate-slideInRight"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
         <div className="p-5 border-b border-slate-800 bg-slate-950 flex items-center justify-between sm:rounded-t-3xl">
@@ -72,6 +90,7 @@ export const CartModal: React.FC<CartModalProps> = ({
 
           <button
             onClick={onClose}
+            aria-label="Tutup keranjang belanja"
             className="p-2 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />

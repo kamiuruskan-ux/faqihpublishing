@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import React, { useState } from 'react';
 import { CartItem, BookOrder, SiteCMSConfig } from '../types';
 import { uploadToStorage } from '../lib/storageService';
@@ -41,8 +42,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const list = rawCartItems || rawItems || [];
 
   const cleanWaNumber = (siteCMS?.whatsappNumber || siteCMS?.phone || '6281234567890').replace(/\D/g, '') || '6281234567890';
-
-  if (!isOpen) return null;
 
   // Form State
   const [customerName, setCustomerName] = useState('');
@@ -145,9 +144,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   // Recalculate shipping cost automatically when address or courier changes
   React.useEffect(() => {
+    if (!isOpen) return;
     const cost = calculateShippingFee(courier, province, city, kelurahan);
     setShippingCost(cost);
-  }, [courier, province, city, kelurahan]);
+  }, [isOpen, courier, province, city, kelurahan]);
+
+  if (!isOpen) return null;
 
   const subtotal = list.reduce((acc, item) => {
     const price = item.book.discountPrice || item.book.price;
@@ -164,7 +166,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const handleCreateOrder = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName || !customerPhone || !shippingAddress || !city) {
-      alert('Mohon isi nama lengkap, nomor WhatsApp, dan alamat pengiriman!');
+      notify.alert('Mohon isi nama lengkap, nomor WhatsApp, dan alamat pengiriman!');
       return;
     }
 
@@ -609,7 +611,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       if (e.target.files && e.target.files[0]) {
                         const file = e.target.files[0];
                         try {
-                          alert("Mengunggah bukti transfer...");
+                          notify.alert("Mengunggah bukti transfer...");
                           const url = await uploadToStorage(file, `payments/order_${completedOrder.id}_${Date.now()}_${file.name}`);
                           const updated = {
                             ...completedOrder,
@@ -621,10 +623,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           if (onCompleteOrder) {
                             onCompleteOrder(updated);
                           }
-                          alert("✓ Bukti transfer pembayaran berhasil diunggah!");
+                          notify.alert("✓ Bukti transfer pembayaran berhasil diunggah!");
                         } catch (err) {
                           console.error(err);
-                          alert("Gagal mengunggah bukti transfer.");
+                          notify.alert("Gagal mengunggah bukti transfer.");
                         }
                       }
                     }}

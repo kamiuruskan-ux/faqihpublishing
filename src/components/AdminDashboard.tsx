@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import React, { useState, useEffect } from 'react';
 import { BookProject, BookProjectStatus, Book, Author, ViewMode, SiteCMSConfig, PublishingPackage, CMSFeatureItem, CMSNavItem, UserSession, Article, BookOrder, Testimonial } from '../types';
 import { DEFAULT_SITE_CMS, INITIAL_ARTICLES, INITIAL_TESTIMONIALS, INITIAL_PACKAGES } from '../data/mockData';
@@ -352,8 +353,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCmsForm(prev => ({ ...prev, workflowSteps: steps }));
   };
 
-  const handleResetWorkflowSteps = () => {
-    if (confirm('Apakah Anda yakin ingin mengembalikan alur penerbitan ke 11 tahap standar default?')) {
+  const handleResetWorkflowSteps = async () => {
+    if (await notify.confirm('Apakah Anda yakin ingin mengembalikan alur penerbitan ke 11 tahap standar default?')) {
       setCmsForm(prev => ({ ...prev, workflowSteps: DEFAULT_SITE_CMS.workflowSteps }));
     }
   };
@@ -410,7 +411,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
     onUpdateProjectDetails(updated);
     setSelectedProject(updated);
-    alert(`Detail proyek #${updated.projectNumber}, tagihan paket & password akun penulis berhasil disimpan!`);
+    notify.alert(`Detail proyek #${updated.projectNumber}, tagihan paket & password akun penulis berhasil disimpan!`);
   };
 
   // Package Management Handlers
@@ -460,8 +461,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setPackageSaveMsg(''), 3500);
   };
 
-  const handleDeletePackage = (pkgId: string) => {
-    if (confirm('Apakah Anda yakin ingin menghapus paket penerbitan ini?')) {
+  const handleDeletePackage = async (pkgId: string) => {
+    if (await notify.confirm('Apakah Anda yakin ingin menghapus paket penerbitan ini?')) {
       setLocalPackages(prev => {
         const updated = prev.filter(p => p.id !== pkgId).map((p, idx) => ({ ...p, order: idx }));
         if (onUpdatePackages) onUpdatePackages(updated);
@@ -533,7 +534,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSaveArticle = () => {
     if (!editingArticle || !editingArticle.title.trim()) {
-      alert('Judul artikel wajib diisi!');
+      notify.alert('Judul artikel wajib diisi!');
       return;
     }
     const slug = editingArticle.slug || editingArticle.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -547,11 +548,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
     setIsArticleModalOpen(false);
     setEditingArticle(null);
-    alert('Artikel berhasil disimpan dan langsung tayang di website!');
+    notify.alert('Artikel berhasil disimpan dan langsung tayang di website!');
   };
 
-  const handleDeleteArticle = (artId: string) => {
-    if (confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
+  const handleDeleteArticle = async (artId: string) => {
+    if (await notify.confirm('Apakah Anda yakin ingin menghapus artikel ini?')) {
       setLocalArticles(prev => {
         const next = prev.filter(a => a.id !== artId);
         if (onUpdateArticles) onUpdateArticles(next);
@@ -560,8 +561,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleAddPackageFeature = (pkgId: string) => {
-    const feat = prompt('Masukkan benefit / fasilitas paket baru:');
+  const handleAddPackageFeature = async (pkgId: string) => {
+    const feat = await notify.prompt('Masukkan benefit / fasilitas paket baru:', '', { title: 'Tambah Fasilitas Paket' });
     if (feat) {
       setLocalPackages(prev => prev.map(p => {
         if (p.id === pkgId) {
@@ -779,7 +780,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       setCmsForm(siteCMS);
-                      alert('Form CMS dikembalikan ke data awal!');
+                      notify.alert('Form CMS dikembalikan ke data awal!');
                     }}
                     className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-all flex items-center gap-1.5"
                   >
@@ -1011,13 +1012,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             const file = e.target.files?.[0];
                             if (!file) return;
                             try {
-                              alert("Mengunggah logo & favicon...");
+                              notify.alert("Mengunggah logo & favicon...");
                               const url = await uploadToStorage(file, `logos/${Date.now()}_${file.name}`);
                               setCmsForm({ ...cmsForm, logoUrl: url, faviconUrl: url });
-                              alert("Logo & Favicon berhasil diunggah! Klik Simpan Perubahan CMS untuk menerapkan.");
+                              notify.alert("Logo & Favicon berhasil diunggah! Klik Simpan Perubahan CMS untuk menerapkan.");
                             } catch (err) {
                               console.error(err);
-                              alert("Gagal mengunggah logo.");
+                              notify.alert("Gagal mengunggah logo.");
                             }
                           }}
                         />
@@ -1221,13 +1222,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               const file = e.target.files?.[0];
                               if (!file) return;
                               try {
-                                alert("Mengunggah gambar QRIS...");
+                                notify.alert("Mengunggah gambar QRIS...");
                                 const url = await uploadToStorage(file, `qris/${Date.now()}_${file.name}`);
                                 setCmsForm({ ...cmsForm, qrisImageUrl: url });
-                                alert("Gambar QRIS berhasil diunggah! Klik Simpan Perubahan CMS di bawah untuk menerapkan.");
+                                notify.alert("Gambar QRIS berhasil diunggah! Klik Simpan Perubahan CMS di bawah untuk menerapkan.");
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah gambar QRIS.");
+                                notify.alert("Gagal mengunggah gambar QRIS.");
                               }
                             }}
                           />
@@ -3055,7 +3056,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onClick={() => {
                             const generated = `pass-${Math.floor(100000 + Math.random() * 900000)}`;
                             setEditAuthorPassword(generated);
-                            alert(`🔑 Password Penulis berhasil direset ke: ${generated}\n\nPastikan untuk menyimpan perubahan proyek dan menginformasikan ke penulis.`);
+                            notify.alert(`🔑 Password Penulis berhasil direset ke: ${generated}\n\nPastikan untuk menyimpan perubahan proyek dan menginformasikan ke penulis.`);
                           }}
                           className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
                         >
@@ -3185,8 +3186,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div className="flex flex-wrap items-center gap-3">
                   <button
-                    onClick={() => {
-                      if (confirm('Kembalikan pengurutan & data paket terbit ke urutan semula (Paket Hemat, Paket Reguler, Paket Premium)?')) {
+                    onClick={async () => {
+                      if (await notify.confirm('Kembalikan pengurutan & data paket terbit ke urutan semula (Paket Hemat, Paket Reguler, Paket Premium)?')) {
                         setLocalPackages(INITIAL_PACKAGES);
                         if (onUpdatePackages) {
                           onUpdatePackages(INITIAL_PACKAGES);
@@ -4102,7 +4103,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       if (Array.isArray(central.royalties) && onUpdateRoyalties) onUpdateRoyalties(central.royalties);
                       if (Array.isArray(central.articles) && onUpdateArticles) onUpdateArticles(central.articles);
                       if (Array.isArray(central.orders) && onUpdateOrders) onUpdateOrders(central.orders);
-                      alert('✅ Data berhasil diperbarui langsung dari Firebase Firestore!');
+                      notify.alert('✅ Data berhasil diperbarui langsung dari Firebase Firestore!');
                     }
                   }}
                   className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all"
@@ -4304,7 +4305,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     type="button"
                     onClick={() => {
                       if (!newAdminPass.trim()) {
-                        alert('Password tidak boleh kosong!');
+                        notify.alert('Password tidak boleh kosong!');
                         return;
                       }
                       const updatedCMS = { ...cmsForm, adminPassword: newAdminPass };
@@ -4313,7 +4314,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onUpdateSiteCMS(updatedCMS);
                       }
                       setShowAdminPasswordModal(false);
-                      alert(`✅ Password Admin Redaksi berhasil diperbarui menjadi: ${newAdminPass}`);
+                      notify.alert(`✅ Password Admin Redaksi berhasil diperbarui menjadi: ${newAdminPass}`);
                     }}
                     className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20"
                   >

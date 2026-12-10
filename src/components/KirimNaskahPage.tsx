@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import { uploadToStorage, uploadFileWithRetention } from '../lib/storageService';
 import { downloadSuratKeaslianDoc } from '../lib/documentGenerator';
 import React, { useState, useEffect } from 'react';
@@ -32,6 +33,7 @@ interface KirimNaskahPageProps {
   userSession?: UserSession;
   projects?: BookProject[];
   packages?: PublishingPackage[];
+  initialPackage?: string;
 }
 
 export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
@@ -40,7 +42,8 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   siteCMS,
   userSession,
   projects = [],
-  packages = []
+  packages = [],
+  initialPackage
 }) => {
   const availablePackages = packages && packages.length > 0 ? packages : INITIAL_PACKAGES;
 
@@ -113,14 +116,21 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
   const [synopsis, setSynopsis] = useState('');
 
   const [selectedPackage, setSelectedPackage] = useState<string>(() => {
+    if (initialPackage && availablePackages.some(p => p.name === initialPackage)) {
+      return initialPackage;
+    }
     return availablePackages[0]?.name || 'Paket Reguler';
   });
 
   useEffect(() => {
+    if (initialPackage && availablePackages.some(p => p.name === initialPackage)) {
+      setSelectedPackage(initialPackage);
+      return;
+    }
     if (availablePackages.length > 0 && !availablePackages.some(p => p.name === selectedPackage)) {
       setSelectedPackage(availablePackages[0].name);
     }
-  }, [availablePackages]);
+  }, [availablePackages, initialPackage]);
 
   const [publishingType, setPublishingType] = useState<string>('ISBN_QRCBN');
   const [fileName, setFileName] = useState('');
@@ -171,7 +181,9 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
 
   const handleSubmitManuscript = (e: React.FormEvent) => {
     e.preventDefault();
-    const projNo = `AKS-2026-${Math.floor(100 + Math.random() * 900)}`;
+    const currentYear = new Date().getFullYear();
+    const uniqueSuffix = `${Date.now().toString().slice(-3)}${Math.floor(10 + Math.random() * 90)}`;
+    const projNo = `AKS-${currentYear}-${uniqueSuffix}`;
     setGeneratedProjectNo(projNo);
 
     const chosenPkgObj = availablePackages.find(p => p.name === selectedPackage);
@@ -838,14 +850,14 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                       if (e.target.files && e.target.files[0]) {
                         const file = e.target.files[0];
                         try {
-                          alert("Mengunggah naskah...");
+                          notify.alert("Mengunggah naskah...");
                           const url = await uploadToStorage(file, `naskah/${Date.now()}_${file.name}`);
                           setFileName(file.name);
                           setUploadedManuscriptUrl(url);
-                          alert("Upload naskah berhasil!");
+                          notify.alert("Upload naskah berhasil!");
                         } catch (err) {
                           console.error(err);
-                          alert("Gagal mengunggah file.");
+                          notify.alert("Gagal mengunggah file.");
                         }
                       }
                     }}
@@ -948,10 +960,10 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                                 setSuratKeaslianFileName(uploadRes.fileName || file.name);
                                 setSuratKeaslianUploadedAt(uploadRes.uploadedAt);
                                 setSuratKeaslianExpiresAt(uploadRes.expiresAt);
-                                alert(`✓ Berhasil mengunggah Surat Pernyataan!\nDokumen tersimpan aman dengan masa simpan aktif 3 bulan (90 hari).`);
+                                notify.alert(`✓ Berhasil mengunggah Surat Pernyataan!\nDokumen tersimpan aman dengan masa simpan aktif 3 bulan (90 hari).`);
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah file. Silakan coba lagi.");
+                                notify.alert("Gagal mengunggah file. Silakan coba lagi.");
                               } finally {
                                 setIsUploadingSurat(false);
                               }
@@ -1073,7 +1085,7 @@ export const KirimNaskahPage: React.FC<KirimNaskahPageProps> = ({
                     onClick={() => {
                       const creds = `KREDENSIAL LOGIN PORTAL PENULIS CV FAQIH KARYA PUBLISHING:\n- ID Proyek / Kode Akses: ${generatedProjectNo}\n- Email: ${email}\n- Password: ${authorPassword || '123456'}\n- Judul Naskah: ${bookTitle}\n\nGunakan Email/ID dan Password di atas untuk login di Portal Penulis.`;
                       navigator.clipboard.writeText(creds);
-                      alert(`✅ Kredensial Login Berhasil Disalin!\n\n${creds}`);
+                      notify.alert(`✅ Kredensial Login Berhasil Disalin!\n\n${creds}`);
                     }}
                     className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-semibold text-[11px] transition-colors flex items-center justify-center gap-1.5"
                   >

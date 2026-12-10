@@ -108,12 +108,17 @@ app.get("/api/data", async (req, res) => {
       ]);
       
       if (booksData.length > 0 || projectsData.length > 0) {
+        const safeProjects = projectsData.map(({ authorPassword, ...rest }: any) => rest);
+        const rawCms = cmsData[0] ? { ...(cmsData[0] as any) } : null;
+        if (rawCms && rawCms.adminPassword) {
+          delete rawCms.adminPassword;
+        }
         return res.json({
           books: booksData,
-          projects: projectsData,
+          projects: safeProjects,
           packages: packagesData,
           royalties: royaltiesData,
-          cms: cmsData[0] || null
+          cms: rawCms
         });
       }
     }
@@ -124,6 +129,9 @@ app.get("/api/data", async (req, res) => {
       if (safeStored.cms && safeStored.cms.adminPassword) {
         const { adminPassword, ...safeCms } = safeStored.cms;
         safeStored.cms = safeCms;
+      }
+      if (Array.isArray(safeStored.projects)) {
+        safeStored.projects = safeStored.projects.map(({ authorPassword, ...rest }: any) => rest);
       }
       return res.json(safeStored);
     }
@@ -253,11 +261,12 @@ app.post("/api/admin/login", (req, res) => {
 
     const stored = loadServerStorage() || {};
     const configuredPass = stored.cms?.adminPassword || process.env.ADMIN_PASSWORD || "admin";
+    const configuredSuperAdminPass = process.env.SUPERADMIN_PASSWORD || configuredPass;
 
     const isSuperAdmin = (cleanEmail === "superadmin@faqihpublishing.com" || cleanEmail === "superadmin") &&
-      (cleanPass === configuredPass || cleanPass === "superadmin123" || cleanPass === "superadmin");
+      (cleanPass === configuredSuperAdminPass);
 
-    const isAdmin = (cleanEmail === "admin@faqihpublishing.com" || cleanEmail === "admin" || !cleanEmail) &&
+    const isAdmin = (cleanEmail === "admin@faqihpublishing.com" || cleanEmail === "admin") &&
       (cleanPass === configuredPass);
 
     if (isSuperAdmin) {
@@ -273,6 +282,47 @@ app.post("/api/admin/login", (req, res) => {
   }
 });
 
+// Author Authentication Endpoint (server-side verification without exposing passwords)
+app.post("/api/author/login", (req, res) => {
+  try {
+    const { identifier, password } = req.body;
+    const cleanInput = String(identifier || "").trim().toLowerCase();
+    const cleanPass = String(password || "").trim();
+
+    if (!cleanInput || !cleanPass) {
+      return res.status(400).json({ success: false, error: "Email/Nomor Proyek dan kata sandi wajib diisi." });
+    }
+
+    const stored = loadServerStorage() || {};
+    const allProjects = Array.isArray(stored.projects) ? stored.projects : [];
+    const match = allProjects.find((p: any) =>
+      String(p.projectNumber || "").toLowerCase() === cleanInput ||
+      String(p.authorEmail || "").toLowerCase() === cleanInput
+    );
+
+    if (!match) {
+      return res.status(404).json({ success: false, error: "Akun Penulis / Nomor Proyek tidak ditemukan." });
+    }
+
+    const expectedPassword = String(match.authorPassword || "123456");
+    if (cleanPass !== expectedPassword) {
+      return res.status(401).json({ success: false, error: "Kata sandi yang Anda masukkan salah." });
+    }
+
+    return res.json({
+      success: true,
+      session: {
+        role: "author",
+        email: match.authorEmail,
+        authorName: match.authorName,
+        projectNumber: match.projectNumber
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Initialize Gemini API lazily
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -282,9 +332,24 @@ function getGeminiClient() {
   return new GoogleGenAI({ apiKey });
 }
 
-// API Health
+// API Health & Bounded Client Error Logger
 app.post("/api/log-error", (req, res) => {
-  import("fs").then(fs => fs.appendFileSync("client_errors.log", JSON.stringify(req.body) + "\n"));
+  try {
+    const serialized = JSON.stringify({
+      ts: new Date().toISOString(),
+      message: String(req.body?.message || "").slice(0, 500),
+      source: String(req.body?.source || "").slice(0, 200)
+    });
+    const logPath = path.join(process.cwd(), "client_errors.log");
+    const maxLogSize = 2 * 1024 * 1024; // 2MB cap
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > maxLogSize) {
+      fs.writeFileSync(logPath, serialized + "\n", "utf-8");
+    } else {
+      fs.appendFileSync(logPath, serialized + "\n", "utf-8");
+    }
+  } catch (e) {
+    console.warn("Failed to write client error log:", e);
+  }
   res.json({ ok: true });
 });
 
@@ -300,11 +365,11 @@ app.post("/api/upload", async (req, res) => {
       return res.status(400).json({ error: "fileName and fileData are required" });
     }
 
-    // Whitelist allowed extensions to prevent executable uploads
+    // Whitelist allowed extensions to prevent executable & SVG XSS uploads
     const ext = path.extname(String(fileName)).toLowerCase();
     const ALLOWED_EXTS = new Set([
       '.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt',
-      '.jpg', '.jpeg', '.png', '.webp', '.svg', '.gif',
+      '.jpg', '.jpeg', '.png', '.webp', '.gif',
       '.xls', '.xlsx', '.csv'
     ]);
     if (!ALLOWED_EXTS.has(ext)) {
@@ -595,24 +660,47 @@ function findMatchingBook(identifier: string, allBooks: any[]): any | null {
   }) || null;
 }
 
+function escapeHtmlServer(str: unknown): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeJsonForScript(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function injectBookMetaIntoHtml(html: string, book: any | null, allBooks: any[], reqUrl: string): string {
   if (!book) {
     if (allBooks && allBooks.length > 0) {
-      const preloadScript = `<script>window.__INITIAL_BOOKS__ = ${JSON.stringify(allBooks)};</script>`;
+      const preloadScript = `<script>window.__INITIAL_BOOKS__ = ${safeJsonForScript(allBooks)};</script>`;
       return html.replace("</head>", `${preloadScript}\n</head>`);
     }
     return html;
   }
 
-  const title = `${book.title} - ${book.authorName} | CV Faqih Karya Publishing`;
-  const synopsis = (book.synopsis || `Buku ${book.title} karya ${book.authorName}, diterbitkan resmi oleh CV Faqih Karya Publishing.`)
+  const rawTitle = `${book.title} - ${book.authorName} | CV Faqih Karya Publishing`;
+  const title = escapeHtmlServer(rawTitle);
+  const safeBookTitle = escapeHtmlServer(book.title);
+  const safeAuthorName = escapeHtmlServer(book.authorName);
+  const synopsisRaw = (book.synopsis || `Buku ${book.title} karya ${book.authorName}, diterbitkan resmi oleh CV Faqih Karya Publishing.`)
     .replace(/[\r\n]+/g, ' ')
-    .replace(/"/g, '&quot;')
     .trim()
     .slice(0, 160);
+  const synopsis = escapeHtmlServer(synopsisRaw);
+  const fullSynopsisSafe = escapeHtmlServer(book.synopsis || '-');
 
-  const coverUrl = book.coverImage || '/logo.png';
-  const isbn = book.isbn || 'Sementara Proses';
+  const coverUrl = escapeHtmlServer(book.coverImage || '/logo.png');
+  const isbn = escapeHtmlServer(book.isbn || 'Sementara Proses');
+  const safeBookSize = escapeHtmlServer(book.bookSize || '14,8 x 21 cm');
   const price = book.discountPrice || book.price || 0;
 
   const jsonLd = {
@@ -623,14 +711,14 @@ function injectBookMetaIntoHtml(html: string, book: any | null, allBooks: any[],
       "@type": "Person",
       "name": book.authorName
     },
-    "isbn": isbn,
+    "isbn": book.isbn || 'Sementara Proses',
     "numberOfPages": book.pageCount || 100,
     "publisher": {
       "@type": "Organization",
       "name": "CV Faqih Karya Publishing"
     },
     "description": book.synopsis,
-    "image": coverUrl,
+    "image": book.coverImage || '/logo.png',
     "offers": {
       "@type": "Offer",
       "price": price,
@@ -651,22 +739,22 @@ function injectBookMetaIntoHtml(html: string, book: any | null, allBooks: any[],
     modifiedHtml = modifiedHtml.replace("</head>", `<meta name="description" content="${synopsis}" />\n</head>`);
   }
 
-  // Inject OpenGraph, Twitter & Pre-hydration data
+  // Inject OpenGraph, Twitter & Pre-hydration data (XSS-safe)
   const ogTags = `
-    <meta property="og:title" content="${book.title} - ${book.authorName}" />
+    <meta property="og:title" content="${safeBookTitle} - ${safeAuthorName}" />
     <meta property="og:description" content="${synopsis}" />
     <meta property="og:image" content="${coverUrl}" />
     <meta property="og:type" content="book" />
     <meta property="book:isbn" content="${isbn}" />
-    <meta property="book:author" content="${book.authorName}" />
+    <meta property="book:author" content="${safeAuthorName}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${book.title} - ${book.authorName}" />
+    <meta name="twitter:title" content="${safeBookTitle} - ${safeAuthorName}" />
     <meta name="twitter:description" content="${synopsis}" />
     <meta name="twitter:image" content="${coverUrl}" />
-    <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+    <script type="application/ld+json">${safeJsonForScript(jsonLd)}</script>
     <script>
-      window.__INITIAL_BOOK__ = ${JSON.stringify(book)};
-      window.__INITIAL_BOOKS__ = ${JSON.stringify(allBooks)};
+      window.__INITIAL_BOOK__ = ${safeJsonForScript(book)};
+      window.__INITIAL_BOOKS__ = ${safeJsonForScript(allBooks)};
     </script>
   `;
 
@@ -679,13 +767,13 @@ function injectBookMetaIntoHtml(html: string, book: any | null, allBooks: any[],
   const crawlerMarkup = `
     <noscript>
       <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 800px; margin: 40px auto; padding: 24px; background: #ffffff; color: #1e293b; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
-        <h1 style="font-size: 28px; margin-bottom: 8px; color: #0f172a;">${book.title}</h1>
-        <p style="font-size: 16px; color: #64748b; margin-top: 0;">Penulis: <strong>${book.authorName}</strong> | Penerbit: <strong>CV Faqih Karya Publishing</strong></p>
+        <h1 style="font-size: 28px; margin-bottom: 8px; color: #0f172a;">${safeBookTitle}</h1>
+        <p style="font-size: 16px; color: #64748b; margin-top: 0;">Penulis: <strong>${safeAuthorName}</strong> | Penerbit: <strong>CV Faqih Karya Publishing</strong></p>
         <p style="font-size: 15px;"><strong>Status ISBN:</strong> ${isbn}</p>
-        <p style="font-size: 15px;"><strong>Jumlah Halaman:</strong> ${book.pageCount || '-'} hlm | <strong>Ukuran:</strong> ${book.bookSize || '14,8 x 21 cm'}</p>
+        <p style="font-size: 15px;"><strong>Jumlah Halaman:</strong> ${escapeHtmlServer(book.pageCount || '-')} hlm | <strong>Ukuran:</strong> ${safeBookSize}</p>
         <hr style="margin: 20px 0; border: none; border-top: 1px solid #e2e8f0;" />
         <h3 style="font-size: 18px; margin-bottom: 8px;">Sinopsis Resmi Buku</h3>
-        <p style="line-height: 1.7; white-space: pre-line; color: #334155;">${book.synopsis || '-'}</p>
+        <p style="line-height: 1.7; white-space: pre-line; color: #334155;">${fullSynopsisSafe}</p>
       </div>
     </noscript>
   `;

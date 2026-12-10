@@ -1,3 +1,4 @@
+import { notify } from '../lib/notify';
 import { uploadToStorage } from '../lib/storageService';
 import React, { useState } from 'react';
 import { Book, BookProject, CoAuthor } from '../types';
@@ -188,7 +189,7 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
   const handleSaveBook = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !authorName) {
-      alert('Mohon lengkapi Judul Buku dan Nama Penulis!');
+      notify.alert('Mohon lengkapi Judul Buku dan Nama Penulis!');
       return;
     }
 
@@ -259,11 +260,11 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
     }
 
     setShowModal(false);
-    alert(`Buku "${title}" berhasil ${editingBook ? 'diperbarui' : 'ditambahkan ke live katalog'}!`);
+    notify.alert(`Buku "${title}" berhasil ${editingBook ? 'diperbarui' : 'ditambahkan ke live katalog'}!`);
   };
 
   const handleDeleteBook = async (id: string, bookTitle: string) => {
-    if (confirm(`Apakah Anda yakin ingin menghapus buku "${bookTitle}" dari katalog terbit?`)) {
+    if (await notify.confirm(`Apakah Anda yakin ingin menghapus buku "${bookTitle}" dari katalog terbit?`)) {
       const filtered = books.filter(b => b.id !== id);
       await SyncService.deleteDoc('books', id);
       if (onUpdateBooks) {
@@ -701,13 +702,13 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah foto penulis...");
+                                notify.alert("Mengunggah foto penulis...");
                                 const url = await uploadToStorage(file, `authors/${Date.now()}_${file.name}`);
                                 setAuthorAvatar(url);
-                                alert("Foto penulis berhasil diunggah!");
+                                notify.alert("Foto penulis berhasil diunggah!");
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah foto.");
+                                notify.alert("Gagal mengunggah foto.");
                               }
                             }
                           }}
@@ -782,13 +783,13 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah file PDF sampel bab...");
+                                notify.alert("Mengunggah file PDF sampel bab...");
                                 const url = await uploadToStorage(file, `sample_pdfs/${Date.now()}_${file.name}`);
                                 setSamplePdfUrl(url);
-                                alert("PDF Sampel bab berhasil diunggah!");
+                                notify.alert("PDF Sampel bab berhasil diunggah!");
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah PDF.");
+                                notify.alert("Gagal mengunggah PDF.");
                               }
                             }
                           }}
@@ -820,13 +821,13 @@ export const AdminBookCatalogManager: React.FC<AdminBookCatalogManagerProps> = (
                             const file = e.target.files?.[0];
                             if (file) {
                               try {
-                                alert("Mengunggah cover...");
+                                notify.alert("Mengunggah cover...");
                                 const url = await uploadToStorage(file, `covers/${Date.now()}_${file.name}`);
                                 setCoverImage(url);
-                                alert("Upload cover berhasil!");
+                                notify.alert("Upload cover berhasil!");
                               } catch (err) {
                                 console.error(err);
-                                alert("Gagal mengunggah cover.");
+                                notify.alert("Gagal mengunggah cover.");
                               }
                             }
                           }}
