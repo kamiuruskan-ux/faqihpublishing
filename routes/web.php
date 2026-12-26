@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthorPortalController;
 use App\Http\Controllers\PublicController;
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\PublishingPackage;
@@ -179,6 +180,21 @@ Route::middleware('auth')->group(function () {
             $adminOnly();
             return app(AdminController::class)->showManualInvoice($invoice);
         })->name('invoices.print');
+
+        Route::delete('/invoice-manual/{invoice}', function (ManualInvoice $invoice) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->deleteManualInvoice($invoice);
+        })->name('invoices.delete');
+
+        Route::post('/pengeluaran', function (Request $req) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->storeExpense($req);
+        })->name('expenses.store');
+
+        Route::delete('/pengeluaran/{expense}', function (FinancialExpense $expense) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->deleteExpense($expense);
+        })->name('expenses.delete');
 
         // MODUL 10: Artikel & Blog
         Route::post('/artikel', function (Request $req) use ($adminOnly) {

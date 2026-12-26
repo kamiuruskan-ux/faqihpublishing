@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\CoverProposal;
+use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
@@ -524,6 +525,27 @@ class DatabaseSeeder extends Seeder
                 'discount' => 0,
                 'total_amount' => 960000,
                 'notes' => 'Menunggu konfirmasi bukti transfer cetak eksemplar tambahan.',
+            ]);
+        }
+
+        if (FinancialExpense::count() === 0) {
+            FinancialExpense::create([
+                'expense_date' => now()->subDays(6)->toDateString(),
+                'category' => 'Percetakan & Kertas',
+                'description' => 'Biaya cetak 15 eks Paket Reguler & laminasi softcover doff',
+                'amount' => 420000,
+                'reference_number' => 'INV/EXP/2026/001',
+                'payment_method' => 'Transfer Bank BCA',
+                'recorded_by' => 'Super Admin Faqih Publishing',
+            ]);
+            FinancialExpense::create([
+                'expense_date' => now()->subDays(2)->toDateString(),
+                'category' => 'Operasional & Server',
+                'description' => 'Langganan server cloud, domain & operasional redaksi bulanan',
+                'amount' => 350000,
+                'reference_number' => 'INV/EXP/2026/002',
+                'payment_method' => 'Transfer Bank Mandiri',
+                'recorded_by' => 'Super Admin Faqih Publishing',
             ]);
         }
     }

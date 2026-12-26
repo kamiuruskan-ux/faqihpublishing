@@ -61,40 +61,36 @@
         </div>
     </div>
 
-    <!-- 6-TAB NAVIGATION PORTAL PENULIS -->
-    <div class="bg-white rounded-3xl p-4 border border-ivory-200 shadow-xs">
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            <button type="button" onclick="switchPortalTab('approval', this)" data-ptab="approval" class="ptab-btn p-3 rounded-2xl border-2 border-gold-500 bg-gold-500/10 text-left transition">
-                <div class="text-sm">🎨</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">1. Sampul & ACC Draf</div>
-                <div class="text-[10px] text-slate-500">Mockup, Revisi & PDF</div>
+    <!-- NAVIGASI PORTAL PENULIS ELEGAN (Tanpa Angka & Tanpa Emoji) -->
+    <div class="bg-white rounded-2xl p-2 border border-ivory-200/90 shadow-xs">
+        <nav class="flex flex-wrap items-center gap-1" aria-label="Navigasi Portal Penulis">
+            <button type="button" onclick="switchPortalTab('approval', this)" data-ptab="approval" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-navy-900 text-white shadow-xs transition">
+                <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                Sampul &amp; ACC Draf
             </button>
-            <button type="button" onclick="switchPortalTab('progress', this)" data-ptab="progress" class="ptab-btn p-3 rounded-2xl border-2 border-ivory-200 bg-ivory-50/50 hover:bg-white text-left transition">
-                <div class="text-sm">📈</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">2. Progres & Timeline</div>
-                <div class="text-[10px] text-slate-500">9 Tahap Penerbitan</div>
+            <button type="button" onclick="switchPortalTab('progress', this)" data-ptab="progress" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 hover:text-navy-900 transition">
+                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                Progres &amp; Timeline
             </button>
-            <button type="button" onclick="switchPortalTab('billing', this)" data-ptab="billing" class="ptab-btn p-3 rounded-2xl border-2 border-ivory-200 bg-ivory-50/50 hover:bg-white text-left transition">
-                <div class="text-sm">💳</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">3. Tagihan & Royalti</div>
-                <div class="text-[10px] text-slate-500">Paket, Cetak & Invoice</div>
+            <button type="button" onclick="switchPortalTab('billing', this)" data-ptab="billing" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 hover:text-navy-900 transition">
+                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                Tagihan &amp; Royalti
             </button>
-            <button type="button" onclick="switchPortalTab('chat', this)" data-ptab="chat" class="ptab-btn p-3 rounded-2xl border-2 border-ivory-200 bg-ivory-50/50 hover:bg-white text-left transition">
-                <div class="text-sm">💬</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">4. Chat Redaksi</div>
-                <div class="text-[10px] text-slate-500">{{ $project->messages->count() }} Pesan</div>
+            <button type="button" onclick="switchPortalTab('chat', this)" data-ptab="chat" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 hover:text-navy-900 transition">
+                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+                Chat Redaksi
+                <span class="ptab-badge px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-ivory-100 text-slate-500">{{ $project->messages->count() }}</span>
             </button>
-            <button type="button" onclick="switchPortalTab('history', this)" data-ptab="history" class="ptab-btn p-3 rounded-2xl border-2 border-ivory-200 bg-ivory-50/50 hover:bg-white text-left transition">
-                <div class="text-sm">🕒</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">5. Riwayat Aktivitas</div>
-                <div class="text-[10px] text-slate-500">{{ $project->logs->count() }} Catatan</div>
+            <button type="button" onclick="switchPortalTab('history', this)" data-ptab="history" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 hover:text-navy-900 transition">
+                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Riwayat Aktivitas
+                <span class="ptab-badge px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-ivory-100 text-slate-500">{{ $project->logs->count() }}</span>
             </button>
-            <button type="button" onclick="switchPortalTab('profile', this)" data-ptab="profile" class="ptab-btn p-3 rounded-2xl border-2 border-ivory-200 bg-ivory-50/50 hover:bg-white text-left transition">
-                <div class="text-sm">👤</div>
-                <div class="text-xs font-extrabold text-navy-900 mt-1">6. Profil Penulis</div>
-                <div class="text-[10px] text-slate-500">Alamat & Kata Sandi</div>
+            <button type="button" onclick="switchPortalTab('profile', this)" data-ptab="profile" class="ptab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 hover:text-navy-900 transition">
+                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                Profil Penulis
             </button>
-        </div>
+        </nav>
     </div>
 
     <!-- TAB 1: SAMPUL, REVISI, ACC DRAF & SURAT PERNYATAAN -->
@@ -434,13 +430,21 @@ function switchPortalTab(tabName, btn) {
     const target = document.getElementById('ptab-' + tabName);
     if (target) target.classList.remove('hidden');
     document.querySelectorAll('.ptab-btn').forEach(b => {
-        b.classList.remove('border-gold-500', 'bg-gold-500/10');
-        b.classList.add('border-ivory-200', 'bg-ivory-50/50');
+        b.classList.remove('bg-navy-900', 'text-white', 'shadow-xs');
+        b.classList.add('text-slate-600', 'hover:bg-ivory-100', 'hover:text-navy-900');
+        const svg = b.querySelector('svg');
+        if (svg) { svg.classList.remove('text-gold-400'); svg.classList.add('text-slate-400'); }
+        const badge = b.querySelector('.ptab-badge');
+        if (badge) { badge.classList.remove('bg-gold-500/20', 'text-gold-400'); badge.classList.add('bg-ivory-100', 'text-slate-500'); }
     });
     const active = btn || document.querySelector('.ptab-btn[data-ptab="' + tabName + '"]');
     if (active) {
-        active.classList.remove('border-ivory-200', 'bg-ivory-50/50');
-        active.classList.add('border-gold-500', 'bg-gold-500/10');
+        active.classList.remove('text-slate-600', 'hover:bg-ivory-100', 'hover:text-navy-900');
+        active.classList.add('bg-navy-900', 'text-white', 'shadow-xs');
+        const svg = active.querySelector('svg');
+        if (svg) { svg.classList.remove('text-slate-400'); svg.classList.add('text-gold-400'); }
+        const badge = active.querySelector('.ptab-badge');
+        if (badge) { badge.classList.remove('bg-ivory-100', 'text-slate-500'); badge.classList.add('bg-gold-500/20', 'text-gold-400'); }
     }
     history.replaceState(null, '', '#' + tabName);
 }

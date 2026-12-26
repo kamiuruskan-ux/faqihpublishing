@@ -48,12 +48,12 @@ class FaqihPublishingTest extends TestCase
 
         $this->actingAs($author)->get('/portal/proyek/dua-jarak-3bahasa')
             ->assertStatus(200)
-            ->assertSee('1. Sampul & ACC Draf', false)
-            ->assertSee('2. Progres & Timeline', false)
-            ->assertSee('3. Tagihan & Royalti', false)
-            ->assertSee('4. Chat Redaksi')
-            ->assertSee('5. Riwayat Aktivitas')
-            ->assertSee('6. Profil Penulis')
+            ->assertSee('Sampul & ACC Draf')
+            ->assertSee('Progres & Timeline')
+            ->assertSee('Tagihan & Royalti')
+            ->assertSee('Chat Redaksi')
+            ->assertSee('Riwayat Aktivitas')
+            ->assertSee('Profil Penulis')
             ->assertSee('Surat Pernyataan Keaslian Karya')
             ->assertDontSee('AI Agent', false);
 
@@ -98,16 +98,28 @@ class FaqihPublishingTest extends TestCase
         $superAdmin = User::where('email', 'superadmin@faqihpublishing.com')->firstOrFail();
         $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
 
-        // Super Admin melihat semua 11 modul termasuk Edit CMS, Paket & Tarif, Database & Migrasi
+        // Super Admin melihat semua modul elegan (tanpa angka 1,2,3) termasuk Edit CMS, Laba Rugi (P&L), OpEx, Database & Migrasi
         $this->actingAs($superAdmin)->get('/admin')
             ->assertStatus(200)
-            ->assertSee('1. Edit CMS')
-            ->assertSee('4. Pemantauan SLA')
-            ->assertSee('5. Paket & Tarif')
-            ->assertSee('6. ISBN & Legalitas')
-            ->assertSee('7. Saluran Jual')
-            ->assertSee('10. Artikel & Blog')
-            ->assertSee('11. Database & Migrasi');
+            ->assertSee('Edit CMS')
+            ->assertSee('Pemantauan SLA')
+            ->assertSee('Paket & Tarif')
+            ->assertSee('ISBN & Legalitas')
+            ->assertSee('Saluran Jual')
+            ->assertSee('Artikel & Blog')
+            ->assertSee('Database & Migrasi')
+            ->assertSee('Laba Rugi (P&L)')
+            ->assertSee('Pengeluaran (OpEx)')
+            ->assertSee('Impor Data dari Naskah Penulis');
+
+        // Super Admin catat pengeluaran OpEx
+        $this->actingAs($superAdmin)->post('/admin/pengeluaran', [
+            'expense_date' => date('Y-m-d'),
+            'category' => 'Percetakan & Kertas',
+            'description' => 'Cetak 20 eks Softcover Doff',
+            'amount' => 500000,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('financial_expenses', ['description' => 'Cetak 20 eks Softcover Doff']);
 
         // Super Admin ubah Hero Headline di CMS -> langsung tampil live di Beranda!
         $this->actingAs($superAdmin)->post('/admin/cms', [
@@ -121,14 +133,18 @@ class FaqihPublishingTest extends TestCase
 
         $this->get('/')->assertStatus(200)->assertSee('Penerbitan Buku Profesional Kebanggaan Nusantara');
 
-        // Admin Redaksi biasa melihat modul operasional, TIDAK melihat modul superOnly & DILARANG POST ke route Super Admin
+        // Admin Redaksi biasa melihat modul operasional + bisa input Invoice & Penjualan, tapi DILARANG akses CMS / OpEx / Backup
         $this->actingAs($admin)->get('/admin')
             ->assertStatus(200)
-            ->assertSee('2. Ringkasan')
-            ->assertSee('4. Pemantauan SLA')
-            ->assertDontSee('Visual Content & Menu Reorder Editor', false);
+            ->assertSee('Ringkasan')
+            ->assertSee('Pemantauan SLA')
+            ->assertSee('+ Buat Invoice Manual')
+            ->assertSee('+ Input Penjualan')
+            ->assertDontSee('Visual Content & Menu Reorder Editor', false)
+            ->assertDontSee('+ Input Pengeluaran', false);
 
         $this->actingAs($admin)->post('/admin/cms', ['heroHeadline' => 'Hack'])->assertStatus(403);
+        $this->actingAs($admin)->post('/admin/pengeluaran', ['expense_date' => date('Y-m-d'), 'category' => 'Tes', 'description' => 'Tes', 'amount' => 10000])->assertStatus(403);
         $this->actingAs($admin)->post('/admin/migrasi-firebase')->assertStatus(403);
         $this->actingAs($admin)->get('/admin/ekspor-backup-json')->assertStatus(403);
     }
@@ -137,17 +153,25 @@ class FaqihPublishingTest extends TestCase
     {
         $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
 
-        // Terbitkan Invoice Manual
+        // Admin biasa terbitkan Invoice Manual Multi-Item (Popup Gambar 3)
         $this->actingAs($admin)->post('/admin/invoice-manual', [
+            'invoice_number' => 'INV-MANUAL/FKP/2026/8888',
+            'invoice_date' => '2026-12-27',
             'customer_name' => 'Dr. Andi Pratama',
-            'payment_type' => 'PUBLISHING_FEE',
+            'customer_address' => 'Jl. Malioboro No. 45, Yogyakarta',
+            'payment_type' => 'COMBINED',
             'payment_status' => 'PENDING',
-            'item_description' => 'Paket Reguler Penerbitan Buku Hukum',
-            'item_qty' => 1,
-            'item_price' => 1850000,
+            'payment_method' => 'Transfer Bank BCA',
+            'items_json' => json_encode([
+                ['description' => 'Biaya Paket Penerbitan Buku', 'quantity' => 1, 'unit_price' => 1850000],
+                ['description' => 'Order Cetak Eksemplar Penulis', 'quantity' => 10, 'unit_price' => 25000],
+            ]),
+            'discount' => 100000,
         ])->assertSessionHas('success');
 
-        $inv = ManualInvoice::where('customer_name', 'Dr. Andi Pratama')->firstOrFail();
+        $inv = ManualInvoice::where('invoice_number', 'INV-MANUAL/FKP/2026/8888')->firstOrFail();
+        $this->assertEquals(2000000, $inv->total_amount);
+        $this->assertCount(2, $inv->items);
         $this->actingAs($admin)->get("/admin/invoice-manual/{$inv->id}/cetak")->assertStatus(200)->assertSee('Dr. Andi Pratama');
         $this->actingAs($admin)->post("/admin/invoice-manual/{$inv->id}/paid")->assertSessionHas('success');
         $this->assertEquals('LUNAS', $inv->fresh()->payment_status);

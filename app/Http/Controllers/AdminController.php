@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\CoverProposal;
+use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
@@ -31,6 +32,7 @@ class AdminController extends Controller
         $packages = PublishingPackage::orderBy('sort_order')->get();
         $articles = Article::latest('published_at')->get();
         $invoices = ManualInvoice::latest()->get();
+        $expenses = FinancialExpense::latest('expense_date')->get();
         $users = User::orderBy('role')->orderBy('name')->get();
         $cms = CmsConfigService::all();
 
@@ -38,6 +40,78 @@ class AdminController extends Controller
         $slaWarning = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'warning')->count();
         $pendingPayments = $projects->where('publishing_fee_status', 'PendingVerification')->count()
             + $projects->where('author_print_order_status', 'PendingVerification')->count();
+
+        // Multi-Stream Akuntansi Terintegrasi (3 Major Streams)
+        $paidInvoices = $invoices->filter(fn ($i) => in_array(strtoupper((string) $i->payment_status), ['LUNAS', 'VERIFIED', 'PAID'], true));
+        $streamPublishing = (int) $projects->where('publishing_fee_status', 'Verified')
+            ->sum(fn ($p) => $p->publishing_fee_amount ?: ($p->package?->price ?? 0))
+            + (int) $paidInvoices->whereIn('payment_type', ['PUBLISHING_FEE', 'COMBINED', 'CUSTOM_SERVICE'])->sum('total_amount');
+
+        $streamRetail = (int) $royalties->sum('gross_revenue')
+            + (int) $paidInvoices->where('payment_type', 'STORE_ORDER')->sum('total_amount');
+
+        $streamPrint = (int) $projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped'])->sum('author_print_order_total')
+            + (int) $paidInvoices->where('payment_type', 'AUTHOR_PRINT_ORDER')->sum('total_amount');
+
+        $totalGrossAll = $streamPublishing + $streamRetail + $streamPrint;
+        $royaltyPaid = (int) $royalties->where('payout_status', 'Paid')->sum('author_royalty_amount');
+        $royaltyPending = (int) $royalties->where('payout_status', 'Pending')->sum('author_royalty_amount');
+        $royaltyPool = $royaltyPaid + $royaltyPending;
+        $totalOpex = (int) $expenses->sum('amount');
+        $netOperatingProfit = $totalGrossAll - $royaltyPool - $totalOpex;
+        $netMargin = $totalGrossAll > 0 ? round(($netOperatingProfit / $totalGrossAll) * 100, 1) : 0.0;
+
+        $verifiedPayments = collect();
+        foreach ($projects->where('publishing_fee_status', 'Verified') as $p) {
+            $verifiedPayments->push([
+                'date' => $p->updated_at->format('d M Y'),
+                'ref' => $p->displayProjectNumber(),
+                'source' => 'Biaya Terbit Paket',
+                'customer' => $p->author_name,
+                'title' => $p->title,
+                'amount' => (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 0)),
+                'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'package']),
+            ]);
+        }
+        foreach ($projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped']) as $p) {
+            $verifiedPayments->push([
+                'date' => $p->updated_at->format('d M Y'),
+                'ref' => $p->displayProjectNumber() . '-CETAK',
+                'source' => 'Order Cetak Penulis',
+                'customer' => $p->author_name,
+                'title' => $p->title . " ({$p->author_print_order_copies} eks)",
+                'amount' => (int) $p->author_print_order_total,
+                'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'print']),
+            ]);
+        }
+        foreach ($paidInvoices as $inv) {
+            $verifiedPayments->push([
+                'date' => $inv->invoice_date,
+                'ref' => $inv->invoice_number,
+                'source' => 'Invoice Manual',
+                'customer' => $inv->customer_name,
+                'title' => $inv->book_title ?: $inv->payment_type,
+                'amount' => (int) $inv->total_amount,
+                'invoice_url' => route('admin.invoices.print', $inv),
+            ]);
+        }
+
+        $finance = [
+            'stream_publishing' => $streamPublishing,
+            'stream_retail' => $streamRetail,
+            'stream_print' => $streamPrint,
+            'total_gross' => $totalGrossAll,
+            'royalty_pool' => $royaltyPool,
+            'royalty_paid' => $royaltyPaid,
+            'royalty_pending' => $royaltyPending,
+            'total_opex' => $totalOpex,
+            'net_profit' => $netOperatingProfit,
+            'net_margin' => $netMargin,
+            'verified_payments' => $verifiedPayments,
+            'cash_inflow' => $totalGrossAll,
+            'cash_outflow' => $royaltyPaid + $totalOpex,
+            'net_cash' => $totalGrossAll - ($royaltyPaid + $totalOpex),
+        ];
 
         $stats = [
             'total_projects' => $projects->count(),
@@ -50,14 +124,14 @@ class AdminController extends Controller
             'sla_overdue' => $slaOverdue,
             'sla_warning' => $slaWarning,
             'pending_payments' => $pendingPayments,
-            'total_royalty_pending' => $royalties->where('payout_status', 'Pending')->sum('author_royalty_amount'),
-            'total_royalty_paid' => $royalties->where('payout_status', 'Paid')->sum('author_royalty_amount'),
-            'total_gross_revenue' => $royalties->sum('gross_revenue'),
-            'total_net_profit' => $royalties->sum('publisher_net_profit'),
+            'total_royalty_pending' => $royaltyPending,
+            'total_royalty_paid' => $royaltyPaid,
+            'total_gross_revenue' => $totalGrossAll,
+            'total_net_profit' => $netOperatingProfit,
         ];
 
         return view('admin.dashboard', compact(
-            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'users', 'cms', 'stats'
+            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'expenses', 'users', 'cms', 'stats', 'finance'
         ));
     }
 
@@ -634,39 +708,82 @@ class AdminController extends Controller
     public function storeManualInvoice(Request $request)
     {
         $data = $request->validate([
+            'invoice_number' => 'nullable|string|max:80',
+            'invoice_date' => 'nullable|string|max:40',
             'customer_name' => 'required|string|max:160',
             'customer_email' => 'nullable|email|max:160',
             'customer_phone' => 'nullable|string|max:40',
+            'customer_address' => 'nullable|string|max:500',
             'book_title' => 'nullable|string|max:200',
             'payment_type' => 'required|string|max:60',
             'payment_status' => 'required|in:PENDING,LUNAS,VERIFIED',
-            'item_description' => 'required|string|max:250',
-            'item_qty' => 'required|integer|min:1',
-            'item_price' => 'required|integer|min:1000',
+            'payment_method' => 'nullable|string|max:120',
+            'items_json' => 'nullable|string',
+            'item_description' => 'nullable|string|max:250',
+            'item_qty' => 'nullable|integer|min:1',
+            'item_price' => 'nullable|integer|min:0',
             'discount' => 'nullable|integer|min:0',
-            'notes' => 'nullable|string|max:500',
+            'notes' => 'nullable|string|max:800',
         ]);
 
-        $subtotal = $data['item_qty'] * $data['item_price'];
+        $items = [];
+        if (!empty($data['items_json'])) {
+            $parsed = json_decode($data['items_json'], true);
+            if (is_array($parsed)) {
+                foreach ($parsed as $row) {
+                    $desc = trim((string) ($row['description'] ?? ''));
+                    $qty = max(1, (int) ($row['quantity'] ?? 1));
+                    $price = max(0, (int) ($row['unit_price'] ?? 0));
+                    if ($desc !== '') {
+                        $items[] = [
+                            'description' => $desc,
+                            'quantity' => $qty,
+                            'unit_price' => $price,
+                            'total' => $qty * $price,
+                        ];
+                    }
+                }
+            }
+        }
+
+        if (empty($items)) {
+            $desc = trim((string) ($data['item_description'] ?? 'Biaya Layanan Penerbitan'));
+            $qty = max(1, (int) ($data['item_qty'] ?? 1));
+            $price = max(0, (int) ($data['item_price'] ?? 0));
+            $items[] = [
+                'description' => $desc,
+                'quantity' => $qty,
+                'unit_price' => $price,
+                'total' => $qty * $price,
+            ];
+        }
+
+        $subtotal = array_sum(array_column($items, 'total'));
         $discount = (int) ($data['discount'] ?? 0);
         $total = max(0, $subtotal - $discount);
-        $invNum = 'INV-FKP/' . date('Y') . '/' . str_pad((string) (ManualInvoice::count() + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+
+        $invNum = trim((string) ($data['invoice_number'] ?? ''));
+        if ($invNum === '' || ManualInvoice::where('invoice_number', $invNum)->exists()) {
+            $invNum = 'INV-MANUAL/FKP/' . date('Y') . '/' . str_pad((string) rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+        }
+
+        $invDate = $data['invoice_date'] ?? now()->toDateString();
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $invDate)) {
+            $invDate = \Carbon\Carbon::parse($invDate)->format('d F Y');
+        }
 
         ManualInvoice::create([
             'invoice_number' => $invNum,
-            'invoice_date' => now()->format('d F Y'),
+            'invoice_date' => $invDate,
             'customer_name' => $data['customer_name'],
             'customer_email' => $data['customer_email'] ?? null,
             'customer_phone' => $data['customer_phone'] ?? null,
+            'customer_address' => $data['customer_address'] ?? null,
+            'payment_method' => ($data['payment_method'] ?? null) ?: 'Transfer Bank BCA',
             'payment_status' => $data['payment_status'],
             'payment_type' => $data['payment_type'],
             'book_title' => $data['book_title'] ?? null,
-            'items' => [[
-                'description' => $data['item_description'],
-                'quantity' => $data['item_qty'],
-                'unit_price' => $data['item_price'],
-                'total' => $subtotal,
-            ]],
+            'items' => $items,
             'subtotal' => $subtotal,
             'discount' => $discount,
             'total_amount' => $total,
@@ -674,6 +791,42 @@ class AdminController extends Controller
         ]);
 
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice resmi {$invNum} berhasil diterbitkan!");
+    }
+
+    public function deleteManualInvoice(ManualInvoice $invoice)
+    {
+        $invoice->delete();
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Invoice manual berhasil dihapus.');
+    }
+
+    public function storeExpense(Request $request)
+    {
+        $data = $request->validate([
+            'expense_date' => 'required|date',
+            'category' => 'required|string|max:80',
+            'description' => 'required|string|max:250',
+            'amount' => 'required|integer|min:1000',
+            'reference_number' => 'nullable|string|max:80',
+            'payment_method' => 'nullable|string|max:80',
+        ]);
+
+        FinancialExpense::create([
+            'expense_date' => $data['expense_date'],
+            'category' => $data['category'],
+            'description' => $data['description'],
+            'amount' => $data['amount'],
+            'reference_number' => $data['reference_number'] ?? ('EXP-' . date('Ymd-His')),
+            'payment_method' => ($data['payment_method'] ?? null) ?: 'Transfer Bank',
+            'recorded_by' => Auth::user()->name,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Pengeluaran operasional (OpEx) berhasil dicatat ke laporan keuangan.');
+    }
+
+    public function deleteExpense(FinancialExpense $expense)
+    {
+        $expense->delete();
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan pengeluaran operasional dihapus.');
     }
 
     public function markManualInvoicePaid(ManualInvoice $invoice)

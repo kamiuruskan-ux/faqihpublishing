@@ -1,138 +1,442 @@
+@php
+    $isSuper = auth()->user()->isSuperAdmin();
+    $projectsForInvoice = $projects->map(fn ($p) => [
+        'id' => $p->id,
+        'label' => $p->displayProjectNumber() . ' — ' . $p->title . ' (' . $p->author_name . ')',
+        'author_name' => $p->author_name,
+        'author_email' => $p->author_email,
+        'author_phone' => $p->author_phone,
+        'author_address' => $p->author_address ?: $p->author_print_order_address ?: '',
+        'title' => $p->title,
+        'package_name' => $p->package?->name ?? 'Paket Penerbitan Buku',
+        'fee' => (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 1850000)),
+        'print_copies' => (int) $p->author_print_order_copies,
+        'print_price' => (int) ($p->author_print_price_per_copy ?: ($cms['defaultAuthorPrintPrice'] ?? 25000)),
+    ])->values();
+    $booksForSales = $books->map(fn ($b) => [
+        'title' => $b->title,
+        'author' => $b->author_name,
+        'price' => (int) ($b->discount_price ?: $b->price),
+    ])->values();
+    $defaultInvNo = 'INV-MANUAL/FKP/' . date('Y') . '/' . rand(1000, 9999);
+@endphp
+
 <div class="space-y-6">
-    <!-- Ringkasan Keuangan -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-2xl p-5 border border-ivory-200">
-            <span class="text-[11px] font-bold uppercase text-slate-400">Total Omzet Penjualan</span>
-            <div class="font-display text-2xl font-bold text-navy-900 mt-1">Rp {{ number_format($stats['total_gross_revenue'], 0, ',', '.') }}</div>
-        </div>
-        <div class="bg-white rounded-2xl p-5 border border-ivory-200">
-            <span class="text-[11px] font-bold uppercase text-emerald-700">Laba Bersih Penerbit</span>
-            <div class="font-display text-2xl font-bold text-emerald-700 mt-1">Rp {{ number_format($stats['total_net_profit'], 0, ',', '.') }}</div>
-        </div>
-        <div class="bg-white rounded-2xl p-5 border border-ivory-200">
-            <span class="text-[11px] font-bold uppercase text-amber-700">Royalti Menunggu Transfer</span>
-            <div class="font-display text-2xl font-bold text-amber-700 mt-1">Rp {{ number_format($stats['total_royalty_pending'], 0, ',', '.') }}</div>
-        </div>
-        <div class="bg-white rounded-2xl p-5 border border-ivory-200">
-            <span class="text-[11px] font-bold uppercase text-faqih-700">Royalti Lunas Ditransfer</span>
-            <div class="font-display text-2xl font-bold text-faqih-700 mt-1">Rp {{ number_format($stats['total_royalty_paid'], 0, ',', '.') }}</div>
+    <!-- HEADER LAPORAN KEUANGAN & ACTION TOOLBAR (Sesuai Website Awal & Global Theme) -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-xl">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider {{ $isSuper ? 'bg-gold-500/15 text-gold-600 border border-gold-500/30' : 'bg-navy-900/10 text-navy-900' }}">
+                    {{ $isSuper ? 'Akses Super Admin — Laporan Laba Rugi & OpEx' : 'Akses Admin Redaksi — Invoice, Penjualan & Royalti' }}
+                </span>
+                <p class="text-xs font-semibold text-slate-400">{{ $cms['companyLegalName'] ?? 'CV. Faqih Karya Publishing' }}</p>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900 leading-tight">
+                    Laporan Keuangan & Rekapitulasi Omzet Multi-Stream
+                </h2>
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Sistem akuntansi terintegrasi otomatis: merekap secara real-time pembayaran Paket Terbit terverifikasi, Order Cetak Penulis, Invoice Manual, dan Penjualan Retail Buku.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 print:hidden">
+                <a href="{{ route('admin.export.royalties.csv') }}" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-ivory-200 bg-white hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Ekspor CSV
+                </a>
+                <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-ivory-200 bg-white hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                    Cetak PDF
+                </button>
+                <button type="button" onclick="openManualInvoiceModal()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-faqih-600 hover:bg-faqih-700 text-white text-xs font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    + Buat Invoice Manual
+                </button>
+                @if($isSuper)
+                    <button type="button" onclick="document.getElementById('modal-input-expense').classList.remove('hidden')" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold shadow-xs transition">
+                        <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        + Input Pengeluaran
+                    </button>
+                @endif
+                <button type="button" onclick="document.getElementById('modal-input-sales').classList.remove('hidden')" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    + Input Penjualan
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- 1. Verifikasi Pembayaran Paket & Order Cetak Penulis -->
-    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
-        <div class="flex items-center justify-between">
-            <div>
-                <h2 class="font-display text-2xl font-bold text-navy-900">1. Verifikasi Pembayaran Paket & Order Cetak</h2>
-                <p class="text-xs text-slate-500">Periksa bukti transfer biaya paket penerbitan dan pesanan cetak eksemplar tambahan penulis.</p>
+    <!-- SUB-TAB BAR KEUANGAN (Bersih & Elegan — Tidak Menumpuk!) -->
+    <div class="bg-white rounded-2xl p-2 border border-ivory-200 shadow-xs print:hidden">
+        <div class="flex flex-wrap items-center gap-1">
+            <button type="button" onclick="switchFinTab('summary', this)" data-fintab="summary" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 text-white transition">
+                <svg class="w-3.5 h-3.5 text-gold-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/></svg>
+                Ringkasan Eksekutif
+            </button>
+            @if($isSuper)
+                <button type="button" onclick="switchFinTab('pnl', this)" data-fintab="pnl" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    Laba Rugi (P&amp;L)
+                </button>
+                <button type="button" onclick="switchFinTab('cashflow', this)" data-fintab="cashflow" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                    Arus Kas
+                </button>
+            @endif
+            <button type="button" onclick="switchFinTab('invoices', this)" data-fintab="invoices" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                Riwayat Invoice Manual
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-ivory-100 text-slate-600">{{ $invoices->count() }}</span>
+            </button>
+            @if($isSuper)
+                <button type="button" onclick="switchFinTab('opex', this)" data-fintab="opex" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
+                    Pengeluaran (OpEx)
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-ivory-100 text-slate-600">{{ $expenses->count() }}</span>
+                </button>
+            @endif
+            <button type="button" onclick="switchFinTab('verified', this)" data-fintab="verified" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Pembayaran Terverifikasi
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700">{{ $finance['verified_payments']->count() }}</span>
+            </button>
+            <button type="button" onclick="switchFinTab('royalty-ledger', this)" data-fintab="royalty-ledger" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Royalti Penulis
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-ivory-100 text-slate-600">{{ $royalties->count() }}</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- SUB-TAB 1: RINGKASAN EKSEKUTIF (4 KPI + 3 MAJOR STREAMS) -->
+    <div id="fintab-summary" class="fin-tab-panel space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-3xl p-5 border border-ivory-200 shadow-xs">
+                <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                    <span>Total Omzet Kotor Terverifikasi</span>
+                    <span class="text-emerald-600 font-bold">Rp</span>
+                </div>
+                <div class="font-display text-3xl font-bold text-emerald-700 mt-2">Rp {{ number_format($finance['total_gross'], 0, ',', '.') }}</div>
+                <p class="text-[11px] text-emerald-600 mt-1.5">3 Stream: Biaya Terbit + Book Sales + Cetak</p>
             </div>
+
+            <div class="bg-white rounded-3xl p-5 border border-ivory-200 shadow-xs">
+                <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                    <span>Pendapatan Biaya Terbit (Paket)</span>
+                    <span class="text-navy-700 font-bold">S1</span>
+                </div>
+                <div class="font-display text-3xl font-bold text-navy-900 mt-2">Rp {{ number_format($finance['stream_publishing'], 0, ',', '.') }}</div>
+                <p class="text-[11px] text-slate-500 mt-1.5">Ter-input otomatis dari proyek naskah</p>
+            </div>
+
+            @if($isSuper)
+                <div class="bg-white rounded-3xl p-5 border border-ivory-200 shadow-xs">
+                    <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                        <span>Laba Bersih Operasional (Net)</span>
+                        <span class="text-faqih-700 font-bold">Net</span>
+                    </div>
+                    <div class="font-display text-3xl font-bold text-navy-900 mt-2">Rp {{ number_format($finance['net_profit'], 0, ',', '.') }}</div>
+                    <p class="text-[11px] text-faqih-700 mt-1.5">Net Margin: {{ $finance['net_margin'] }}% (EBT)</p>
+                </div>
+            @else
+                <div class="bg-white rounded-3xl p-5 border border-ivory-200 shadow-xs">
+                    <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
+                        <span>Total Transaksi Terverifikasi</span>
+                        <span class="text-faqih-700 font-bold">OK</span>
+                    </div>
+                    <div class="font-display text-3xl font-bold text-navy-900 mt-2">{{ $finance['verified_payments']->count() }}</div>
+                    <p class="text-[11px] text-slate-500 mt-1.5">{{ $invoices->count() }} invoice manual diterbitkan</p>
+                </div>
+            @endif
+
+            <div class="bg-gold-500/10 rounded-3xl p-5 border border-gold-500/30 shadow-xs">
+                <div class="flex items-center justify-between text-xs text-gold-600 font-bold">
+                    <span>Pool Royalti Hak Penulis</span>
+                    <span>%</span>
+                </div>
+                <div class="font-display text-3xl font-bold text-navy-900 mt-2">Rp {{ number_format($finance['royalty_pool'], 0, ',', '.') }}</div>
+                <p class="text-[11px] text-slate-600 mt-1.5">
+                    Lunas: Rp {{ number_format($finance['royalty_paid'], 0, ',', '.') }} • Pending: Rp {{ number_format($finance['royalty_pending'], 0, ',', '.') }}
+                </p>
+            </div>
+        </div>
+
+        <!-- Struktur Pendapatan Menurut Sumber (3 Major Streams) -->
+        <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-xs space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h3 class="font-display text-2xl font-bold text-navy-900">Struktur Pendapatan Menurut Sumber (3 Major Streams)</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Kontribusi dari Biaya Terbit Paket Penulis, Penjualan Buku Retail &amp; Marketplace, serta Order Cetak Ekstra Penulis.</p>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-ivory-100 text-navy-900 text-[11px] font-bold">Terverifikasi Sistem</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                @php
+                    $gTotal = max(1, $finance['total_gross']);
+                    $pct1 = round(($finance['stream_publishing'] / $gTotal) * 100, 1);
+                    $pct2 = round(($finance['stream_retail'] / $gTotal) * 100, 1);
+                    $pct3 = round(($finance['stream_print'] / $gTotal) * 100, 1);
+                @endphp
+                <div class="p-5 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-navy-700">Stream 1 · Biaya Terbit</span>
+                    <h4 class="font-bold text-sm text-navy-900">Paket Penerbitan Buku</h4>
+                    <div class="font-display text-2xl font-bold text-navy-900">Rp {{ number_format($finance['stream_publishing'], 0, ',', '.') }}</div>
+                    <div class="h-2 bg-ivory-200 rounded-full overflow-hidden"><div class="h-full bg-navy-900" style="width: {{ $pct1 }}%"></div></div>
+                    <p class="text-[11px] text-slate-500">Kontribusi {{ $pct1 }}% dari total omzet</p>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200/70 space-y-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Stream 2 · Retail &amp; Marketplace</span>
+                    <h4 class="font-bold text-sm text-navy-900">Penjualan Buku (Omnichannel)</h4>
+                    <div class="font-display text-2xl font-bold text-emerald-800">Rp {{ number_format($finance['stream_retail'], 0, ',', '.') }}</div>
+                    <div class="h-2 bg-emerald-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-600" style="width: {{ $pct2 }}%"></div></div>
+                    <p class="text-[11px] text-slate-500">Kontribusi {{ $pct2 }}% dari total omzet</p>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-faqih-500/10 border border-faqih-500/25 space-y-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-faqih-700">Stream 3 · Order Cetak</span>
+                    <h4 class="font-bold text-sm text-navy-900">Cetak Ekstra Penulis</h4>
+                    <div class="font-display text-2xl font-bold text-navy-900">Rp {{ number_format($finance['stream_print'], 0, ',', '.') }}</div>
+                    <div class="h-2 bg-sky-100 rounded-full overflow-hidden"><div class="h-full bg-faqih-600" style="width: {{ $pct3 }}%"></div></div>
+                    <p class="text-[11px] text-slate-500">Kontribusi {{ $pct3 }}% dari total omzet</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUB-TAB 2: LABA RUGI (P&L) — KHUSUS SUPER ADMIN -->
+    @if($isSuper)
+    <div id="fintab-pnl" class="fin-tab-panel hidden bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs space-y-5">
+        <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Laporan Laba Rugi (Profit &amp; Loss)</span>
+            <h3 class="font-display text-2xl font-bold text-navy-900">{{ $cms['companyLegalName'] ?? 'CV. Faqih Karya Publishing' }}</h3>
+        </div>
+        <div class="divide-y divide-ivory-100 text-sm">
+            <div class="py-3 flex justify-between"><span class="text-slate-600">Pendapatan Stream 1 (Biaya Paket Penerbitan)</span><span class="font-bold text-navy-900">Rp {{ number_format($finance['stream_publishing'], 0, ',', '.') }}</span></div>
+            <div class="py-3 flex justify-between"><span class="text-slate-600">Pendapatan Stream 2 (Penjualan Retail &amp; Marketplace)</span><span class="font-bold text-navy-900">Rp {{ number_format($finance['stream_retail'], 0, ',', '.') }}</span></div>
+            <div class="py-3 flex justify-between"><span class="text-slate-600">Pendapatan Stream 3 (Order Cetak Ekstra Penulis)</span><span class="font-bold text-navy-900">Rp {{ number_format($finance['stream_print'], 0, ',', '.') }}</span></div>
+            <div class="py-3.5 flex justify-between bg-ivory-50 px-4 rounded-xl font-bold text-navy-900"><span>Total Pendapatan Kotor (Gross Revenue)</span><span>Rp {{ number_format($finance['total_gross'], 0, ',', '.') }}</span></div>
+            <div class="py-3 flex justify-between text-rose-700"><span>Dikurangi: Kewajiban Pool Royalti Penulis</span><span class="font-bold">- Rp {{ number_format($finance['royalty_pool'], 0, ',', '.') }}</span></div>
+            <div class="py-3 flex justify-between text-rose-700"><span>Dikurangi: Beban Operasional (OpEx)</span><span class="font-bold">- Rp {{ number_format($finance['total_opex'], 0, ',', '.') }}</span></div>
+            <div class="py-4 flex justify-between bg-navy-900 text-white px-5 rounded-2xl text-base font-extrabold">
+                <span>Laba Bersih Operasional (Net Profit — Margin {{ $finance['net_margin'] }}%)</span>
+                <span class="text-gold-400">Rp {{ number_format($finance['net_profit'], 0, ',', '.') }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUB-TAB 3: ARUS KAS — KHUSUS SUPER ADMIN -->
+    <div id="fintab-cashflow" class="fin-tab-panel hidden bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs space-y-5">
+        <h3 class="font-display text-2xl font-bold text-navy-900">Laporan Arus Kas (Cash Flow Statement)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div class="p-5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <span class="text-xs font-bold text-emerald-700 uppercase">Kas Masuk (Cash Inflow)</span>
+                <div class="font-display text-3xl font-bold text-emerald-800 mt-2">Rp {{ number_format($finance['cash_inflow'], 0, ',', '.') }}</div>
+                <p class="text-xs text-emerald-700/80 mt-1">Pembayaran terverifikasi + omzet retail</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-rose-50 border border-rose-200">
+                <span class="text-xs font-bold text-rose-700 uppercase">Kas Keluar (Cash Outflow)</span>
+                <div class="font-display text-3xl font-bold text-rose-800 mt-2">Rp {{ number_format($finance['cash_outflow'], 0, ',', '.') }}</div>
+                <p class="text-xs text-rose-700/80 mt-1">OpEx (Rp {{ number_format($finance['total_opex'], 0, ',', '.') }}) + Royalti Cair (Rp {{ number_format($finance['royalty_paid'], 0, ',', '.') }})</p>
+            </div>
+            <div class="p-5 rounded-2xl bg-navy-900 text-white">
+                <span class="text-xs font-bold text-gold-400 uppercase">Posisi Kas Bersih (Net Cash)</span>
+                <div class="font-display text-3xl font-bold text-white mt-2">Rp {{ number_format($finance['net_cash'], 0, ',', '.') }}</div>
+                <p class="text-xs text-slate-300 mt-1">Saldo kas operasional aktif</p>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    <!-- SUB-TAB 4: RIWAYAT INVOICE MANUAL -->
+    <div id="fintab-invoices" class="fin-tab-panel hidden bg-white rounded-3xl border border-ivory-200 shadow-xs overflow-hidden">
+        <div class="p-6 border-b border-ivory-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Riwayat Invoice Manual</h3>
+                <p class="text-xs text-slate-500">Daftar seluruh invoice kustom yang diterbitkan oleh Admin Redaksi &amp; Super Admin.</p>
+            </div>
+            <button type="button" onclick="openManualInvoiceModal()" class="px-4 py-2 rounded-xl bg-faqih-600 hover:bg-faqih-700 text-white text-xs font-bold">+ Buat Invoice Manual</button>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
                 <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
                     <tr>
-                        <th class="px-4 py-3">Proyek & Penulis</th>
-                        <th class="px-4 py-3">Biaya Paket</th>
-                        <th class="px-4 py-3">Order Cetak Penulis</th>
-                        <th class="px-4 py-3 text-right">Aksi Verifikasi</th>
+                        <th class="px-6 py-3.5">No. Invoice &amp; Tanggal</th>
+                        <th class="px-4 py-3.5">Pelanggan / Penulis</th>
+                        <th class="px-4 py-3.5">Item &amp; Kategori</th>
+                        <th class="px-4 py-3.5">Total Tagihan</th>
+                        <th class="px-4 py-3.5">Status</th>
+                        <th class="px-6 py-3.5 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-ivory-100">
-                    @foreach($projects as $proj)
-                        <tr>
-                            <td class="px-4 py-3">
-                                <div class="font-bold text-navy-900">{{ $proj->title }}</div>
-                                <div class="text-slate-500">{{ $proj->author_name }} • {{ $proj->displayProjectNumber() }}</div>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="font-bold">Rp {{ number_format($proj->publishing_fee_amount ?: ($proj->package?->price ?? 0), 0, ',', '.') }}</div>
-                                <span class="inline-block mt-1 px-2 py-0.5 rounded-full font-bold {{ $proj->publishing_fee_status === 'Verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $proj->publishing_fee_status }}</span>
-                                @if($proj->publishing_fee_receipt_path)
-                                    <a href="{{ route('asset.project', [$proj, 'fee_receipt']) }}" target="_blank" class="ml-1 text-faqih-700 underline font-bold">Bukti ↗</a>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3">
-                                @if($proj->author_print_order_copies > 0)
-                                    <div class="font-bold">{{ $proj->author_print_order_copies }} eks (Rp {{ number_format($proj->author_print_order_total, 0, ',', '.') }})</div>
-                                    <span class="inline-block mt-1 px-2 py-0.5 rounded-full font-bold bg-ivory-100 text-navy-900">{{ $proj->author_print_order_status }}</span>
-                                    @if($proj->author_print_order_receipt_path)
-                                        <a href="{{ route('asset.project', [$proj, 'print_receipt']) }}" target="_blank" class="ml-1 text-faqih-700 underline font-bold">Bukti ↗</a>
-                                    @endif
-                                @else
-                                    <span class="text-slate-400">Belum ada order cetak</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                                @if($proj->publishing_fee_status !== 'Verified')
-                                    <form method="POST" action="{{ route('admin.project.verify-payment', $proj) }}" class="inline">
-                                        @csrf <input type="hidden" name="kind" value="fee">
-                                        <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">✓ Verifikasi Paket</button>
+                    @forelse($invoices as $inv)
+                        <tr class="hover:bg-ivory-50/50">
+                            <td class="px-6 py-3.5"><div class="font-mono font-bold text-navy-900">{{ $inv->invoice_number }}</div><div class="text-slate-500">{{ $inv->invoice_date }}</div></td>
+                            <td class="px-4 py-3.5"><div class="font-bold text-navy-900">{{ $inv->customer_name }}</div><div class="text-slate-500">{{ $inv->customer_phone ?: $inv->customer_email }}</div></td>
+                            <td class="px-4 py-3.5"><div class="font-semibold">{{ $inv->book_title ?: ($inv->items[0]['description'] ?? '-') }}</div><div class="text-slate-400">{{ count($inv->items ?? []) }} item • {{ $inv->payment_method }}</div></td>
+                            <td class="px-4 py-3.5 font-bold text-navy-900">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ in_array($inv->payment_status, ['LUNAS','VERIFIED'], true) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $inv->payment_status }}</span></td>
+                            <td class="px-6 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                                @if(!in_array($inv->payment_status, ['LUNAS','VERIFIED'], true))
+                                    <form method="POST" action="{{ route('admin.invoices.paid', $inv) }}" class="inline">
+                                        @csrf <button class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Lunas</button>
                                     </form>
                                 @endif
-                                @if($proj->author_print_order_copies > 0 && !in_array($proj->author_print_order_status, ['Paid','Printing','Shipped'], true))
-                                    <form method="POST" action="{{ route('admin.project.verify-payment', $proj) }}" class="inline">
-                                        @csrf <input type="hidden" name="kind" value="print">
-                                        <button class="px-3 py-1.5 rounded-lg bg-gold-500 text-navy-950 font-bold">✓ Verifikasi Cetak</button>
-                                    </form>
-                                @endif
-                                <a href="{{ route('portal.invoice', $proj->slug) }}" target="_blank" class="inline-block px-3 py-1.5 rounded-lg border border-ivory-200 text-navy-900 font-bold hover:bg-ivory-100">Invoice</a>
+                                <a href="{{ route('admin.invoices.print', $inv) }}" target="_blank" class="inline-block px-3 py-1.5 rounded-lg bg-navy-900 text-white font-bold">Cetak</a>
+                                <form method="POST" action="{{ route('admin.invoices.delete', $inv) }}" onsubmit="return confirm('Hapus invoice ini?')" class="inline">
+                                    @csrf @method('DELETE')
+                                    <button class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Hapus</button>
+                                </form>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="6" class="py-10 text-center text-slate-400">Belum ada invoice manual.</td></tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- 2. Catat Penjualan & Royalti Penulis -->
-    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <!-- SUB-TAB 5: PENGELUARAN (OPEX) — KHUSUS SUPER ADMIN -->
+    @if($isSuper)
+    <div id="fintab-opex" class="fin-tab-panel hidden bg-white rounded-3xl border border-ivory-200 shadow-xs overflow-hidden">
+        <div class="p-6 border-b border-ivory-200 flex items-center justify-between">
             <div>
-                <h2 class="font-display text-2xl font-bold text-navy-900">2. Buku Besar Penjualan & Royalti Penulis</h2>
-                <p class="text-xs text-slate-500">Catat penjualan lintas kanal (Shopee, Tokopedia, Website, Direct) dan kelola pencairan royalti penulis.</p>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Pengeluaran Operasional (OpEx)</h3>
+                <p class="text-xs text-slate-500">Total Beban Operasional: <strong class="text-rose-700">Rp {{ number_format($finance['total_opex'], 0, ',', '.') }}</strong></p>
             </div>
-            <a href="{{ route('admin.export.royalties.csv') }}" class="px-4 py-2 rounded-xl border border-ivory-200 bg-ivory-50 hover:bg-ivory-100 text-navy-900 text-xs font-bold">⬇ Unduh Spreadsheet CSV</a>
+            <button type="button" onclick="document.getElementById('modal-input-expense').classList.remove('hidden')" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold">+ Input Pengeluaran</button>
         </div>
-
-        <form method="POST" action="{{ route('admin.royalties.store') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
-            @csrf
-            <div class="md:col-span-3"><label class="block font-bold mb-1">Judul Buku *</label><input type="text" name="book_title" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-3"><label class="block font-bold mb-1">Nama Penulis *</label><input type="text" name="author_name" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Email Penulis</label><input type="email" name="author_email" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Kanal *</label><select name="channel" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"><option>Shopee</option><option>Tokopedia</option><option>Website</option><option>Direct</option><option>Google Play</option></select></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Terjual (Eks) *</label><input type="number" name="copies_sold" min="1" value="10" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-3"><label class="block font-bold mb-1">Harga Jual / Eks *</label><input type="number" name="unit_price" min="1000" value="75000" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Royalti (%) *</label><input type="number" name="royalty_percent" min="1" max="100" value="15" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-5"><label class="block font-bold mb-1">Rekening Tujuan Penulis</label><input type="text" name="bank_account_details" placeholder="BRI / BCA a.n. Penulis" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2 flex items-end"><button class="w-full py-2 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">+ Catat Royalti</button></div>
-        </form>
-
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
                 <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
-                    <tr>
-                        <th class="px-4 py-3">Buku & Penulis</th>
-                        <th class="px-4 py-3">Kanal</th>
-                        <th class="px-4 py-3">Qty</th>
-                        <th class="px-4 py-3">Omzet</th>
-                        <th class="px-4 py-3">Royalti Penulis</th>
-                        <th class="px-4 py-3">Status</th>
-                        <th class="px-4 py-3 text-right">Aksi</th>
-                    </tr>
+                    <tr><th class="px-6 py-3">Tanggal &amp; Ref</th><th class="px-4 py-3">Kategori</th><th class="px-4 py-3">Deskripsi</th><th class="px-4 py-3">Nominal</th><th class="px-6 py-3 text-right">Aksi</th></tr>
+                </thead>
+                <tbody class="divide-y divide-ivory-100">
+                    @forelse($expenses as $exp)
+                        <tr>
+                            <td class="px-6 py-3"><div class="font-bold text-navy-900">{{ $exp->expense_date->format('d M Y') }}</div><div class="font-mono text-slate-400">{{ $exp->reference_number }}</div></td>
+                            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full bg-ivory-100 font-bold text-navy-900">{{ $exp->category }}</span></td>
+                            <td class="px-4 py-3 text-slate-700">{{ $exp->description }}</td>
+                            <td class="px-4 py-3 font-bold text-rose-700">Rp {{ number_format($exp->amount, 0, ',', '.') }}</td>
+                            <td class="px-6 py-3 text-right">
+                                <form method="POST" action="{{ route('admin.expenses.delete', $exp) }}" onsubmit="return confirm('Hapus pengeluaran ini?')" class="inline">
+                                    @csrf @method('DELETE')
+                                    <button class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Hapus</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-10 text-center text-slate-400">Belum ada catatan pengeluaran operasional.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
+    <!-- SUB-TAB 6: PEMBAYARAN TERVERIFIKASI & ANTREAN VERIFIKASI -->
+    <div id="fintab-verified" class="fin-tab-panel hidden space-y-6">
+        <!-- Antrean Verifikasi Bukti Transfer Penulis -->
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
+            <h3 class="font-display text-xl font-bold text-navy-900">Verifikasi Pembayaran Paket &amp; Order Cetak Proyek</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr><th class="px-4 py-3">Proyek &amp; Penulis</th><th class="px-4 py-3">Biaya Paket</th><th class="px-4 py-3">Order Cetak</th><th class="px-4 py-3 text-right">Aksi</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @foreach($projects as $proj)
+                            <tr>
+                                <td class="px-4 py-3"><div class="font-bold text-navy-900">{{ $proj->title }}</div><div class="text-slate-500">{{ $proj->author_name }} • {{ $proj->displayProjectNumber() }}</div></td>
+                                <td class="px-4 py-3">
+                                    <div class="font-bold">Rp {{ number_format($proj->publishing_fee_amount ?: ($proj->package?->price ?? 0), 0, ',', '.') }}</div>
+                                    <span class="px-2 py-0.5 rounded-full font-bold {{ $proj->publishing_fee_status === 'Verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $proj->publishing_fee_status }}</span>
+                                    @if($proj->publishing_fee_receipt_path)<a href="{{ route('asset.project', [$proj, 'fee_receipt']) }}" target="_blank" class="ml-1 text-faqih-700 underline font-bold">Bukti ↗</a>@endif
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if($proj->author_print_order_copies > 0)
+                                        <div class="font-bold">{{ $proj->author_print_order_copies }} eks (Rp {{ number_format($proj->author_print_order_total, 0, ',', '.') }})</div>
+                                        <span class="px-2 py-0.5 rounded-full bg-ivory-100 font-bold">{{ $proj->author_print_order_status }}</span>
+                                    @else
+                                        <span class="text-slate-400">—</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                                    @if($proj->publishing_fee_status !== 'Verified')
+                                        <form method="POST" action="{{ route('admin.project.verify-payment', $proj) }}" class="inline">
+                                            @csrf <input type="hidden" name="kind" value="fee">
+                                            <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Verifikasi Paket</button>
+                                        </form>
+                                    @endif
+                                    @if($proj->author_print_order_copies > 0 && !in_array($proj->author_print_order_status, ['Paid','Printing','Shipped'], true))
+                                        <form method="POST" action="{{ route('admin.project.verify-payment', $proj) }}" class="inline">
+                                            @csrf <input type="hidden" name="kind" value="print">
+                                            <button class="px-3 py-1.5 rounded-lg bg-gold-500 text-navy-950 font-bold">Verifikasi Cetak</button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Ledger Semua Pembayaran Terverifikasi -->
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
+            <h3 class="font-display text-xl font-bold text-navy-900">Buku Besar Pembayaran Terverifikasi ({{ $finance['verified_payments']->count() }})</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr><th class="px-4 py-3">Tanggal &amp; Ref</th><th class="px-4 py-3">Sumber</th><th class="px-4 py-3">Klien &amp; Keterangan</th><th class="px-4 py-3">Nominal</th><th class="px-4 py-3 text-right">Invoice</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @forelse($finance['verified_payments'] as $vp)
+                            <tr>
+                                <td class="px-4 py-3"><div class="font-mono font-bold text-navy-900">{{ $vp['ref'] }}</div><div class="text-slate-400">{{ $vp['date'] }}</div></td>
+                                <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">{{ $vp['source'] }}</span></td>
+                                <td class="px-4 py-3"><div class="font-bold">{{ $vp['customer'] }}</div><div class="text-slate-500">{{ $vp['title'] }}</div></td>
+                                <td class="px-4 py-3 font-bold text-emerald-700">Rp {{ number_format($vp['amount'], 0, ',', '.') }}</td>
+                                <td class="px-4 py-3 text-right"><a href="{{ $vp['invoice_url'] }}" target="_blank" class="px-3 py-1 rounded-lg bg-navy-900 text-white font-bold">Lihat ↗</a></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada transaksi terverifikasi.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUB-TAB 7: BUKU BESAR PENJUALAN & ROYALTI PENULIS -->
+    <div id="fintab-royalty-ledger" class="fin-tab-panel hidden bg-white rounded-3xl border border-ivory-200 shadow-xs overflow-hidden">
+        <div class="p-6 border-b border-ivory-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Buku Besar Penjualan &amp; Royalti Penulis</h3>
+                <p class="text-xs text-slate-500">Kelola pencatatan penjualan buku lintas kanal dan pencairan royalti kepada penulis.</p>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-input-sales').classList.remove('hidden')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Input Penjualan</button>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+                <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                    <tr><th class="px-6 py-3.5">Buku &amp; Penulis</th><th class="px-4 py-3.5">Kanal</th><th class="px-4 py-3.5">Qty</th><th class="px-4 py-3.5">Omzet</th><th class="px-4 py-3.5">Royalti Penulis</th><th class="px-4 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Aksi</th></tr>
                 </thead>
                 <tbody class="divide-y divide-ivory-100">
                     @forelse($royalties as $r)
-                        <tr>
-                            <td class="px-4 py-3"><div class="font-bold text-navy-900">{{ $r->book_title }}</div><div class="text-slate-500">{{ $r->author_name }} {{ $r->bank_account_details ? '• ' . $r->bank_account_details : '' }}</div></td>
-                            <td class="px-4 py-3">{{ $r->channel }}</td>
-                            <td class="px-4 py-3 font-bold">{{ $r->copies_sold }} eks</td>
-                            <td class="px-4 py-3">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status }}</span></td>
-                            <td class="px-4 py-3 text-right">
+                        <tr class="hover:bg-ivory-50/50">
+                            <td class="px-6 py-3.5"><div class="font-bold text-navy-900">{{ $r->book_title }}</div><div class="text-slate-500">{{ $r->author_name }} {{ $r->bank_account_details ? '• ' . $r->bank_account_details : '' }}</div></td>
+                            <td class="px-4 py-3.5">{{ $r->channel }}</td>
+                            <td class="px-4 py-3.5 font-bold">{{ $r->copies_sold }} eks</td>
+                            <td class="px-4 py-3.5">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3.5 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status }}</span></td>
+                            <td class="px-6 py-3.5 text-right">
                                 @if($r->payout_status !== 'Paid')
                                     <form method="POST" action="{{ route('admin.royalties.paid', $r) }}" class="inline">
-                                        @csrf <button class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">Tandai Lunas</button>
+                                        @csrf <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Tandai Lunas</button>
                                     </form>
                                 @else
                                     <span class="text-slate-400">{{ $r->payout_date }}</span>
@@ -140,66 +444,375 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada data penjualan.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- 3. Pembuat Invoice Manual & Riwayat Invoice -->
-    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-5">
-        <div>
-            <h2 class="font-display text-2xl font-bold text-navy-900">3. Penerbitan Invoice Resmi & Riwayat Tagihan</h2>
-            <p class="text-xs text-slate-500">Terbitkan invoice resmi CV. Faqih Karya Publishing untuk layanan penerbitan, cetak ulang, maupun konsultasi khusus.</p>
-        </div>
-
-        <form method="POST" action="{{ route('admin.invoices.store') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
-            @csrf
-            <div class="md:col-span-3"><label class="block font-bold mb-1">Nama Klien / Penulis *</label><input type="text" name="customer_name" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-3"><label class="block font-bold mb-1">Email Klien</label><input type="email" name="customer_email" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">No. WA</label><input type="text" name="customer_phone" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Jenis Tagihan</label><select name="payment_type" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"><option value="PUBLISHING_FEE">Biaya Paket</option><option value="AUTHOR_PRINT_ORDER">Order Cetak</option><option value="STORE_ORDER">Pembelian Buku</option><option value="CUSTOM_SERVICE">Layanan Khusus</option></select></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Status</label><select name="payment_status" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"><option value="PENDING">PENDING</option><option value="LUNAS">LUNAS</option></select></div>
-            <div class="md:col-span-5"><label class="block font-bold mb-1">Deskripsi Item Layanan *</label><input type="text" name="item_description" required placeholder="Contoh: Paket Reguler + Tambahan 20 Eks" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Qty *</label><input type="number" name="item_qty" value="1" min="1" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2"><label class="block font-bold mb-1">Harga Satuan *</label><input type="number" name="item_price" value="1850000" min="1000" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-1"><label class="block font-bold mb-1">Diskon</label><input type="number" name="discount" value="0" min="0" class="w-full px-2 py-2 rounded-xl border border-ivory-200 bg-white"></div>
-            <div class="md:col-span-2 flex items-end"><button class="w-full py-2 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold">+ Buat Invoice</button></div>
-        </form>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left">
-                <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
-                    <tr>
-                        <th class="px-4 py-3">No. Invoice & Tanggal</th>
-                        <th class="px-4 py-3">Klien</th>
-                        <th class="px-4 py-3">Total Tagihan</th>
-                        <th class="px-4 py-3">Status</th>
-                        <th class="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-ivory-100">
-                    @forelse($invoices as $inv)
-                        <tr>
-                            <td class="px-4 py-3"><div class="font-mono font-bold text-navy-900">{{ $inv->invoice_number }}</div><div class="text-slate-500">{{ $inv->invoice_date }}</div></td>
-                            <td class="px-4 py-3"><div class="font-bold">{{ $inv->customer_name }}</div><div class="text-slate-500">{{ $inv->book_title ?: $inv->payment_type }}</div></td>
-                            <td class="px-4 py-3 font-bold text-navy-900">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full font-bold {{ in_array($inv->payment_status, ['LUNAS','VERIFIED'], true) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $inv->payment_status }}</span></td>
-                            <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                                @if(!in_array($inv->payment_status, ['LUNAS','VERIFIED'], true))
-                                    <form method="POST" action="{{ route('admin.invoices.paid', $inv) }}" class="inline">
-                                        @csrf <button class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">✓ Lunas</button>
-                                    </form>
-                                @endif
-                                <a href="{{ route('admin.invoices.print', $inv) }}" target="_blank" class="inline-block px-3 py-1 rounded-lg bg-navy-900 text-white font-bold">🖨 Cetak</a>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada invoice manual.</td></tr>
+                        <tr><td colspan="7" class="py-10 text-center text-slate-400">Belum ada data penjualan buku.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
 </div>
+
+<!-- ======================================================================= -->
+<!-- POPUP MODAL 1: BUAT INVOICE / TAGIHAN MANUAL (LENGKAP SEPERTI GAMBAR 3) -->
+<!-- ======================================================================= -->
+<div id="modal-manual-invoice" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-ivory-200 max-h-[92vh] overflow-y-auto">
+        <div class="p-6 border-b border-ivory-100 flex items-center justify-between sticky top-0 bg-white rounded-t-3xl z-10">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-faqih-500/15 text-faqih-700 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                </div>
+                <div>
+                    <h3 class="font-display text-xl font-bold text-navy-900">Buat Invoice / Tagihan Manual</h3>
+                    <p class="text-xs text-slate-500">Terbitkan invoice resmi kustom untuk Penulis atau Pembeli Toko Buku</p>
+                </div>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-manual-invoice').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 text-slate-500 font-bold">✕</button>
+        </div>
+
+        <form method="POST" action="{{ route('admin.invoices.store') }}" id="manual-invoice-form" class="p-6 space-y-4 text-xs">
+            @csrf
+            <input type="hidden" name="items_json" id="inv-items-json" value="[]">
+
+            <!-- Impor Otomatis dari Naskah Penulis -->
+            <div class="p-4 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-sky-900">Impor Data dari Naskah Penulis (Otomatis Isi)</span>
+                    <span class="text-[11px] text-sky-700">Pilih proyek untuk mengisi form secara instan</span>
+                </div>
+                <select id="inv-import-project" onchange="importProjectToInvoice(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white text-navy-900">
+                    <option value="">-- Pilih Naskah Terdaftar untuk Mengisi Data --</option>
+                    @foreach($projectsForInvoice as $pi)
+                        <option value="{{ $pi['id'] }}">{{ $pi['label'] }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <!-- Nomor, Tanggal & Kategori -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Nomor Invoice *</label>
+                    <input type="text" name="invoice_number" id="inv-number" value="{{ $defaultInvNo }}" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 font-mono">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Tanggal Invoice *</label>
+                    <input type="date" name="invoice_date" id="inv-date" value="{{ date('Y-m-d') }}" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Kategori Tagihan *</label>
+                    <select name="payment_type" id="inv-type" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option value="COMBINED">Gabungan: Biaya Terbit &amp; Cetak</option>
+                        <option value="PUBLISHING_FEE">Biaya Paket Penerbitan</option>
+                        <option value="AUTHOR_PRINT_ORDER">Order Cetak Eksemplar Penulis</option>
+                        <option value="STORE_ORDER">Pembelian Toko Buku</option>
+                        <option value="CUSTOM_SERVICE">Layanan Kustom / Konsultasi</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Data Pelanggan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label class="block font-bold text-navy-900 mb-1">Nama Pelanggan / Penulis *</label><input type="text" name="customer_name" id="inv-name" required placeholder="Contoh: Prof. Dr. Ahmad Hidayat" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold text-navy-900 mb-1">Email Pelanggan</label><input type="email" name="customer_email" id="inv-email" placeholder="ahmad@gmail.com" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold text-navy-900 mb-1">No. WhatsApp / HP</label><input type="text" name="customer_phone" id="inv-phone" placeholder="08123456789" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold text-navy-900 mb-1">Judul Utama / Keterangan (Opsional)</label><input type="text" name="book_title" id="inv-title" placeholder="Contoh: Kumpulan Naskah / Multi-Judul" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div class="sm:col-span-2"><label class="block font-bold text-navy-900 mb-1">Alamat Pengiriman / Domisili</label><input type="text" name="customer_address" id="inv-address" placeholder="Jl. Malioboro No. 45, Yogyakarta" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            </div>
+
+            <!-- Status & Metode Pembayaran -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Status Pembayaran *</label>
+                    <select name="payment_status" id="inv-status" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white font-semibold">
+                        <option value="PENDING">Menunggu Pembayaran (Belum Bayar)</option>
+                        <option value="LUNAS">Lunas (Terverifikasi)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Metode Pembayaran Rekomendasi</label>
+                    <select name="payment_method" id="inv-method" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option>Transfer Bank BCA</option>
+                        <option>Transfer Bank Mandiri</option>
+                        <option>Transfer Bank BRI</option>
+                        <option>Transfer Bank Syariah Indonesia (BSI)</option>
+                        <option>QRIS Resmi Redaksi</option>
+                        <option>Tunai / Cash Kantor Redaksi</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Rincian Item Tagihan Multi-Baris -->
+            <div class="pt-2 border-t border-ivory-200 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="font-bold text-navy-900">Rincian Item Tagihan *</span>
+                        <p class="text-[11px] text-slate-500">Dapat memuat multi-judul naskah dan gabungan biaya terbit + cetak</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="addInvoiceItem('Biaya Paket Penerbitan Buku', 1, 1850000)" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold hover:bg-emerald-100">+ Paket Terbit</button>
+                        <button type="button" onclick="addInvoiceItem('Order Cetak Eksemplar Penulis', 20, {{ (int) ($cms['defaultAuthorPrintPrice'] ?? 25000) }})" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100">+ Cetak Buku</button>
+                        <button type="button" onclick="addInvoiceItem('Ongkos Kirim Ekspedisi Buku', 1, 35000)" class="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 font-bold hover:bg-purple-100">+ Ongkir</button>
+                        <button type="button" onclick="addInvoiceItem('', 1, 0)" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 font-bold hover:bg-sky-100">+ Baris Baru</button>
+                    </div>
+                </div>
+
+                <div id="inv-items-container" class="space-y-2.5"></div>
+
+                <!-- Ringkasan Total Real-Time -->
+                <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-2">
+                    <div class="flex justify-between text-slate-600"><span>Subtotal Rincian Item:</span><strong id="inv-subtotal-display">Rp 0</strong></div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-600">Potongan Diskon Khusus (Rp):</span>
+                        <input type="number" name="discount" id="inv-discount" value="0" min="0" oninput="renderInvoiceTotals()" class="w-40 px-3 py-1.5 rounded-xl border border-ivory-200 bg-white text-right font-bold">
+                    </div>
+                    <div class="pt-2 border-t border-ivory-200 flex justify-between items-center text-sm font-extrabold text-navy-900">
+                        <span>TOTAL TAGIHAN AKHIR:</span>
+                        <span id="inv-grandtotal-display" class="text-lg text-navy-900">Rp 0</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Catatan Tambahan Invoice (Opsional)</label>
+                    <textarea name="notes" rows="2" placeholder="Contoh: Harap lampirkan bukti transfer melalui WhatsApp Redaksi." class="w-full px-3 py-2 rounded-xl border border-ivory-200"></textarea>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-ivory-100">
+                <button type="button" onclick="document.getElementById('modal-manual-invoice').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold shadow transition">Terbitkan Invoice Resmi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- POPUP MODAL 2: INPUT PENJUALAN & ROYALTI (ADMIN & SUPER ADMIN)          -->
+<!-- ======================================================================= -->
+<div id="modal-input-sales" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-5">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-emerald-600">Pencatatan Penjualan Buku</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Input Penjualan &amp; Royalti Penulis</h3>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-input-sales').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 font-bold text-slate-500">✕</button>
+        </div>
+
+        <form method="POST" action="{{ route('admin.royalties.store') }}" class="space-y-4 text-xs">
+            @csrf
+            <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                <label class="block font-bold text-emerald-900 mb-1">Pilih Cepat dari Katalog Buku (Opsional)</label>
+                <select onchange="fillSaleFromBook(this.value)" class="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white">
+                    <option value="">-- Pilih Buku untuk Mengisi Otomatis --</option>
+                    @foreach($booksForSales as $idx => $bs)
+                        <option value="{{ $idx }}">{{ $bs['title'] }} — {{ $bs['author'] }} (Rp {{ number_format($bs['price'], 0, ',', '.') }})</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2"><label class="block font-bold mb-1">Judul Buku *</label><input type="text" name="book_title" id="sale-title" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold mb-1">Nama Penulis *</label><input type="text" name="author_name" id="sale-author" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold mb-1">Email Akun Penulis</label><input type="email" name="author_email" placeholder="penulis@email.com" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div>
+                    <label class="block font-bold mb-1">Kanal Penjualan *</label>
+                    <select name="channel" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option>Shopee</option>
+                        <option>Tokopedia</option>
+                        <option>Website</option>
+                        <option>WhatsApp Direct</option>
+                        <option>Google Play Books</option>
+                    </select>
+                </div>
+                <div><label class="block font-bold mb-1">Jumlah Terjual (Eks) *</label><input type="number" name="copies_sold" id="sale-qty" min="1" value="10" oninput="calcSalePreview()" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold mb-1">Harga Jual / Eks (Rp) *</label><input type="number" name="unit_price" id="sale-price" min="1000" value="75000" oninput="calcSalePreview()" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div><label class="block font-bold mb-1">Persentase Royalti (%) *</label><input type="number" name="royalty_percent" id="sale-pct" min="1" max="100" value="15" oninput="calcSalePreview()" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div class="sm:col-span-2"><label class="block font-bold mb-1">Rekening Tujuan Penulis</label><input type="text" name="bank_account_details" placeholder="BRI / BCA a.n. Nama Penulis" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-ivory-50 border border-ivory-200 flex justify-between items-center">
+                <div><span class="text-slate-500 block">Estimasi Omzet Kotor</span><strong id="sale-gross-preview" class="text-navy-900 text-sm">Rp 750.000</strong></div>
+                <div class="text-right"><span class="text-slate-500 block">Hak Royalti Penulis</span><strong id="sale-royalty-preview" class="text-emerald-700 text-sm">Rp 112.500</strong></div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-input-sales').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">Simpan Penjualan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- POPUP MODAL 3: INPUT PENGELUARAN OPEX (KHUSUS SUPER ADMIN)              -->
+<!-- ======================================================================= -->
+@if($isSuper)
+<div id="modal-input-expense" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-ivory-200">
+        <div class="flex items-center justify-between mb-5">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Khusus Super Admin</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Input Pengeluaran Operasional (OpEx)</h3>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-input-expense').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 font-bold text-slate-500">✕</button>
+        </div>
+        <form method="POST" action="{{ route('admin.expenses.store') }}" class="space-y-3 text-xs">
+            @csrf
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block font-bold mb-1">Tanggal *</label><input type="date" name="expense_date" value="{{ date('Y-m-d') }}" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div>
+                    <label class="block font-bold mb-1">Kategori *</label>
+                    <select name="category" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option>Percetakan &amp; Kertas</option>
+                        <option>Honor Editor &amp; Desainer</option>
+                        <option>Marketing &amp; Iklan</option>
+                        <option>Operasional &amp; Server</option>
+                        <option>Pengiriman &amp; Kemasan</option>
+                    </select>
+                </div>
+            </div>
+            <div><label class="block font-bold mb-1">Deskripsi Pengeluaran *</label><input type="text" name="description" required placeholder="Contoh: Biaya cetak 30 eks &amp; laminasi doff" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block font-bold mb-1">Nominal (Rp) *</label><input type="number" name="amount" min="1000" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 font-bold"></div>
+                <div><label class="block font-bold mb-1">No. Referensi / Kwitansi</label><input type="text" name="reference_number" placeholder="INV/EXP/2026/..." class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 font-mono"></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3">
+                <button type="button" onclick="document.getElementById('modal-input-expense').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Simpan Pengeluaran</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
+<script>
+const _finProjects = @json($projectsForInvoice);
+const _finBooks = @json($booksForSales);
+let _invItems = [{ description: 'Biaya Paket Penerbitan Buku', quantity: 1, unit_price: 1850000 }];
+
+function formatRp(n) {
+    return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+}
+
+function switchFinTab(name, btn) {
+    document.querySelectorAll('.fin-tab-panel').forEach(p => p.classList.add('hidden'));
+    const target = document.getElementById('fintab-' + name);
+    if (target) target.classList.remove('hidden');
+
+    document.querySelectorAll('.fin-tab-btn').forEach(b => {
+        b.classList.remove('bg-navy-900', 'text-white', 'font-bold');
+        b.classList.add('text-slate-600', 'hover:bg-ivory-100', 'font-semibold');
+        const svg = b.querySelector('svg');
+        if (svg) { svg.classList.remove('text-gold-400'); svg.classList.add('text-slate-400'); }
+    });
+    if (btn) {
+        btn.classList.remove('text-slate-600', 'hover:bg-ivory-100', 'font-semibold');
+        btn.classList.add('bg-navy-900', 'text-white', 'font-bold');
+        const svg = btn.querySelector('svg');
+        if (svg) { svg.classList.remove('text-slate-400'); svg.classList.add('text-gold-400'); }
+    }
+}
+
+function openManualInvoiceModal() {
+    document.getElementById('modal-manual-invoice').classList.remove('hidden');
+    renderInvoiceItems();
+}
+
+function importProjectToInvoice(projId) {
+    const p = _finProjects.find(x => String(x.id) === String(projId));
+    if (!p) return;
+    document.getElementById('inv-name').value = p.author_name || '';
+    document.getElementById('inv-email').value = p.author_email || '';
+    document.getElementById('inv-phone').value = p.author_phone || '';
+    document.getElementById('inv-address').value = p.author_address || '';
+    document.getElementById('inv-title').value = p.title || '';
+    _invItems = [{ description: `${p.package_name} — ${p.title}`, quantity: 1, unit_price: p.fee }];
+    if (p.print_copies > 0) {
+        _invItems.push({ description: `Order Cetak Eksemplar Penulis (${p.title})`, quantity: p.print_copies, unit_price: p.print_price });
+    }
+    renderInvoiceItems();
+}
+
+function addInvoiceItem(desc, qty, price) {
+    _invItems.push({ description: desc, quantity: qty, unit_price: price });
+    renderInvoiceItems();
+}
+
+function removeInvoiceItem(idx) {
+    if (_invItems.length <= 1) return;
+    _invItems.splice(idx, 1);
+    renderInvoiceItems();
+}
+
+function updateInvoiceItem(idx, field, val) {
+    if (field === 'description') _invItems[idx].description = val;
+    else _invItems[idx][field] = Math.max(0, parseInt(val, 10) || 0);
+    renderInvoiceTotals();
+}
+
+function renderInvoiceItems() {
+    const c = document.getElementById('inv-items-container');
+    if (!c) return;
+    c.innerHTML = _invItems.map((it, idx) => `
+        <div class="p-3.5 rounded-2xl bg-ivory-50/70 border border-ivory-200 space-y-2">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-faqih-700">Item #${idx + 1}</span>
+                ${_invItems.length > 1 ? `<button type="button" onclick="removeInvoiceItem(${idx})" class="text-rose-600 font-bold text-[11px] hover:underline">Hapus</button>` : ''}
+            </div>
+            <div class="grid grid-cols-12 gap-2 items-end">
+                <div class="col-span-12 sm:col-span-6">
+                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Deskripsi Layanan / Judul Buku</label>
+                    <input type="text" value="${(it.description || '').replace(/"/g, '&quot;')}" oninput="updateInvoiceItem(${idx}, 'description', this.value)" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white">
+                </div>
+                <div class="col-span-4 sm:col-span-2">
+                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Jumlah (Qty)</label>
+                    <input type="number" min="1" value="${it.quantity}" oninput="updateInvoiceItem(${idx}, 'quantity', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 bg-white">
+                </div>
+                <div class="col-span-5 sm:col-span-2">
+                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Harga Satuan (Rp)</label>
+                    <input type="number" min="0" value="${it.unit_price}" oninput="updateInvoiceItem(${idx}, 'unit_price', this.value)" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 bg-white">
+                </div>
+                <div class="col-span-3 sm:col-span-2 text-right">
+                    <label class="block text-[10px] font-bold text-slate-500 mb-1">Subtotal</label>
+                    <div id="inv-row-sub-${idx}" class="font-bold text-emerald-700 py-2">${formatRp(it.quantity * it.unit_price)}</div>
+                </div>
+            </div>
+        </div>
+    `).join('');
+    renderInvoiceTotals();
+}
+
+function renderInvoiceTotals() {
+    let sub = 0;
+    _invItems.forEach((it, idx) => {
+        const line = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0);
+        sub += line;
+        const el = document.getElementById('inv-row-sub-' + idx);
+        if (el) el.textContent = formatRp(line);
+    });
+    const disc = Math.max(0, parseInt(document.getElementById('inv-discount')?.value || '0', 10) || 0);
+    const grand = Math.max(0, sub - disc);
+    document.getElementById('inv-subtotal-display').textContent = formatRp(sub);
+    document.getElementById('inv-grandtotal-display').textContent = formatRp(grand);
+    document.getElementById('inv-items-json').value = JSON.stringify(_invItems);
+}
+
+function fillSaleFromBook(idx) {
+    if (idx === '' || !_finBooks[idx]) return;
+    const b = _finBooks[idx];
+    document.getElementById('sale-title').value = b.title;
+    document.getElementById('sale-author').value = b.author;
+    document.getElementById('sale-price').value = b.price;
+    calcSalePreview();
+}
+
+function calcSalePreview() {
+    const qty = parseInt(document.getElementById('sale-qty')?.value || '0', 10) || 0;
+    const price = parseInt(document.getElementById('sale-price')?.value || '0', 10) || 0;
+    const pct = parseFloat(document.getElementById('sale-pct')?.value || '0') || 0;
+    const gross = qty * price;
+    const royalty = Math.round(gross * (pct / 100));
+    document.getElementById('sale-gross-preview').textContent = formatRp(gross);
+    document.getElementById('sale-royalty-preview').textContent = formatRp(royalty);
+}
+</script>
