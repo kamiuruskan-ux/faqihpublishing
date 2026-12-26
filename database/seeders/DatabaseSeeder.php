@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\CoverProposal;
+use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\ProjectMessage;
@@ -19,7 +20,17 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Akun Admin Redaksi & Penulis
+        // 1. Akun Super Admin CMS, Admin Redaksi & Penulis
+        User::updateOrCreate(
+            ['email' => 'superadmin@faqihpublishing.com'],
+            [
+                'name' => 'Super Admin Faqih Publishing',
+                'role' => 'superadmin',
+                'phone' => '085155317760',
+                'password' => Hash::make('FaqihSuper2026!'),
+            ]
+        );
+
         User::updateOrCreate(
             ['email' => 'admin@faqihpublishing.com'],
             [
@@ -441,7 +452,10 @@ class DatabaseSeeder extends Seeder
             'is_approved' => true,
         ]);
 
-        // 8. Contoh Data Royalti Penulis
+        // 8. Contoh Data Royalti Penulis & Invoice Manual
+        $proj1->update(['current_stage_deadline' => now()->addDays(2)->toDateString()]);
+        $proj2->update(['current_stage_deadline' => now()->addDays(5)->toDateString()]);
+
         if (RoyaltyRecord::count() === 0) {
             RoyaltyRecord::create([
                 'project_id' => $proj1->id,
@@ -457,6 +471,59 @@ class DatabaseSeeder extends Seeder
                 'payout_status' => 'Paid',
                 'payout_date' => now()->subDays(4)->toDateString(),
                 'bank_account_details' => 'BSI 718-xxxx-112 a.n. Tasyah Lestari',
+            ]);
+            RoyaltyRecord::create([
+                'project_id' => $proj1->id,
+                'book_title' => 'Dua Jarak yang Bertemu',
+                'author_name' => 'Moh. Abdi Anugrah',
+                'author_email' => 'abdi@faqihpublishing.com',
+                'channel' => 'Website',
+                'copies_sold' => 15,
+                'unit_price' => 75000,
+                'gross_revenue' => 1125000,
+                'author_royalty_amount' => 168750,
+                'publisher_net_profit' => 956250,
+                'payout_status' => 'Pending',
+                'bank_account_details' => 'BRI 0112-xxxx-503 a.n. Moh. Abdi Anugrah',
+            ]);
+        }
+
+        if (ManualInvoice::count() === 0) {
+            ManualInvoice::create([
+                'invoice_number' => 'INV-FKP/2026/001',
+                'invoice_date' => now()->subDays(3)->format('d F Y'),
+                'customer_name' => 'Moh. Abdi Anugrah',
+                'customer_email' => 'abdi@faqihpublishing.com',
+                'customer_phone' => '085155317761',
+                'payment_method' => 'Transfer Bank BCA Resmi Redaksi',
+                'payment_status' => 'LUNAS',
+                'payment_type' => 'PUBLISHING_FEE',
+                'book_title' => 'Dua Jarak yang Bertemu',
+                'items' => [
+                    ['description' => 'Paket Reguler (Best Value) — ISBN, 3 Opsi Sampul, Tata Letak & 15 Eks', 'quantity' => 1, 'unit_price' => 1850000, 'total' => 1850000],
+                ],
+                'subtotal' => 1850000,
+                'discount' => 0,
+                'total_amount' => 1850000,
+                'notes' => 'Pembayaran terverifikasi lunas oleh Tim Keuangan CV. Faqih Karya Publishing.',
+            ]);
+            ManualInvoice::create([
+                'invoice_number' => 'INV-FKP/2026/002',
+                'invoice_date' => now()->format('d F Y'),
+                'customer_name' => 'Noviyan Elviyatul Karimah, dkk.',
+                'customer_email' => 'noviyan@untidar.ac.id',
+                'customer_phone' => '085155317762',
+                'payment_method' => 'Transfer Bank Mandiri Resmi Redaksi',
+                'payment_status' => 'PENDING',
+                'payment_type' => 'AUTHOR_PRINT_ORDER',
+                'book_title' => 'Hukum Peradilan Pajak: Kuasa Hukum',
+                'items' => [
+                    ['description' => 'Order Cetak Tambahan Book Chapter UNESCO (30 Eks @ Rp 32.000)', 'quantity' => 30, 'unit_price' => 32000, 'total' => 960000],
+                ],
+                'subtotal' => 960000,
+                'discount' => 0,
+                'total_amount' => 960000,
+                'notes' => 'Menunggu konfirmasi bukti transfer cetak eksemplar tambahan.',
             ]);
         }
     }

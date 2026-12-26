@@ -72,6 +72,13 @@ class PublicController extends Controller
         return view('public.article-detail', compact('article'));
     }
 
+    public function about()
+    {
+        $booksCount = Book::count();
+        $packages = PublishingPackage::orderBy('sort_order')->get();
+        return view('public.about', compact('booksCount', 'packages'));
+    }
+
     public function submitForm()
     {
         $packages = PublishingPackage::orderBy('sort_order')->get();

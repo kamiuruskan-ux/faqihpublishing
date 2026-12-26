@@ -1,34 +1,36 @@
 @extends('layouts.app')
 
 @section('content')
-<!-- Hero Section -->
+<!-- Hero Section (Live Sync dari CMS Super Admin) -->
 <section class="relative overflow-hidden bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 text-white">
     <div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(#C99A45 1px, transparent 1px); background-size: 28px 28px;"></div>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-7 space-y-6">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-gold-400/30 text-gold-400 text-xs font-bold tracking-wide uppercase">
-                Penerbit Resmi • CV. Faqih Karya Publishing
+                Penerbit Resmi • {{ $cms['companyLegalName'] ?? 'CV. Faqih Karya Publishing' }}
             </div>
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight">
-                Wujudkan Impian Menerbitkan Buku <span class="text-gold-400 italic">Ber-ISBN Resmi</span>
+                {{ $cms['heroHeadline'] ?? 'Wujudkan Impian Menerbitkan dan Memeluk Buku Sendiri' }}
             </h1>
             <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-                CV. Faqih Karya Publishing mendampingi penulis, akademisi, dan praktisi merilis karya secara profesional — dari penyuntingan EYD V, perancangan desain sampul eksklusif, tata letak standar A5 & UNESCO, pengurusan ISBN Perpustakaan Nasional RI, hingga distribusi marketplace.
+                {{ $cms['heroSubheadline'] ?? 'CV. Faqih Karya Publishing mendampingi penulis, akademisi, dan praktisi merilis karya secara profesional.' }}
             </p>
             <div class="flex flex-wrap gap-4 pt-2">
-                <a href="{{ route('kirim-naskah') }}" class="px-7 py-3.5 rounded-2xl bg-gold-500 hover:bg-gold-600 text-white font-bold shadow-lg shadow-gold-500/20 transition">
+                <a href="{{ route('kirim-naskah') }}" class="px-7 py-3.5 rounded-2xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold shadow-lg shadow-gold-500/20 transition">
                     Kirim Naskah Sekarang →
                 </a>
                 <a href="{{ route('login') }}" class="px-7 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold transition">
                     Masuk Portal Penulis
                 </a>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-white/10">
-                <div><p class="font-display text-2xl font-bold text-gold-400">{{ $stats['books'] }}+</p><p class="text-xs text-slate-400">Judul Terbit</p></div>
-                <div><p class="font-display text-2xl font-bold text-gold-400">{{ $stats['isbn'] }}</p><p class="text-xs text-slate-400">ISBN Resmi</p></div>
-                <div><p class="font-display text-2xl font-bold text-gold-400">100%</p><p class="text-xs text-slate-400">Hak Cipta Penulis</p></div>
-                <div><p class="font-display text-2xl font-bold text-gold-400">{{ $stats['rating'] }}</p><p class="text-xs text-slate-400">Kepuasan Penulis</p></div>
-            </div>
+            @if(!empty($cms['showStats']))
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-white/10">
+                    <div><p class="font-display text-2xl font-bold text-gold-400">{{ $cms['statBooksPublished'] ?? ($stats['books'] . '+') }}</p><p class="text-xs text-slate-400">Judul Terbit</p></div>
+                    <div><p class="font-display text-2xl font-bold text-gold-400">{{ $cms['statAuthorsRegistered'] ?? '320+' }}</p><p class="text-xs text-slate-400">Penulis Terdaftar</p></div>
+                    <div><p class="font-display text-2xl font-bold text-gold-400">{{ $cms['statIsbnIssued'] ?? '100% Resmi' }}</p><p class="text-xs text-slate-400">Legalitas ISBN</p></div>
+                    <div><p class="font-display text-2xl font-bold text-gold-400">{{ $cms['statAuthorRating'] ?? $stats['rating'] }}</p><p class="text-xs text-slate-400">Kepuasan Penulis</p></div>
+                </div>
+            @endif
         </div>
 
         <div class="lg:col-span-5">
@@ -39,19 +41,19 @@
                 </div>
                 <ol class="space-y-3 text-sm">
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
-                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">1</span>
+                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-navy-950 font-extrabold flex items-center justify-center shrink-0 text-xs">1</span>
                         <div><p class="font-bold text-white">Pengiriman Naskah & Pemilihan Paket</p><p class="text-xs text-slate-300">Unggah draf naskah (.docx) untuk buku fiksi, novel, buku ajar, maupun book chapter kolaborasi.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
-                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">2</span>
-                        <div><p class="font-bold text-white">Kurasi Desain Sampul Eksklusif</p><p class="text-xs text-slate-300">Tim desain menyajikan konsep Abstrak, Berkarakter & Tipografi untuk dipilih penulis di Portal.</p></div>
+                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-navy-950 font-extrabold flex items-center justify-center shrink-0 text-xs">2</span>
+                        <div><p class="font-bold text-white">Kurasi Desain Sampul & Mockup Studio</p><p class="text-xs text-slate-300">Tim desain menyajikan konsep Abstrak, Berkarakter & Tipografi lengkap dengan Mockup 3D & Foto Studio.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
-                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">3</span>
+                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-navy-950 font-extrabold flex items-center justify-center shrink-0 text-xs">3</span>
                         <div><p class="font-bold text-white">Penyuntingan EYD V & Tata Letak Presisi</p><p class="text-xs text-slate-300">Tema isi buku diselaraskan dengan sampul terpilih, lengkap dengan Daftar Isi & pratinjau dummy PDF.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
-                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">4</span>
+                        <span class="w-7 h-7 rounded-lg bg-gold-500 text-navy-950 font-extrabold flex items-center justify-center shrink-0 text-xs">4</span>
                         <div><p class="font-bold text-white">Legalitas ISBN Perpusnas & Distribusi</p><p class="text-xs text-slate-300">Pengurusan ISBN resmi + barcode EAN-13, cetak berkualitas, dan laporan royalti transparan.</p></div>
                     </li>
                 </ol>
@@ -61,10 +63,11 @@
 </section>
 
 <!-- Paket Penerbitan -->
+@if(!empty($cms['showPackagesSection']))
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
     <div class="text-center max-w-2xl mx-auto mb-14">
         <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Transparan & Tanpa Biaya Tersembunyi</p>
-        <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Paket Penerbitan Faqih Publishing</h2>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Paket Penerbitan {{ $cms['brandName'] ?? 'Faqih Publishing' }}</h2>
         <p class="text-slate-600 mt-3 text-sm sm:text-base">Pilih paket sesuai kebutuhan karya Anda — mulai dari paket ekonomis hingga layanan eksklusif dengan fasilitas revisi sampul.</p>
     </div>
 
@@ -73,7 +76,7 @@
             <div class="rounded-3xl p-8 flex flex-col justify-between transition {{ $pkg->popular ? 'bg-navy-900 text-white ring-4 ring-gold-500/30 shadow-2xl scale-[1.02]' : 'bg-white border border-ivory-200 text-navy-900 shadow-sm hover:shadow-md' }}">
                 <div>
                     @if($pkg->popular)
-                        <span class="inline-block px-3 py-1 rounded-full bg-gold-500 text-white text-xs font-bold mb-4">★ PALING POPULER</span>
+                        <span class="inline-block px-3 py-1 rounded-full bg-gold-500 text-navy-950 text-xs font-extrabold mb-4">★ PALING POPULER</span>
                     @endif
                     <h3 class="font-display text-2xl font-bold">{{ $pkg->name }}</h3>
                     <p class="text-xs mt-2 {{ $pkg->popular ? 'text-slate-300' : 'text-slate-500' }}">{{ $pkg->tagline }}</p>
@@ -98,13 +101,14 @@
                     </ul>
                 </div>
 
-                <a href="{{ route('kirim-naskah', ['package' => $pkg->id]) }}" class="mt-8 block text-center py-3.5 rounded-2xl font-bold text-sm transition {{ $pkg->popular ? 'bg-gold-500 hover:bg-gold-600 text-white' : 'bg-navy-900 hover:bg-navy-800 text-white' }}">
+                <a href="{{ route('kirim-naskah', ['package' => $pkg->id]) }}" class="mt-8 block text-center py-3.5 rounded-2xl font-bold text-sm transition {{ $pkg->popular ? 'bg-gold-500 hover:bg-gold-600 text-navy-950' : 'bg-navy-900 hover:bg-navy-800 text-white' }}">
                     Pilih {{ $pkg->name }}
                 </a>
             </div>
         @endforeach
     </div>
 </section>
+@endif
 
 <!-- Katalog Buku Pilihan -->
 <section class="bg-ivory-100/70 py-20 border-y border-ivory-200">
@@ -140,23 +144,34 @@
     </div>
 </section>
 
-<!-- Artikel Edukasi -->
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-    <div class="flex items-end justify-between mb-10">
-        <div>
-            <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Wawasan Literasi</p>
-            <h2 class="font-display text-3xl font-bold text-navy-900">Artikel & Panduan Penerbitan</h2>
+<!-- Artikel Edukasi & CTA -->
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 space-y-16">
+    <div>
+        <div class="flex items-end justify-between mb-10">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Wawasan Literasi</p>
+                <h2 class="font-display text-3xl font-bold text-navy-900">Artikel & Panduan Penerbitan</h2>
+            </div>
+            <a href="{{ route('articles') }}" class="text-sm font-bold text-navy-900 hover:text-gold-600">Semua Artikel →</a>
         </div>
-        <a href="{{ route('articles') }}" class="text-sm font-bold text-navy-900 hover:text-gold-600">Semua Artikel →</a>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            @foreach($articles as $art)
+                <a href="{{ route('article.detail', $art->slug) }}" class="bg-white rounded-3xl p-7 border border-ivory-200 hover:shadow-lg transition block">
+                    <span class="inline-block px-3 py-1 rounded-full bg-gold-500/10 text-gold-600 text-xs font-bold mb-3">{{ $art->category }} • {{ $art->read_time }}</span>
+                    <h3 class="font-display text-xl font-bold text-navy-900 mb-2">{{ $art->title }}</h3>
+                    <p class="text-sm text-slate-600 leading-relaxed">{{ $art->excerpt }}</p>
+                </a>
+            @endforeach
+        </div>
     </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-        @foreach($articles as $art)
-            <a href="{{ route('article.detail', $art->slug) }}" class="bg-white rounded-3xl p-7 border border-ivory-200 hover:shadow-lg transition block">
-                <span class="inline-block px-3 py-1 rounded-full bg-gold-500/10 text-gold-600 text-xs font-bold mb-3">{{ $art->category }} • {{ $art->read_time }}</span>
-                <h3 class="font-display text-xl font-bold text-navy-900 mb-2">{{ $art->title }}</h3>
-                <p class="text-sm text-slate-600 leading-relaxed">{{ $art->excerpt }}</p>
-            </a>
-        @endforeach
+
+    <div class="bg-navy-900 text-white rounded-3xl p-10 sm:p-12 text-center space-y-4 shadow-xl">
+        <h2 class="font-display text-3xl sm:text-4xl font-bold">{{ $cms['ctaHeadline'] ?? 'Siap Menerbitkan Karya Terbaik Anda?' }}</h2>
+        <p class="text-sm text-slate-300 max-w-2xl mx-auto">{{ $cms['ctaSubheadline'] ?? 'Konsultasikan naskah Anda bersama Tim Redaksi kami hari ini.' }}</p>
+        <div class="pt-3 flex flex-wrap justify-center gap-3">
+            <a href="{{ route('kirim-naskah') }}" class="px-7 py-3.5 rounded-2xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold text-sm transition">Kirim Naskah Online →</a>
+            <a href="https://wa.me/{{ $cms['whatsappNumber'] ?? config('faqih.whatsapp') }}" target="_blank" class="px-7 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition">💬 Konsultasi WhatsApp</a>
+        </div>
     </div>
 </section>
 @endsection

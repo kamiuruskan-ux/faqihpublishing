@@ -10,6 +10,7 @@ class ManuscriptProject extends Model
 
     protected $casts = [
         'author_approved_manuscript_at' => 'datetime',
+        'statement_uploaded_at' => 'datetime',
         'stage_deadlines' => 'array',
         'current_stage_deadline' => 'date',
     ];
@@ -44,6 +45,11 @@ class ManuscriptProject extends Model
         return $this->hasMany(RoyaltyRecord::class, 'project_id')->latest();
     }
 
+    public function displayProjectNumber(): string
+    {
+        return $this->project_number ?: ('FKP-' . ($this->publish_year ?: date('Y')) . '-' . str_pad((string) $this->id, 3, '0', STR_PAD_LEFT));
+    }
+
     public function canRequestCoverRevision(): bool
     {
         $pkg = $this->package;
@@ -60,6 +66,27 @@ class ManuscriptProject extends Model
             return 0;
         }
         return max(0, $pkg->max_cover_revisions - $this->cover_revisions_used);
+    }
+
+    /**
+     * Status SLA otomatis untuk Modul 4 (Pemantauan SLA)
+     */
+    public function slaStatus(): array
+    {
+        if (in_array($this->status, ['TERBIT', 'SIAP_CETAK'], true)) {
+            return ['code' => 'completed', 'label' => 'Selesai / On Track', 'days' => 0];
+        }
+        if (!$this->current_stage_deadline) {
+            return ['code' => 'unset', 'label' => 'Belum Diatur', 'days' => null];
+        }
+        $diff = (int) now()->startOfDay()->diffInDays($this->current_stage_deadline->startOfDay(), false);
+        if ($diff < 0) {
+            return ['code' => 'overdue', 'label' => 'Melewati SLA (' . abs($diff) . ' hari)', 'days' => $diff];
+        }
+        if ($diff <= 2) {
+            return ['code' => 'warning', 'label' => 'Mendekati Tenggat (' . $diff . ' hari)', 'days' => $diff];
+        }
+        return ['code' => 'ontrack', 'label' => 'Tepat Waktu (' . $diff . ' hari lagi)', 'days' => $diff];
     }
 
     public function progressPercent(): int

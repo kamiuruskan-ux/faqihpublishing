@@ -7,9 +7,10 @@ use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\ProjectMessage;
 use App\Models\RoyaltyRecord;
-use App\Models\SiteSetting;
+use App\Services\CmsConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 
 class AuthorPortalController extends Controller
 {
@@ -38,20 +39,15 @@ class AuthorPortalController extends Controller
         $this->authorizeProject($project);
 
         $proposalsByVersion = $project->proposals->groupBy('version');
-        $bankAccounts = SiteSetting::getValue('officialBankAccounts', [
-            ['bankName' => 'Bank BCA', 'accountNumber' => '783-091-8899', 'accountHolder' => 'CV Faqih Karya Publishing'],
-            ['bankName' => 'Bank Mandiri', 'accountNumber' => '137-00-1928-0012', 'accountHolder' => 'CV Faqih Karya Publishing'],
-            ['bankName' => 'Bank BRI', 'accountNumber' => '0112-01-002891-50-3', 'accountHolder' => 'CV Faqih Karya Publishing'],
-            ['bankName' => 'Bank Syariah Indonesia (BSI)', 'accountNumber' => '718-2930-112', 'accountHolder' => 'CV Faqih Karya Publishing'],
-        ]);
+        $cms = CmsConfigService::all();
+        $bankAccounts = $cms['officialBankAccounts'] ?? [];
+        $authorRoyalties = RoyaltyRecord::where('author_email', $project->author_email)
+            ->orWhere('project_id', $project->id)
+            ->latest()->get();
 
-        return view('portal.project', compact('project', 'proposalsByVersion', 'bankAccounts'));
+        return view('portal.project', compact('project', 'proposalsByVersion', 'bankAccounts', 'authorRoyalties'));
     }
 
-    /**
-     * Penulis hanya mengajukan permintaan revisi (khusus paket yang mengizinkan revisi cover).
-     * Eksekusi pembuatan revisi dilakukan oleh Admin Redaksi.
-     */
     public function requestCoverRevision(Request $request, ManuscriptProject $project)
     {
         $this->authorizeProject($project);
@@ -90,10 +86,6 @@ class AuthorPortalController extends Controller
         return back()->with('success', 'Permintaan revisi sampul Anda telah diterima Tim Desain Redaksi. Versi pembaruan akan segera tampil di Portal Penulis.');
     }
 
-    /**
-     * Penulis memilih & menyetujui sampul favoritnya.
-     * Proses layout & pracetak dijalankan oleh Admin Redaksi setelah konfirmasi ini.
-     */
     public function approveCover(Request $request, ManuscriptProject $project, CoverProposal $proposal)
     {
         $this->authorizeProject($project);
@@ -136,6 +128,33 @@ class AuthorPortalController extends Controller
         ]);
 
         return back()->with('success', 'Draf tata letak & sampul telah di-ACC. Tim Legalitas kami segera memproses pengajuan ISBN ke Perpustakaan Nasional RI.');
+    }
+
+    public function uploadStatement(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeProject($project);
+        $request->validate(['statement' => 'required|file|mimes:pdf,jpg,jpeg,png,docx|max:10240']);
+
+        $dir = storage_path('app/statements');
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $origName = $request->file('statement')->getClientOriginalName();
+        $name = "surat_{$project->slug}_" . time() . '.' . $request->file('statement')->getClientOriginalExtension();
+        $request->file('statement')->move($dir, $name);
+
+        $project->update([
+            'statement_file_path' => $dir . DIRECTORY_SEPARATOR . $name,
+            'statement_file_name' => $origName,
+            'statement_uploaded_at' => now(),
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'UPLOAD_SURAT_PERNYATAAN',
+            'message' => "Penulis mengunggah Surat Pernyataan Keaslian Karya bermaterai ({$origName}).",
+        ]);
+
+        return back()->with('success', 'Surat Pernyataan Keaslian Karya berhasil diunggah ke arsip redaksi.');
     }
 
     public function sendMessage(Request $request, ManuscriptProject $project)
@@ -184,10 +203,12 @@ class AuthorPortalController extends Controller
         $this->authorizeProject($project);
         $data = $request->validate([
             'copies' => 'required|integer|min:1|max:5000',
+            'shipping_address' => 'nullable|string|max:500',
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
         ]);
 
-        $unitPrice = $project->author_print_price_per_copy ?: 25000;
+        $cms = CmsConfigService::all();
+        $unitPrice = $project->author_print_price_per_copy ?: (int) ($cms['defaultAuthorPrintPrice'] ?? 25000);
         $total = $unitPrice * $data['copies'];
         $receiptPath = $project->author_print_order_receipt_path;
 
@@ -202,6 +223,7 @@ class AuthorPortalController extends Controller
         $project->update([
             'author_print_order_copies' => $data['copies'],
             'author_print_order_total' => $total,
+            'author_print_order_address' => $data['shipping_address'] ?? $project->author_print_order_address,
             'author_print_order_status' => $receiptPath ? 'PendingVerification' : 'PendingPayment',
             'author_print_order_receipt_path' => $receiptPath,
         ]);
@@ -216,11 +238,41 @@ class AuthorPortalController extends Controller
         return back()->with('success', "Pesanan cetak {$data['copies']} eksemplar tercatat!");
     }
 
-    public function invoice(string $slug)
+    public function updateProfile(Request $request)
+    {
+        $user = Auth::user();
+        $data = $request->validate([
+            'name' => 'required|string|max:160',
+            'phone' => 'nullable|string|max:40',
+            'address' => 'nullable|string|max:500',
+            'new_password' => 'nullable|string|min:6|confirmed',
+        ]);
+
+        $updates = [
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? $user->phone,
+            'address' => $data['address'] ?? $user->address,
+        ];
+        if (!empty($data['new_password'])) {
+            $updates['password'] = Hash::make($data['new_password']);
+        }
+        $user->update($updates);
+
+        // Sinkronkan juga ke proyek milik penulis ini
+        ManuscriptProject::where('user_id', $user->id)->update([
+            'author_phone' => $updates['phone'],
+            'author_address' => $updates['address'],
+        ]);
+
+        return back()->with('success', 'Profil & informasi akun penulis berhasil diperbarui.');
+    }
+
+    public function invoice(Request $request, string $slug)
     {
         $project = ManuscriptProject::with('package')->where('slug', $slug)->firstOrFail();
         $this->authorizeProject($project);
-        return view('portal.invoice', compact('project'));
+        $invoiceType = $request->query('type', 'all');
+        return view('portal.invoice', compact('project', 'invoiceType'));
     }
 
     public function serveCoverAsset(CoverProposal $proposal, string $kind)
@@ -251,6 +303,7 @@ class AuthorPortalController extends Controller
             'perpusnas_audit' => $project->perpusnas_audit_md,
             'fee_receipt' => $project->publishing_fee_receipt_path,
             'print_receipt' => $project->author_print_order_receipt_path,
+            'statement' => $project->statement_file_path,
         ];
 
         $file = $map[$type] ?? null;
@@ -260,7 +313,7 @@ class AuthorPortalController extends Controller
             abort(403, 'Berkas master cetak hanya tersedia untuk Tim Redaksi.');
         }
 
-        $inlineTypes = ['preview_pdf', 'clean_pdf', 'fullwrap', 'approved_cover', 'perpusnas_prelim', 'perpusnas_dummy', 'fee_receipt', 'print_receipt'];
+        $inlineTypes = ['preview_pdf', 'clean_pdf', 'fullwrap', 'approved_cover', 'perpusnas_prelim', 'perpusnas_dummy', 'fee_receipt', 'print_receipt', 'statement'];
         if (in_array($type, $inlineTypes, true) && !request()->boolean('download')) {
             return response()->file($file);
         }

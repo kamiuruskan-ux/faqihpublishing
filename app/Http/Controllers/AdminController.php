@@ -2,40 +2,63 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Article;
 use App\Models\Book;
 use App\Models\CoverProposal;
+use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\ProjectMessage;
 use App\Models\PublishingPackage;
 use App\Models\RoyaltyRecord;
 use App\Models\SiteSetting;
+use App\Models\User;
+use App\Services\CmsConfigService;
 use App\Services\FaqihAgentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class AdminController extends Controller
 {
     public function dashboard()
     {
-        $projects = ManuscriptProject::with(['proposals', 'package'])->latest()->get();
+        $projects = ManuscriptProject::with(['proposals', 'package', 'messages', 'logs'])->latest()->get();
         $books = Book::latest()->get();
         $royalties = RoyaltyRecord::latest()->get();
         $packages = PublishingPackage::orderBy('sort_order')->get();
+        $articles = Article::latest('published_at')->get();
+        $invoices = ManualInvoice::latest()->get();
+        $users = User::orderBy('role')->orderBy('name')->get();
+        $cms = CmsConfigService::all();
+
+        $slaOverdue = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'overdue')->count();
+        $slaWarning = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'warning')->count();
+        $pendingPayments = $projects->where('publishing_fee_status', 'PendingVerification')->count()
+            + $projects->where('author_print_order_status', 'PendingVerification')->count();
 
         $stats = [
             'total_projects' => $projects->count(),
-            'waiting_cover' => $projects->whereIn('status', ['NASKAH_MASUK', 'MENUNGGU_PILIHAN_PENULIS', 'REVISI_COVER', 'COVER_DISETUJUI_PENULIS'])->count(),
+            'waiting_cover' => $projects->whereIn('status', ['NASKAH_MASUK', 'PROSES_COVER', 'MENUNGGU_PILIHAN_PENULIS', 'REVISI_COVER', 'COVER_DISETUJUI_PENULIS'])->count(),
+            'revision_requests' => $projects->where('status', 'REVISI_COVER')->count(),
             'ready_isbn' => $projects->where('status', 'SIAP_PENGAJUAN_ISBN')->count(),
             'ready_print' => $projects->whereIn('status', ['SIAP_CETAK', 'TERBIT'])->count(),
             'books' => $books->count(),
+            'articles' => $articles->count(),
+            'sla_overdue' => $slaOverdue,
+            'sla_warning' => $slaWarning,
+            'pending_payments' => $pendingPayments,
             'total_royalty_pending' => $royalties->where('payout_status', 'Pending')->sum('author_royalty_amount'),
+            'total_royalty_paid' => $royalties->where('payout_status', 'Paid')->sum('author_royalty_amount'),
             'total_gross_revenue' => $royalties->sum('gross_revenue'),
+            'total_net_profit' => $royalties->sum('publisher_net_profit'),
         ];
 
-        return view('admin.dashboard', compact('projects', 'books', 'royalties', 'packages', 'stats'));
+        return view('admin.dashboard', compact(
+            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'users', 'cms', 'stats'
+        ));
     }
 
     public function showProject(ManuscriptProject $project)
@@ -52,6 +75,167 @@ class AdminController extends Controller
             'qcReport' => $readFile($project->qc_report_md),
             'proofreadingReport' => $readFile($project->proofreading_report_md),
         ]);
+    }
+
+    // === MODUL 1: EDIT CMS (KHUSUS SUPER ADMIN) ===
+    public function updateCms(Request $request)
+    {
+        $pairs = [
+            'brandName' => $request->input('brandName', 'Faqih Publishing'),
+            'companyLegalName' => $request->input('companyLegalName', 'CV. Faqih Karya Publishing'),
+            'tagline' => $request->input('tagline', ''),
+            'heroHeadline' => $request->input('heroHeadline', ''),
+            'heroSubheadline' => $request->input('heroSubheadline', ''),
+            'ctaHeadline' => $request->input('ctaHeadline', ''),
+            'ctaSubheadline' => $request->input('ctaSubheadline', ''),
+            'phone' => $request->input('phone', ''),
+            'whatsappNumber' => preg_replace('/[^0-9]/', '', (string) $request->input('whatsappNumber', '6285155317760')),
+            'email' => $request->input('email', ''),
+            'address' => $request->input('address', ''),
+            'footerDescription' => $request->input('footerDescription', ''),
+            'footerCopyright' => $request->input('footerCopyright', ''),
+            'showStats' => $request->boolean('showStats'),
+            'showIsbnVsQrcbn' => $request->boolean('showIsbnVsQrcbn'),
+            'showPackagesSection' => $request->boolean('showPackagesSection'),
+            'statsMode' => $request->input('statsMode', 'auto'),
+            'statBooksPublished' => $request->input('statBooksPublished', '150+'),
+            'statAuthorsRegistered' => $request->input('statAuthorsRegistered', '320+'),
+            'statIsbnIssued' => $request->input('statIsbnIssued', '100% Resmi'),
+            'statAuthorRating' => $request->input('statAuthorRating', '4.9 / 5.0'),
+            'defaultAuthorPrintPrice' => max(5000, (int) $request->input('defaultAuthorPrintPrice', 25000)),
+            'slaCoverDays' => max(1, (int) $request->input('slaCoverDays', 3)),
+            'slaLayoutDays' => max(1, (int) $request->input('slaLayoutDays', 5)),
+            'slaIsbnDays' => max(1, (int) $request->input('slaIsbnDays', 10)),
+            'slaCetakDays' => max(1, (int) $request->input('slaCetakDays', 7)),
+            'aboutTitle' => $request->input('aboutTitle', ''),
+            'aboutDescription' => $request->input('aboutDescription', ''),
+            'aboutVisionTitle' => $request->input('aboutVisionTitle', ''),
+            'aboutVisionDesc' => $request->input('aboutVisionDesc', ''),
+            'aboutLegalIsbnId' => $request->input('aboutLegalIsbnId', ''),
+            'aboutLegalNib' => $request->input('aboutLegalNib', ''),
+        ];
+
+        // Menu Navigasi Sortable & Visibilitas
+        if ($request->filled('nav_menu_json')) {
+            $decodedNav = json_decode((string) $request->input('nav_menu_json'), true);
+            if (is_array($decodedNav)) {
+                $pairs['navMenuItems'] = $decodedNav;
+            }
+        }
+
+        // Fitur Keunggulan Sortable
+        if ($request->filled('features_json')) {
+            $decodedFeat = json_decode((string) $request->input('features_json'), true);
+            if (is_array($decodedFeat)) {
+                $pairs['featuresList'] = $decodedFeat;
+            }
+        }
+
+        // Rekening Bank Resmi
+        $bankNames = $request->input('bank_name', []);
+        $bankNumbers = $request->input('bank_number', []);
+        $bankHolders = $request->input('bank_holder', []);
+        if (is_array($bankNames) && count($bankNames) > 0) {
+            $banks = [];
+            foreach ($bankNames as $i => $bn) {
+                $bn = trim((string) $bn);
+                $num = trim((string) ($bankNumbers[$i] ?? ''));
+                $holder = trim((string) ($bankHolders[$i] ?? 'CV Faqih Karya Publishing'));
+                if ($bn !== '' && $num !== '') {
+                    $banks[] = ['bankName' => $bn, 'accountNumber' => $num, 'accountHolder' => $holder];
+                }
+            }
+            if (!empty($banks)) {
+                $pairs['officialBankAccounts'] = $banks;
+            }
+        }
+
+        CmsConfigService::saveMany($pairs);
+        return redirect()->to(route('admin.dashboard') . '#cms')->with('success', 'Perubahan CMS & tampilan website berhasil disimpan dan langsung aktif secara live!');
+    }
+
+    public function resetCms()
+    {
+        CmsConfigService::saveMany(CmsConfigService::defaults());
+        return redirect()->to(route('admin.dashboard') . '#cms')->with('success', 'Pengaturan CMS berhasil dikembalikan ke bawaan standar Faqih Publishing.');
+    }
+
+    // === MODUL 3: INPUT NASKAH BARU OLEH REDAKSI & PRODUKSI PRACETAK ===
+    public function createProject(Request $request)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'author_name' => 'required|string|max:200',
+            'author_email' => 'required|email|max:160',
+            'author_phone' => 'required|string|max:40',
+            'genre' => 'required|in:auto,novel,academic',
+            'book_size' => 'required|in:a5,unesco',
+            'publishing_type' => 'required|in:ISBN,QRCBN',
+            'package_id' => 'required|exists:publishing_packages,id',
+            'manuscript' => 'nullable|file|mimes:docx|max:25600',
+            'notes' => 'nullable|string|max:2000',
+        ]);
+
+        $user = User::firstOrCreate(
+            ['email' => $data['author_email']],
+            [
+                'name' => $data['author_name'],
+                'role' => 'author',
+                'phone' => $data['author_phone'],
+                'password' => Hash::make('penulis123'),
+            ]
+        );
+
+        $slug = Str::slug($data['title']);
+        if (ManuscriptProject::where('slug', $slug)->exists()) {
+            $slug .= '-' . time();
+        }
+
+        $docxPath = null;
+        if ($request->hasFile('manuscript')) {
+            $dir = storage_path('app/manuscripts');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $fileName = $slug . '_' . time() . '.docx';
+            $request->file('manuscript')->move($dir, $fileName);
+            $docxPath = $dir . DIRECTORY_SEPARATOR . $fileName;
+        }
+
+        $pkg = PublishingPackage::findOrFail($data['package_id']);
+        $projNum = 'FKP-' . date('Y') . '-' . str_pad((string) (ManuscriptProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $cms = CmsConfigService::all();
+
+        $project = ManuscriptProject::create([
+            'project_number' => $projNum,
+            'slug' => $slug,
+            'user_id' => $user->id,
+            'package_id' => $pkg->id,
+            'title' => $data['title'],
+            'genre' => $data['genre'],
+            'book_size' => $data['book_size'],
+            'author_name' => $data['author_name'],
+            'author_email' => $data['author_email'],
+            'author_phone' => $data['author_phone'],
+            'publishing_type' => $data['publishing_type'],
+            'publish_year' => date('Y'),
+            'edition' => 'Cetakan Pertama, ' . date('Y'),
+            'status' => 'NASKAH_MASUK',
+            'publishing_fee_amount' => $pkg->price,
+            'publishing_fee_status' => 'Unpaid',
+            'editor_assigned' => Auth::user()->name,
+            'current_stage_deadline' => now()->addDays((int) ($cms['slaCoverDays'] ?? 3))->toDateString(),
+            'manuscript_docx_path' => $docxPath,
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'INPUT_NASKAH_REDAKSI',
+            'message' => "Proyek naskah {$projNum} didaftarkan langsung oleh Tim Redaksi pada {$pkg->name}.",
+        ]);
+
+        return redirect()->route('admin.project.show', $project)
+            ->with('success', "Naskah {$projNum} berhasil didaftarkan! Silakan mulai tahap perancangan desain sampul.");
     }
 
     public function runProposeCovers(ManuscriptProject $project, FaqihAgentService $agent)
@@ -110,24 +294,49 @@ class AdminController extends Controller
             'designer_assigned' => 'nullable|string|max:120',
             'vendor_name' => 'nullable|string|max:120',
             'current_stage_deadline' => 'nullable|date',
-            'publishing_fee_status' => 'required|in:Unpaid,PendingVerification,Verified',
-            'author_print_order_status' => 'required|in:None,PendingPayment,PendingVerification,Paid,Printing,Shipped',
+            'publishing_fee_status' => 'nullable|in:Unpaid,PendingVerification,Verified',
+            'author_print_order_status' => 'nullable|in:None,PendingPayment,PendingVerification,Paid,Printing,Shipped',
+            'author_print_price_per_copy' => 'nullable|integer|min:5000',
             'tracking_resi' => 'nullable|string|max:120',
             'shopee_link' => 'nullable|url|max:300',
             'tokopedia_link' => 'nullable|url|max:300',
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        $project->update($data);
+        $project->update(array_filter($data, fn ($v) => $v !== null));
 
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => Auth::user()->name,
             'action' => 'UPDATE_OPERASIONAL',
-            'message' => "Status diperbarui ke \"{$project->statusLabel()}\" | Pembayaran: {$data['publishing_fee_status']} | Order Cetak: {$data['author_print_order_status']}",
+            'message' => "Status diperbarui ke \"{$project->statusLabel()}\" | Deadline: " . ($project->current_stage_deadline?->format('d M Y') ?? '-'),
         ]);
 
-        return back()->with('success', 'Data operasional, pembayaran & distribusi proyek berhasil diperbarui.');
+        return back()->with('success', 'Data operasional, SLA & distribusi proyek berhasil diperbarui.');
+    }
+
+    public function verifyProjectPayment(Request $request, ManuscriptProject $project)
+    {
+        $kind = $request->input('kind', 'fee');
+        if ($kind === 'print') {
+            $project->update(['author_print_order_status' => 'Paid']);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'VERIFIKASI_ORDER_CETAK',
+                'message' => 'Pembayaran order cetak eksemplar tambahan penulis diverifikasi LUNAS.',
+            ]);
+            return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran order cetak \"{$project->title}\" terverifikasi LUNAS.");
+        }
+
+        $project->update(['publishing_fee_status' => 'Verified']);
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'VERIFIKASI_BIAYA_PAKET',
+            'message' => 'Pembayaran biaya paket penerbitan diverifikasi LUNAS oleh Tim Keuangan.',
+        ]);
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran paket penerbitan \"{$project->title}\" terverifikasi LUNAS.");
     }
 
     public function injectIsbn(Request $request, ManuscriptProject $project, FaqihAgentService $agent)
@@ -152,7 +361,6 @@ class AdminController extends Controller
             'category' => 'required|string|max:80',
         ]);
 
-        // Gunakan Mockup 3D Katalog sebagai gambar etalase buku agar 100% seragam dengan katalog Faqih Publishing!
         $approvedProposal = $project->proposals()->where('is_approved', true)->first();
         $srcCover = ($approvedProposal && $approvedProposal->mockup_path && file_exists($approvedProposal->mockup_path))
             ? $approvedProposal->mockup_path
@@ -188,7 +396,7 @@ class AdminController extends Controller
 
         ProjectLog::create([
             'project_id' => $project->id,
-            'actor' => 'Redaksi Faqih Publishing',
+            'actor' => Auth::user()->name,
             'action' => 'RILIS_KATALOG',
             'message' => "Buku \"{$project->title}\" resmi dirilis ke Katalog Online Faqih Publishing!",
         ]);
@@ -196,7 +404,99 @@ class AdminController extends Controller
         return back()->with('success', 'Buku resmi diterbitkan ke Katalog Publik dengan Mockup 3D Katalog!');
     }
 
-    // --- MANAJEMEN KATALOG BUKU ---
+    // === MODUL 5: PAKET & TARIF (KHUSUS SUPER ADMIN) ===
+    public function storePackage(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'tagline' => 'required|string|max:300',
+            'price' => 'required|integer|min:100000',
+            'original_price' => 'nullable|integer|min:100000',
+            'included_copies' => 'required|integer|min:0',
+            'turnaround_time' => 'required|string|max:80',
+            'royalty_percentage' => 'required|string|max:120',
+            'target_author' => 'nullable|string|max:200',
+            'allows_cover_revision' => 'nullable|boolean',
+            'max_cover_revisions' => 'required|integer|min:0|max:99',
+            'features_text' => 'required|string',
+        ]);
+
+        $features = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $data['features_text']))));
+        $slug = Str::slug($data['name']);
+        if (PublishingPackage::where('slug', $slug)->exists()) $slug .= '-' . time();
+
+        PublishingPackage::create([
+            'slug' => $slug,
+            'name' => $data['name'],
+            'tagline' => $data['tagline'],
+            'price' => $data['price'],
+            'original_price' => $data['original_price'] ?? null,
+            'included_copies' => $data['included_copies'],
+            'turnaround_time' => $data['turnaround_time'],
+            'royalty_percentage' => $data['royalty_percentage'],
+            'target_author' => $data['target_author'] ?? 'Penulis Umum',
+            'allows_cover_revision' => $request->boolean('allows_cover_revision'),
+            'max_cover_revisions' => $data['max_cover_revisions'],
+            'cover_options_count' => $request->boolean('allows_cover_revision') ? 3 : 1,
+            'features' => $features,
+            'sort_order' => PublishingPackage::count() + 1,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#packages')->with('success', 'Paket penerbitan baru berhasil ditambahkan.');
+    }
+
+    public function updatePackageRule(Request $request, PublishingPackage $package)
+    {
+        $data = $request->validate([
+            'name' => 'nullable|string|max:120',
+            'tagline' => 'nullable|string|max:300',
+            'price' => 'required|integer|min:100000',
+            'original_price' => 'nullable|integer|min:100000',
+            'included_copies' => 'nullable|integer|min:0',
+            'turnaround_time' => 'nullable|string|max:80',
+            'royalty_percentage' => 'nullable|string|max:120',
+            'allows_cover_revision' => 'nullable|boolean',
+            'max_cover_revisions' => 'required|integer|min:0|max:99',
+            'features_text' => 'nullable|string',
+        ]);
+
+        $update = [
+            'price' => $data['price'],
+            'allows_cover_revision' => $request->boolean('allows_cover_revision'),
+            'max_cover_revisions' => $data['max_cover_revisions'],
+            'popular' => $request->boolean('popular', $package->popular),
+        ];
+        foreach (['name', 'tagline', 'original_price', 'included_copies', 'turnaround_time', 'royalty_percentage'] as $f) {
+            if ($request->filled($f)) $update[$f] = $data[$f];
+        }
+        if ($request->filled('features_text')) {
+            $update['features'] = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $data['features_text']))));
+        }
+
+        $package->update($update);
+        return redirect()->to(route('admin.dashboard') . '#packages')->with('success', "Pengaturan {$package->name} berhasil diperbarui.");
+    }
+
+    public function deletePackage(PublishingPackage $package)
+    {
+        $package->delete();
+        return redirect()->to(route('admin.dashboard') . '#packages')->with('success', 'Paket penerbitan dihapus.');
+    }
+
+    // === MODUL 7: SALURAN JUAL ===
+    public function updateBookChannels(Request $request, Book $book)
+    {
+        $data = $request->validate([
+            'whatsapp_buy_url' => 'nullable|url|max:350',
+            'shopee_url' => 'nullable|url|max:350',
+            'tokopedia_url' => 'nullable|url|max:350',
+            'google_play_url' => 'nullable|url|max:350',
+        ]);
+        $book->update($data);
+        return redirect()->to(route('admin.dashboard') . '#marketplace')->with('success', "Tautan saluran penjualan untuk \"{$book->title}\" berhasil diperbarui.");
+    }
+
+    // === MODUL 8: MANAJEMEN KATALOG BUKU ===
     public function storeBook(Request $request)
     {
         $data = $request->validate([
@@ -208,9 +508,11 @@ class AdminController extends Controller
             'page_count' => 'required|integer|min:20',
             'price' => 'required|integer|min:10000',
             'discount_price' => 'nullable|integer|min:10000',
+            'stock_count' => 'nullable|integer|min:0',
             'synopsis' => 'required|string',
             'shopee_url' => 'nullable|url|max:300',
             'tokopedia_url' => 'nullable|url|max:300',
+            'google_play_url' => 'nullable|url|max:300',
             'cover_file' => 'nullable|image|max:8192',
         ]);
 
@@ -233,23 +535,59 @@ class AdminController extends Controller
             'page_count' => $data['page_count'],
             'price' => $data['price'],
             'discount_price' => $data['discount_price'] ?? null,
+            'stock_count' => $data['stock_count'] ?? 25,
+            'is_best_seller' => $request->boolean('is_best_seller'),
+            'is_new_release' => $request->boolean('is_new_release', true),
             'synopsis' => $data['synopsis'],
             'shopee_url' => $data['shopee_url'] ?? null,
             'tokopedia_url' => $data['tokopedia_url'] ?? null,
+            'google_play_url' => $data['google_play_url'] ?? null,
             'cover_image' => $coverUrl,
             'whatsapp_buy_url' => 'https://wa.me/' . config('faqih.whatsapp') . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$data['title']}\""),
         ]);
 
-        return back()->with('success', 'Buku baru berhasil ditambahkan ke Katalog Publik.');
+        return redirect()->to(route('admin.dashboard') . '#books')->with('success', 'Buku baru berhasil ditambahkan ke Katalog Publik.');
+    }
+
+    public function updateBook(Request $request, Book $book)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'author_name' => 'required|string|max:200',
+            'category' => 'required|string|max:80',
+            'isbn' => 'nullable|string|max:60',
+            'price' => 'required|integer|min:10000',
+            'discount_price' => 'nullable|integer|min:10000',
+            'stock_count' => 'nullable|integer|min:0',
+            'cover_file' => 'nullable|image|max:8192',
+        ]);
+
+        $update = [
+            'title' => $data['title'],
+            'author_name' => $data['author_name'],
+            'category' => $data['category'],
+            'isbn' => $data['isbn'] ?: $book->isbn,
+            'price' => $data['price'],
+            'discount_price' => $data['discount_price'] ?? null,
+            'stock_count' => $data['stock_count'] ?? $book->stock_count,
+            'is_best_seller' => $request->boolean('is_best_seller'),
+        ];
+        if ($request->hasFile('cover_file')) {
+            $name = $book->slug . '_' . time() . '.' . $request->file('cover_file')->getClientOriginalExtension();
+            $request->file('cover_file')->move(public_path('covers'), $name);
+            $update['cover_image'] = '/covers/' . $name;
+        }
+        $book->update($update);
+        return redirect()->to(route('admin.dashboard') . '#books')->with('success', "Data buku \"{$book->title}\" berhasil diperbarui.");
     }
 
     public function deleteBook(Book $book)
     {
         $book->delete();
-        return back()->with('success', 'Buku dihapus dari Katalog.');
+        return redirect()->to(route('admin.dashboard') . '#books')->with('success', 'Buku dihapus dari Katalog.');
     }
 
-    // --- KEUANGAN & ROYALTI PENULIS ---
+    // === MODUL 9: KEUANGAN, ROYALTI & INVOICE MANUAL ===
     public function storeRoyalty(Request $request)
     {
         $data = $request->validate([
@@ -281,7 +619,7 @@ class AdminController extends Controller
             'bank_account_details' => $data['bank_account_details'] ?? null,
         ]);
 
-        return back()->with('success', 'Catatan penjualan & royalti penulis berhasil disimpan.');
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan penjualan & royalti penulis berhasil disimpan.');
     }
 
     public function markRoyaltyPaid(RoyaltyRecord $royalty)
@@ -290,27 +628,103 @@ class AdminController extends Controller
             'payout_status' => 'Paid',
             'payout_date' => now()->toDateString(),
         ]);
-        return back()->with('success', 'Status pencairan royalti diperbarui menjadi LUNAS (Paid).');
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Status pencairan royalti diperbarui menjadi LUNAS (Paid).');
     }
 
-    // --- ATURAN PAKET & MIGRASI FIREBASE ---
-    public function updatePackageRule(Request $request, PublishingPackage $package)
+    public function storeManualInvoice(Request $request)
     {
         $data = $request->validate([
-            'price' => 'required|integer|min:100000',
-            'allows_cover_revision' => 'nullable|boolean',
-            'max_cover_revisions' => 'required|integer|min:0|max:99',
+            'customer_name' => 'required|string|max:160',
+            'customer_email' => 'nullable|email|max:160',
+            'customer_phone' => 'nullable|string|max:40',
+            'book_title' => 'nullable|string|max:200',
+            'payment_type' => 'required|string|max:60',
+            'payment_status' => 'required|in:PENDING,LUNAS,VERIFIED',
+            'item_description' => 'required|string|max:250',
+            'item_qty' => 'required|integer|min:1',
+            'item_price' => 'required|integer|min:1000',
+            'discount' => 'nullable|integer|min:0',
+            'notes' => 'nullable|string|max:500',
         ]);
 
-        $package->update([
-            'price' => $data['price'],
-            'allows_cover_revision' => $request->boolean('allows_cover_revision'),
-            'max_cover_revisions' => $data['max_cover_revisions'],
+        $subtotal = $data['item_qty'] * $data['item_price'];
+        $discount = (int) ($data['discount'] ?? 0);
+        $total = max(0, $subtotal - $discount);
+        $invNum = 'INV-FKP/' . date('Y') . '/' . str_pad((string) (ManualInvoice::count() + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+
+        ManualInvoice::create([
+            'invoice_number' => $invNum,
+            'invoice_date' => now()->format('d F Y'),
+            'customer_name' => $data['customer_name'],
+            'customer_email' => $data['customer_email'] ?? null,
+            'customer_phone' => $data['customer_phone'] ?? null,
+            'payment_status' => $data['payment_status'],
+            'payment_type' => $data['payment_type'],
+            'book_title' => $data['book_title'] ?? null,
+            'items' => [[
+                'description' => $data['item_description'],
+                'quantity' => $data['item_qty'],
+                'unit_price' => $data['item_price'],
+                'total' => $subtotal,
+            ]],
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'total_amount' => $total,
+            'notes' => $data['notes'] ?? null,
         ]);
 
-        return back()->with('success', "Pengaturan {$package->name} berhasil diperbarui.");
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice resmi {$invNum} berhasil diterbitkan!");
     }
 
+    public function markManualInvoicePaid(ManualInvoice $invoice)
+    {
+        $invoice->update(['payment_status' => 'LUNAS']);
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} ditandai LUNAS.");
+    }
+
+    public function showManualInvoice(ManualInvoice $invoice)
+    {
+        return view('admin.invoice-print', compact('invoice'));
+    }
+
+    // === MODUL 10: ARTIKEL & BLOG ===
+    public function storeArticle(Request $request)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'category' => 'required|string|max:80',
+            'author' => 'required|string|max:120',
+            'author_role' => 'nullable|string|max:120',
+            'read_time' => 'nullable|string|max:40',
+            'excerpt' => 'required|string|max:500',
+            'content' => 'required|string',
+        ]);
+
+        $slug = Str::slug($data['title']);
+        if (Article::where('slug', $slug)->exists()) $slug .= '-' . time();
+
+        Article::create([
+            'slug' => $slug,
+            'title' => $data['title'],
+            'category' => $data['category'],
+            'author' => $data['author'],
+            'author_role' => ($data['author_role'] ?? null) ?: 'Tim Redaksi Faqih Publishing',
+            'read_time' => ($data['read_time'] ?? null) ?: '4 Menit Baca',
+            'excerpt' => $data['excerpt'],
+            'content' => $data['content'],
+            'published_at' => now(),
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#articles')->with('success', 'Artikel baru berhasil dipublikasikan ke Blog Edukasi.');
+    }
+
+    public function deleteArticle(Article $article)
+    {
+        $article->delete();
+        return redirect()->to(route('admin.dashboard') . '#articles')->with('success', 'Artikel dihapus.');
+    }
+
+    // === MODUL 11: DATABASE, MIGRASI FIREBASE, EKSPOR & AKUN (KHUSUS SUPER ADMIN) ===
     public function runFirebaseMigration(Request $request)
     {
         $mode = $request->input('mode', 'file');
@@ -320,6 +734,7 @@ class AdminController extends Controller
             $params['--live'] = true;
             if ($request->filled('project_id')) $params['--project-id'] = $request->input('project_id');
             if ($request->filled('database_id')) $params['--database-id'] = $request->input('database_id');
+            if ($request->filled('token')) $params['--token'] = $request->input('token');
         } else {
             $request->validate(['backup_json' => 'required|file|mimes:json,txt|max:20480']);
             $dir = storage_path('app/firebase_imports');
@@ -332,6 +747,57 @@ class AdminController extends Controller
         Artisan::call('faqih:migrate-firebase', $params);
         $out = trim(Artisan::output());
 
-        return back()->with('success', "Migrasi Firebase selesai:\n" . $out);
+        return redirect()->to(route('admin.dashboard') . '#settings')->with('success', "Migrasi Firebase selesai:\n" . $out);
+    }
+
+    public function exportBackupJson()
+    {
+        $payload = [
+            'exported_at' => now()->toIso8601String(),
+            'cms' => CmsConfigService::all(),
+            'packages' => PublishingPackage::all(),
+            'books' => Book::all(),
+            'projects' => ManuscriptProject::with(['messages', 'logs', 'proposals'])->get(),
+            'articles' => Article::all(),
+            'royalties' => RoyaltyRecord::all(),
+            'manual_invoices' => ManualInvoice::all(),
+        ];
+
+        $fileName = 'faqih_publishing_backup_' . date('Ymd_His') . '.json';
+        return response()->streamDownload(function () use ($payload) {
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        }, $fileName, ['Content-Type' => 'application/json']);
+    }
+
+    public function exportRoyaltiesCsv()
+    {
+        $rows = RoyaltyRecord::latest()->get();
+        $fileName = 'laporan_royalti_faqih_' . date('Ymd_His') . '.csv';
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['ID', 'Judul Buku', 'Penulis', 'Email', 'Kanal', 'Qty', 'Harga Satuan', 'Omzet', 'Royalti Penulis', 'Laba Penerbit', 'Status', 'Tgl Bayar']);
+            foreach ($rows as $r) {
+                fputcsv($out, [
+                    $r->id, $r->book_title, $r->author_name, $r->author_email, $r->channel,
+                    $r->copies_sold, $r->unit_price, $r->gross_revenue, $r->author_royalty_amount,
+                    $r->publisher_net_profit, $r->payout_status, $r->payout_date,
+                ]);
+            }
+            fclose($out);
+        }, $fileName, ['Content-Type' => 'text/csv']);
+    }
+
+    public function updateUserAccount(Request $request, User $user)
+    {
+        $data = $request->validate([
+            'role' => 'required|in:superadmin,admin,author',
+            'new_password' => 'nullable|string|min:6',
+        ]);
+        $update = ['role' => $data['role']];
+        if (!empty($data['new_password'])) {
+            $update['password'] = Hash::make($data['new_password']);
+        }
+        $user->update($update);
+        return redirect()->to(route('admin.dashboard') . '#settings')->with('success', "Akun {$user->email} diperbarui ke peran {$user->roleLabel()}.");
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ManuscriptProject;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,19 +17,35 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        $credentials = $request->validate([
-            'email' => 'required|email',
+        $data = $request->validate([
+            'email' => 'required|string|max:160',
             'password' => 'required|string',
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        $identifier = strtolower(trim($data['email']));
+
+        // Dukung login via username singkat (superadmin / admin) atau Nomor Proyek Penulis (FKP-2026-001)
+        if ($identifier === 'superadmin') {
+            $identifier = 'superadmin@faqihpublishing.com';
+        } elseif ($identifier === 'admin') {
+            $identifier = 'admin@faqihpublishing.com';
+        } elseif (!str_contains($identifier, '@')) {
+            $proj = ManuscriptProject::whereRaw('LOWER(project_number) = ?', [$identifier])
+                ->orWhereRaw('LOWER(slug) = ?', [$identifier])
+                ->first();
+            if ($proj) {
+                $identifier = strtolower($proj->author_email);
+            }
+        }
+
+        if (Auth::attempt(['email' => $identifier, 'password' => $data['password']], $request->boolean('remember'))) {
             $request->session()->regenerate();
             return Auth::user()->isAdmin()
                 ? redirect()->route('admin.dashboard')
                 : redirect()->route('portal.index');
         }
 
-        return back()->withErrors(['email' => 'Email atau kata sandi tidak cocok.'])->onlyInput('email');
+        return back()->withErrors(['email' => 'Email / Nomor Proyek atau kata sandi tidak cocok.'])->onlyInput('email');
     }
 
     public function register(Request $request)

@@ -15,6 +15,7 @@ class User extends Authenticatable
         'email',
         'role',
         'phone',
+        'address',
         'password',
     ];
 
@@ -31,9 +32,23 @@ class User extends Authenticatable
         ];
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'superadmin';
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return in_array($this->role, ['admin', 'superadmin'], true);
+    }
+
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            'superadmin' => 'Super Admin CMS',
+            'admin' => 'Admin Redaksi',
+            default => 'Penulis',
+        };
     }
 
     public function projects()
