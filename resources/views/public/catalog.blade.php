@@ -23,7 +23,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-7">
         @forelse($books as $book)
             <a href="{{ route('book.detail', $book->slug) }}" class="group bg-white rounded-3xl overflow-hidden border border-ivory-200 shadow-xs hover:shadow-xl transition flex flex-col">
-                <div class="aspect-[3/4] bg-ivory-100 overflow-hidden relative">
+                <div class="aspect-[4/3] bg-ivory-100 overflow-hidden relative">
                     <img src="{{ $book->cover_image }}" alt="{{ $book->title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                     <span class="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold bg-navy-900/85 text-white">{{ $book->category }}</span>
                 </div>

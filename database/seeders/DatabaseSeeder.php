@@ -7,7 +7,10 @@ use App\Models\Book;
 use App\Models\CoverProposal;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
+use App\Models\ProjectMessage;
 use App\Models\PublishingPackage;
+use App\Models\RoyaltyRecord;
+use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -16,7 +19,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Akun Admin & Penulis Demo
+        // 1. Akun Admin Redaksi & Penulis
         User::updateOrCreate(
             ['email' => 'admin@faqihpublishing.com'],
             [
@@ -47,23 +50,34 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Paket Penerbitan Resmi Faqih Publishing
-        $pkgHemat = PublishingPackage::updateOrCreate(['slug' => 'paket-hemat'], [
+        // 2. Pengaturan Rekening Bank Resmi CV. Faqih Karya Publishing
+        SiteSetting::setValue('officialBankAccounts', [
+            ['bankName' => 'Bank BCA', 'accountNumber' => '783-091-8899', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank Mandiri', 'accountNumber' => '137-00-1928-0012', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank BRI', 'accountNumber' => '0112-01-002891-50-3', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank Syariah Indonesia (BSI)', 'accountNumber' => '718-2930-112', 'accountHolder' => 'CV Faqih Karya Publishing'],
+        ]);
+
+        // 3. Paket Penerbitan Resmi (Aturan Revisi Sampul hanya aktif di Paket Reguler & Premium)
+        PublishingPackage::updateOrCreate(['slug' => 'paket-hemat'], [
             'name' => 'Paket Hemat (Basic)',
-            'tagline' => 'Solusi terjangkau bagi penulis pemula yang ingin langsung memiliki buku ber-ISBN.',
+            'tagline' => 'Solusi terjangkau bagi penulis pemula yang ingin segera memiliki buku ber-ISBN resmi.',
             'price' => 950000,
             'original_price' => 1200000,
             'popular' => false,
-            'target_author' => 'Penulis Pemula, Mahasiswa, Komunitas Puisi',
+            'allows_cover_revision' => false,
+            'max_cover_revisions' => 0,
+            'cover_options_count' => 1,
+            'target_author' => 'Penulis Pemula, Mahasiswa, Komunitas Sastra',
             'included_copies' => 5,
             'royalty_percentage' => '100% Royalti Mandiri / 80% Marketplace',
             'turnaround_time' => '10 - 14 Hari Kerja',
             'sort_order' => 1,
             'features' => [
-                'Permohonan ISBN Resmi Perpustakaan Nasional',
-                'Desain Cover AI + Kurasi Redaksi (3 Bahasa Desain)',
-                'Layout Isi Buku Standar A5 / UNESCO',
-                'Proofreading EYD V Otomatis + Review Editor',
+                'Pengurusan ISBN Resmi Perpustakaan Nasional RI',
+                'Desain Sampul Standar Redaksi (Tanpa Revisi Sampul)',
+                'Tata Letak Isi Buku Standar A5 / UNESCO',
+                'Penyuntingan Ejaan (EYD V) Dasar',
                 'Sertifikat Penulis Resmi CV. Faqih Karya Publishing',
                 '5 Eksemplar Buku Cetak Softcover',
                 'Listing Shopee & Tokopedia Faqih Store',
@@ -73,53 +87,59 @@ class DatabaseSeeder extends Seeder
 
         $pkgReguler = PublishingPackage::updateOrCreate(['slug' => 'paket-reguler'], [
             'name' => 'Paket Reguler (Best Value)',
-            'tagline' => 'Paket paling populer dengan pendampingan editor, revisi cover interaktif & cetakan lebih banyak.',
+            'tagline' => 'Paket paling populer dengan pendampingan editor, 3 konsep desain sampul, fasilitas revisi, dan cetak 15 eksemplar.',
             'price' => 1850000,
             'original_price' => 2300000,
             'popular' => true,
+            'allows_cover_revision' => true,
+            'max_cover_revisions' => 3,
+            'cover_options_count' => 3,
             'target_author' => 'Dosen/Akademisi, Book Chapter, Penulis Novel & Motivasi',
             'included_copies' => 15,
             'royalty_percentage' => '100% Royalti Mandiri / 85% Marketplace',
             'turnaround_time' => '14 - 21 Hari Kerja',
             'sort_order' => 2,
             'features' => [
-                'Permohonan ISBN & Barcode EAN-13 Resmi Terdaftar',
-                '3 Bahasa Desain Cover (Abstrak, Berkarakter, Tipografi) + Revisi',
-                'Layout Isi Profesional (Tema Mengikuti Cover + Ornamen Bab)',
-                'Editing EYD V Mendalam & Laporan Revisi Transparan',
-                'Portal Penulis Real-Time (Pilih Cover, Revisi, ACC Preview)',
+                'Pengurusan ISBN & Barcode EAN-13 Resmi Perpusnas RI',
+                '3 Konsep Desain Sampul (Abstrak, Berkarakter, Tipografi)',
+                'Fasilitas Permintaan Revisi Sampul hingga 3x',
+                'Tata Letak Profesional (Tema Isi Selaras Sampul + Ornamen Bab)',
+                'Penyuntingan EYD V & Laporan Koreksi Transparan',
+                'Portal Penulis Real-Time & Komunikasi Langsung Redaksi',
                 '15 Eksemplar Buku Cetak Softcover Doff/Glossy',
-                '1 Eksemplar Wajib Simpan Perpustakaan',
-                'Listing Shopee, Tokopedia & Katalog Resmi Web',
-                'Promosi Feed & Story Instagram @faqihpublishing',
+                'Listing Shopee, Tokopedia & Katalog Resmi Website',
+                'Mockup 3D Katalog & Foto Studio Promosi',
             ],
         ]);
 
         PublishingPackage::updateOrCreate(['slug' => 'paket-premium'], [
             'name' => 'Paket Premium (Eksklusif)',
-            'tagline' => 'Layanan terpadu kelas VIP lengkap dengan e-ISBN, Google Play Books & promosi intensif.',
+            'tagline' => 'Layanan penerbitan kelas VIP lengkap dengan e-ISBN, revisi sampul prioritas, Google Play Books & promosi intensif.',
             'price' => 3450000,
             'original_price' => 4200000,
             'popular' => false,
+            'allows_cover_revision' => true,
+            'max_cover_revisions' => 99,
+            'cover_options_count' => 3,
             'target_author' => 'Praktisi Bisnis, Guru Besar, Penulis Bestseller',
             'included_copies' => 30,
             'royalty_percentage' => '100% Royalti Mandiri / 90% Marketplace',
             'turnaround_time' => '21 - 30 Hari Kerja',
             'sort_order' => 3,
             'features' => [
-                'Permohonan ISBN Cetak & e-ISBN (Digital) Resmi',
-                'Desain Cover Ilustrasi Custom Premium + Revisi Unlimited',
-                'Layout & Tipografi Khusus Kelas Kolektor',
-                'Editing Komprehensif oleh Senior Editor',
+                'Pengurusan ISBN Cetak & e-ISBN (Digital) Resmi',
+                '3 Konsep Desain Sampul Eksklusif + Revisi Sampul Prioritas',
+                'Tata Letak & Tipografi Khusus Kelas Kolektor',
+                'Penyuntingan Komprehensif oleh Editor Senior',
                 'Penerbitan Versi E-Book Google Play Books',
                 '30 Eksemplar Buku Cetak Softcover / Hardcover',
                 '2 Eksemplar Wajib Simpan Karya Resmi',
-                'Video Trailer Promosi Buku & Press Release Media',
+                'Materi Promosi Media Sosial & Press Release',
                 'Pendampingan Launching & Bedah Buku Online',
             ],
         ]);
 
-        // 3. Katalog Buku Asli Terbitan Faqih Publishing
+        // 4. Katalog Buku Asli Terbitan Faqih Publishing
         $booksData = [
             [
                 'slug' => 'sujud-yang-menuntun',
@@ -175,12 +195,12 @@ class DatabaseSeeder extends Seeder
                 'price' => 79000,
                 'discount_price' => 69000,
                 'is_best_seller' => true,
-                'synopsis' => 'Panduan komprehensif bagi mahasiswa dan peneliti dalam menguasai metode penelitian bahasa Arab secara kualitatif maupun kuantitatif, mulai dari perumusan masalah hingga penyusunan laporan ilmiah.',
+                'synopsis' => 'Panduan komprehensif bagi mahasiswa dan peneliti dalam menguasai metode penelitian bahasa Arab secara kualitatif maupun kuantitatif.',
             ],
             [
                 'slug' => 'hukum-pemerintahan-daerah',
                 'title' => 'Hukum Pemerintahan Daerah',
-                'author_name' => 'Tim Penulis Akademik Hukum',
+                'author_name' => 'Andi Dewi Primayanti, S.H., M.H. & Rustam, S.H., M.H.',
                 'author_avatar' => '/authors/hukum-pemerintahan-daerah-author.jpg',
                 'cover_image' => '/covers/hukum-pemerintahan-daerah.jpg',
                 'category' => 'Hukum & Pemerintahan',
@@ -203,7 +223,7 @@ class DatabaseSeeder extends Seeder
                 'price' => 88000,
                 'discount_price' => 78000,
                 'is_best_seller' => false,
-                'synopsis' => 'Cetak biru perancangan strategi pembelajaran terpadu yang inovatif, kolaboratif, dan kontekstual bagi guru, dosen, dan praktisi pendidikan modern.',
+                'synopsis' => 'Cetak biru perancangan strategi pembelajaran terpadu yang inovatif, kolaboratif, dan kontekstual bagi guru, dosen, dan praktisi pendidikan.',
             ],
             [
                 'slug' => 'literasi-sains-di-era-digital',
@@ -217,7 +237,7 @@ class DatabaseSeeder extends Seeder
                 'price' => 85000,
                 'discount_price' => 75000,
                 'is_best_seller' => false,
-                'synopsis' => 'Mengupas penguatan literasi sains generasi muda menghadapi arus transformasi digital, kecerdasan buatan, dan tantangan berpikir kritis abad ke-21.',
+                'synopsis' => 'Mengupas penguatan literasi sains generasi muda menghadapi arus transformasi digital dan tantangan berpikir kritis abad ke-21.',
             ],
             [
                 'slug' => 'sketsa-imajinasi',
@@ -241,30 +261,30 @@ class DatabaseSeeder extends Seeder
             ]));
         }
 
-        // 4. Artikel Edukasi Penerbitan
+        // 5. Artikel Edukasi Penerbitan
         Article::updateOrCreate(['slug' => 'panduan-pengajuan-isbn-resmi-2026'], [
             'title' => 'Panduan Lengkap Syarat & Tata Cara Pengajuan ISBN Resmi Perpusnas 2026',
             'category' => 'ISBN',
             'author' => 'Tim Redaksi Faqih Publishing',
             'author_role' => 'Divisi Legalitas & ISBN',
             'read_time' => '5 Menit Baca',
-            'excerpt' => 'Memahami 12 syarat wajib Perpustakaan Nasional RI mulai dari ketebalan minimal 49 halaman, blok KDT, hingga Daftar Isi sinkron agar pengajuan ISBN langsung disetujui.',
-            'content' => "International Standard Book Number (ISBN) adalah kode identitas resmi 13 digit dari Perpustakaan Nasional RI.\n\nSyarat utama agar naskah lolos verifikasi Perpusnas:\n1. Ketebalan minimal 49 halaman isi di luar halaman judul.\n2. Kelengkapan preliminaries: Halaman Judul, Balik Judul (Verso) + Blok KDT, Kata Pengantar, dan Daftar Isi dengan nomor halaman akurat.\n3. Bebas NIM/identitas tugas kuliah pada buku ajar/book chapter.\n4. Surat Pernyataan Keaslian Karya bermaterai Rp10.000.\n\nDi Faqih Publishing, seluruh pemeriksaan 12 syarat ini diaudit otomatis oleh AI Agent sebelum diajukan ke portal Perpusnas RI.",
+            'excerpt' => 'Memahami 12 syarat wajib Perpustakaan Nasional RI mulai dari ketebalan minimal 49 halaman, blok KDT, hingga Daftar Isi sinkron agar pengajuan ISBN berjalan lancar.',
+            'content' => "International Standard Book Number (ISBN) adalah kode identitas resmi 13 digit dari Perpustakaan Nasional RI.\n\nSyarat utama agar naskah lolos verifikasi Perpusnas:\n1. Ketebalan minimal 49 halaman isi di luar halaman judul.\n2. Kelengkapan preliminaries: Halaman Judul, Balik Judul (Verso) + Blok KDT, Kata Pengantar, dan Daftar Isi dengan nomor halaman akurat.\n3. Bebas NIM/identitas tugas kuliah pada buku ajar/book chapter.\n4. Surat Pernyataan Keaslian Karya bermaterai Rp10.000.\n\nDi CV. Faqih Karya Publishing, seluruh kelengkapan administrasi dan standar tata letak diverifikasi secara menyeluruh oleh tim redaksi sebelum diajukan ke portal Perpusnas RI.",
             'published_at' => now()->subDays(5),
         ]);
 
         Article::updateOrCreate(['slug' => 'tips-memilih-desain-cover-buku-bestseller'], [
-            'title' => '3 Bahasa Desain Cover Bestseller: Abstrak, Berkarakter, atau Permainan Tipografi?',
-            'category' => 'Desain Cover',
+            'title' => '3 Pendekatan Desain Sampul Buku Bestseller: Abstrak, Berkarakter, atau Tipografi?',
+            'category' => 'Desain Sampul',
             'author' => 'Tim Kreatif Faqih Publishing',
-            'author_role' => 'Art Director',
+            'author_role' => 'Divisi Desain Grafis',
             'read_time' => '4 Menit Baca',
-            'excerpt' => 'Bagaimana memilih pendekatan desain sampul yang tepat untuk novel, buku motivasi, hingga buku referensi akademik agar langsung memikat pembaca.',
-            'content' => "Cover adalah gerbang pertama buku Anda.\n\nDi Faqih Publishing, setiap penulis langsung menerima 3 bahasa desain berbeda untuk dipilih & direvisi lewat Portal Penulis:\n1. Bahasa Desain Abstrak & Simbolik — kuat di nuansa emosional dan cocok untuk sastra modern maupun buku hukum.\n2. Bahasa Desain Berkarakter — menghidupkan tokoh dan latar cerita secara langsung.\n3. Bahasa Desain Permainan Tipografi — menonjolkan judul secara megah dan elegan khas penerbit mayor.",
+            'excerpt' => 'Bagaimana memilih konsep visual sampul yang paling tepat untuk novel, buku motivasi, hingga buku referensi akademik agar memikat pembaca.',
+            'content' => "Sampul adalah gerbang pertama buku Anda.\n\nDi Faqih Publishing, tim desain kami menyiapkan 3 pendekatan konsep visual berbeda untuk dipilih penulis melalui Portal Penulis:\n1. Konsep Abstrak & Simbolik — kuat pada nuansa emosional dan cocok untuk sastra modern maupun buku hukum.\n2. Konsep Berkarakter — menghidupkan tokoh dan latar cerita secara langsung.\n3. Konsep Permainan Tipografi — menonjolkan judul secara megah dan elegan khas penerbit nasional.",
             'published_at' => now()->subDays(2),
         ]);
 
-        // 5. Proyek AI Nyata #1: Dua Jarak yang Bertemu (Menunggu Pilihan Cover Penulis — 3 Bahasa Desain!)
+        // 6. Proyek Nyata #1: Dua Jarak yang Bertemu (Menunggu Pilihan Sampul Penulis — Paket Reguler)
         $agentRoot = config('faqih.agent_path');
         $proj1 = ManuscriptProject::updateOrCreate(['slug' => 'dua-jarak-3bahasa'], [
             'project_number' => 'FKP-2026-001',
@@ -280,54 +300,69 @@ class DatabaseSeeder extends Seeder
             'edition' => 'Cetakan Pertama, Juli 2026',
             'publish_year' => '2026',
             'estimated_pages' => 221,
+            'publishing_fee_amount' => 1850000,
+            'publishing_fee_status' => 'Verified',
+            'editor_assigned' => 'Dian Permana, S.S.',
+            'designer_assigned' => 'Tim Desain Grafis Redaksi',
             'status' => 'MENUNGGU_PILIHAN_PENULIS',
             'manuscript_docx_path' => 'D:\\anti\\Faqih Publishing\\Dua jarak yang bertemu.docx',
-            'notes' => 'AI Agent 0 telah membuatkan 3 Bahasa Desain Cover (Abstrak, Berkarakter, Permainan Tipografi). Silakan pilih atau ajukan revisi di Portal Penulis.',
+            'notes' => 'Tim Desain Redaksi telah menyiapkan 3 konsep sampul (Abstrak, Berkarakter, Tipografi). Silakan pilih desain favorit Anda atau ajukan permintaan revisi.',
         ]);
 
-        if ($proj1->proposals()->count() === 0) {
-            CoverProposal::create([
-                'project_id' => $proj1->id,
-                'version' => 'v1',
-                'option_id' => 'option-1',
-                'design_language' => 'ABSTRAK',
-                'name' => 'Bahasa Desain 1 — Abstrak & Simbolik Puitis',
-                'mood' => 'Lukisan impasto arus biru malam & oranye terakota berdaun emas bertemu di tengah dengan tipografi Playfair Display + Fairytales Script.',
-                'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\mockup_3d.png",
-                'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\art_bg.png",
-            ]);
-            CoverProposal::create([
-                'project_id' => $proj1->id,
-                'version' => 'v1',
-                'option_id' => 'option-2',
-                'design_language' => 'KARAKTER',
-                'name' => 'Bahasa Desain 2 — Ilustrasi Berkarakter (Jendela Senja Palu)',
-                'mood' => 'Ilustrasi Abii & Uya berdoa di jendela ukir pesisir senja Palu + lentera & raket badminton dengan tipografi berlapis megah.',
-                'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\mockup_3d.png",
-                'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\art_bg.png",
-            ]);
-            CoverProposal::create([
-                'project_id' => $proj1->id,
-                'version' => 'v1',
-                'option_id' => 'option-3',
-                'design_language' => 'TIPOGRAFI',
-                'name' => 'Bahasa Desain 3 — Permainan Tipografi Megah',
-                'mood' => 'Kertas editorial gading dengan jarak visual kata DUA & JARAK dijembatani busur emas hingga menyatu di Bertemu.',
-                'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\mockup_3d.png",
-                'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\art_bg.png",
-            ]);
+        CoverProposal::where('project_id', $proj1->id)->delete();
+        CoverProposal::create([
+            'project_id' => $proj1->id,
+            'version' => 'v1',
+            'option_id' => 'option-1',
+            'design_language' => 'ABSTRAK',
+            'name' => 'Konsep 1 — Abstrak & Simbolik Puitis',
+            'mood' => 'Lukisan impasto arus biru malam & oranye terakota berdaun emas bertemu di tengah dengan tipografi Playfair Display + Fairytales Script.',
+            'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\mockup_photo.png",
+            'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-1\\art_bg.png",
+        ]);
+        CoverProposal::create([
+            'project_id' => $proj1->id,
+            'version' => 'v1',
+            'option_id' => 'option-2',
+            'design_language' => 'KARAKTER',
+            'name' => 'Konsep 2 — Ilustrasi Berkarakter (Jendela Senja Palu)',
+            'mood' => 'Ilustrasi Abii & Uya berdoa di jendela ukir pesisir senja Palu + lentera & raket badminton dengan tipografi berlapis megah.',
+            'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\mockup_photo.png",
+            'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-2\\art_bg.png",
+        ]);
+        CoverProposal::create([
+            'project_id' => $proj1->id,
+            'version' => 'v1',
+            'option_id' => 'option-3',
+            'design_language' => 'TIPOGRAFI',
+            'name' => 'Konsep 3 — Permainan Tipografi Megah',
+            'mood' => 'Kertas editorial gading dengan jarak visual kata DUA & JARAK dijembatani busur emas hingga menyatu di Bertemu.',
+            'front_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\mockup_photo.png",
+            'art_path' => "$agentRoot\\projects\\dua-jarak-3bahasa\\covers\\v1\\option-3\\art_bg.png",
+        ]);
+
+        if ($proj1->logs()->count() === 0) {
             ProjectLog::create([
                 'project_id' => $proj1->id,
-                'actor' => 'Agent 0 (Cover AI)',
-                'action' => 'PROPOSE_COVERS',
-                'message' => 'Berhasil menghasilkan 3 Bahasa Desain Cover (Abstrak, Berkarakter, Permainan Tipografi) + Mockup 3D untuk dipilih penulis.',
+                'actor' => 'Tim Desain Redaksi',
+                'action' => 'DESAIN_COVER',
+                'message' => '3 opsi desain sampul lengkap dengan Mockup 3D Katalog & Foto Studio telah disiapkan untuk ditinjau penulis.',
+            ]);
+            ProjectMessage::create([
+                'project_id' => $proj1->id,
+                'sender_role' => 'admin',
+                'sender_name' => 'Tim Redaksi Faqih Publishing',
+                'message' => 'Halo Kak Abdi, 3 konsep sampul untuk novel "Dua Jarak yang Bertemu" sudah dapat ditinjau di Portal Penulis. Silakan pilih favorit Kakak atau sampaikan catatan revisi bila diperlukan.',
             ]);
         }
 
-        // 6. Proyek AI Nyata #2: Book Chapter Hukum Peradilan Pajak (Sudah Layout + Paket Perpusnas 12/12!)
+        // 7. Proyek Nyata #2: Book Chapter Hukum Peradilan Pajak (Siap Pengajuan ISBN Perpusnas)
         $proj2 = ManuscriptProject::updateOrCreate(['slug' => 'peradilan-pajak-kuasa-hukum'], [
             'project_number' => 'FKP-2026-002',
             'user_id' => $untidar->id,
@@ -345,6 +380,10 @@ class DatabaseSeeder extends Seeder
             'actual_pages' => 330,
             'kolasi' => 'vi + 324 hlm.; 15,5 × 23 cm',
             'spine_mm' => '15.22 mm',
+            'publishing_fee_amount' => 1850000,
+            'publishing_fee_status' => 'Verified',
+            'editor_assigned' => 'Aradhana Putra, M.Psi.',
+            'designer_assigned' => 'Tim Desain Grafis Redaksi',
             'status' => 'SIAP_PENGAJUAN_ISBN',
             'manuscript_docx_path' => 'c:\\Users\\ASUS\\OneDrive\\Faqih Publishing\\2026\\12 Desember\\Bookchapter 1\\DRAFT BOOK CHAPTER PERADILAN PAJAK KELOMPOK 4 (1).docx',
             'approved_cover_version' => 'v1',
@@ -361,48 +400,63 @@ class DatabaseSeeder extends Seeder
             'perpusnas_audit_md' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\perpusnas_pack\\06_Audit_Kepatuhan_Perpusnas.md",
             'qc_report_md' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\04_laporan_qc.md",
             'proofreading_report_md' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\01_laporan_proofreading.md",
-            'qc_verdict' => 'LOLOS QC — 227 Footnote & 4 Tabel Utuh (UNESCO 155×230mm)',
-            'perpusnas_verdict' => '✅ LAYAK PENGAJUAN ISBN PERPUSNAS RI (vi + 324 hlm.)',
-            'notes' => 'Cover Tipografi Swiss Editorial disetujui. Layout UNESCO + Daftar Isi Otomatis + Paket Berkas Perpusnas siap diunggah.',
+            'qc_verdict' => 'Lulus Quality Control — 227 Catatan Kaki & 4 Tabel Utuh (UNESCO)',
+            'perpusnas_verdict' => 'Memenuhi 12 Syarat Pengajuan ISBN Perpusnas RI (vi + 324 hlm.)',
+            'notes' => 'Tata letak UNESCO, Daftar Isi otomatis, sampul cetak full wrap, dan seluruh berkas pengajuan ISBN Perpusnas telah lengkap.',
         ]);
 
-        if ($proj2->proposals()->count() === 0) {
-            CoverProposal::create([
-                'project_id' => $proj2->id,
-                'version' => 'v1',
-                'option_id' => 'option-1',
-                'design_language' => 'ABSTRAK',
-                'name' => 'Bahasa Desain 1 — Abstrak Simbolik Akademik (Struktur & Neraca)',
-                'mood' => 'Biru dongker hukum otoritatif + neraca keadilan emas + tipografi monumental.',
-                'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-1\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-1\\mockup_3d.png",
-            ]);
-            CoverProposal::create([
-                'project_id' => $proj2->id,
-                'version' => 'v1',
-                'option_id' => 'option-2',
-                'design_language' => 'KARAKTER',
-                'name' => 'Bahasa Desain 2 — Visual Peradilan (Pilar & Kuasa Hukum)',
-                'mood' => 'Pilar gedung peradilan & siluet kuasa hukum dalam palet marun-navy-emas.',
-                'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-2\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-2\\mockup_3d.png",
-            ]);
-            CoverProposal::create([
-                'project_id' => $proj2->id,
-                'version' => 'v1',
-                'option_id' => 'option-3',
-                'design_language' => 'TIPOGRAFI',
-                'name' => 'Bahasa Desain 3 — Permainan Tipografi Akademik (Swiss Editorial)',
-                'mood' => 'Kertas gading + pita marun-emas + judul monumental navy + pita KUASA HUKUM.',
-                'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-3\\front_cover.png",
-                'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-3\\mockup_3d.png",
-                'is_approved' => true,
-            ]);
-            ProjectLog::create([
-                'project_id' => $proj2->id,
-                'actor' => 'Agent 5 (Perpusnas ISBN)',
-                'action' => 'PERPUSNAS_READY',
-                'message' => 'Layout UNESCO 330 halaman (227 footnote utuh), Auto-Daftar Isi, Cover Full Wrap (Spine 15,22 mm), dan Paket Berkas Perpusnas siap unggah!',
+        CoverProposal::where('project_id', $proj2->id)->delete();
+        CoverProposal::create([
+            'project_id' => $proj2->id,
+            'version' => 'v1',
+            'option_id' => 'option-1',
+            'design_language' => 'ABSTRAK',
+            'name' => 'Konsep 1 — Abstrak Simbolik Hukum (Struktur & Neraca)',
+            'mood' => 'Biru dongker hukum otoritatif + neraca keadilan emas + tipografi monumental.',
+            'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-1\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-1\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-1\\mockup_photo.png",
+        ]);
+        CoverProposal::create([
+            'project_id' => $proj2->id,
+            'version' => 'v1',
+            'option_id' => 'option-2',
+            'design_language' => 'KARAKTER',
+            'name' => 'Konsep 2 — Visual Peradilan (Pilar & Kuasa Hukum)',
+            'mood' => 'Pilar gedung peradilan & siluet kuasa hukum dalam palet marun-navy-emas.',
+            'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-2\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-2\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-2\\mockup_photo.png",
+        ]);
+        CoverProposal::create([
+            'project_id' => $proj2->id,
+            'version' => 'v1',
+            'option_id' => 'option-3',
+            'design_language' => 'TIPOGRAFI',
+            'name' => 'Konsep 3 — Permainan Tipografi Akademik (Swiss Editorial)',
+            'mood' => 'Kertas gading + pita marun-emas + judul monumental navy + pita KUASA HUKUM.',
+            'front_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-3\\front_cover.png",
+            'mockup_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-3\\mockup_3d.png",
+            'mockup_photo_path' => "$agentRoot\\projects\\peradilan-pajak-kuasa-hukum\\covers\\v1\\option-3\\mockup_photo.png",
+            'is_approved' => true,
+        ]);
+
+        // 8. Contoh Data Royalti Penulis
+        if (RoyaltyRecord::count() === 0) {
+            RoyaltyRecord::create([
+                'project_id' => $proj1->id,
+                'book_title' => 'Sujud yang Menuntun',
+                'author_name' => 'Tasyah Lestari Amelia, S.Pd., M.Pd.',
+                'author_email' => 'tasyah@example.com',
+                'channel' => 'Shopee',
+                'copies_sold' => 24,
+                'unit_price' => 67540,
+                'gross_revenue' => 1620960,
+                'author_royalty_amount' => 324192,
+                'publisher_net_profit' => 1296768,
+                'payout_status' => 'Paid',
+                'payout_date' => now()->subDays(4)->toDateString(),
+                'bank_account_details' => 'BSI 718-xxxx-112 a.n. Tasyah Lestari',
             ]);
         }
     }

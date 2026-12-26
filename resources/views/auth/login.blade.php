@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Masuk Portal Penulis & Admin — Faqih Publishing')
+@section('title', 'Masuk Portal — Faqih Publishing')
 
 @section('content')
 <section class="max-w-md mx-auto px-4 py-16">
@@ -7,7 +7,7 @@
         <div class="text-center mb-6">
             <img src="/logo.png" alt="Logo" class="h-14 mx-auto rounded-xl mb-3">
             <h1 class="font-display text-2xl font-bold text-navy-900">Portal Faqih Publishing</h1>
-            <p class="text-xs text-slate-500 mt-1">Masuk sebagai Penulis (pilih/revisi cover & preview naskah) atau Admin Redaksi</p>
+            <p class="text-xs text-slate-500 mt-1">Masuk sebagai Penulis atau Tim Redaksi CV. Faqih Karya Publishing</p>
         </div>
 
         <form action="{{ route('login.post') }}" method="POST" class="space-y-4">
@@ -26,11 +26,11 @@
         </form>
 
         <div class="mt-6 pt-5 border-t border-ivory-200 text-xs text-slate-600 space-y-2">
-            <p class="font-bold text-navy-900">Akun Demo Siap Uji Coba:</p>
-            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200">
-                <p><strong>Admin Redaksi AI:</strong> <code>admin@faqihpublishing.com</code> / <code>admin123</code></p>
-                <p class="mt-1"><strong>Penulis (Novel 3 Cover):</strong> <code>abdi@faqihpublishing.com</code> / <code>penulis123</code></p>
-                <p class="mt-1"><strong>Penulis (Book Chapter):</strong> <code>noviyan@untidar.ac.id</code> / <code>penulis123</code></p>
+            <p class="font-bold text-navy-900">Akun Demo Pengujian:</p>
+            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200 space-y-1">
+                <p><strong>Panel Redaksi (Admin):</strong> <code>admin@faqihpublishing.com</code> / <code>admin123</code></p>
+                <p><strong>Portal Penulis (Novel):</strong> <code>abdi@faqihpublishing.com</code> / <code>penulis123</code></p>
+                <p><strong>Portal Penulis (Book Chapter):</strong> <code>noviyan@untidar.ac.id</code> / <code>penulis123</code></p>
             </div>
         </div>
     </div>

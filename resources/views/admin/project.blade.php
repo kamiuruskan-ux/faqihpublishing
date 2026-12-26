@@ -1,136 +1,416 @@
 @extends('layouts.app')
-@section('title', 'Admin Kontrol AI: ' . $project->title)
+@section('title', 'Produksi: ' . $project->title . ' — Panel Redaksi')
 
 @section('content')
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8" x-data="{ tab: 'perpusnas', busy: false }">
-    <!-- Header -->
-    <div class="bg-navy-950 text-white rounded-3xl p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <!-- Header Proyek Redaksi -->
+    <div class="bg-navy-900 text-white rounded-3xl p-7 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
-            <div class="flex items-center gap-2 text-xs text-slate-400 mb-2">
-                <a href="{{ route('admin.dashboard') }}" class="hover:text-white">← Panel Admin</a>
-                <span>•</span>
-                <span class="font-mono text-gold-400">{{ $project->project_number }}</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-gold-500 text-white font-bold">{{ $project->statusLabel() }}</span>
+            <a href="{{ route('admin.dashboard') }}" class="text-xs font-semibold text-slate-300 hover:text-gold-400">← Kembali ke Panel Redaksi</a>
+            <h1 class="font-display text-3xl font-bold mt-2">{{ $project->title }}</h1>
+            <p class="text-xs text-slate-300 mt-1">
+                Penulis: <strong class="text-white">{{ $project->author_name }}</strong> ({{ $project->author_email }} • {{ $project->author_phone }})
+                • Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Reguler' }}</strong>
+                • Ukuran: {{ $project->book_size === 'unesco' ? 'UNESCO 15,5×23 cm' : 'A5 14,8×21 cm' }}
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2 text-xs">
+                <span class="px-3 py-1 rounded-full bg-gold-500 text-navy-950 font-extrabold">{{ $project->statusLabel() }}</span>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-slate-200">{{ $project->publishing_type }}: {{ $project->isbn_code ?: 'Belum Terbit' }}</span>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-slate-200">Pembayaran: {{ $project->publishing_fee_status }}</span>
             </div>
-            <h1 class="font-display text-3xl font-bold">{{ $project->title }}</h1>
-            <p class="text-sm text-slate-300 mt-1">{{ $project->author_name }} • {{ strtoupper($project->genre) }} • {{ strtoupper($project->book_size) }} • Kolasi: {{ $project->kolasi ?: '-' }} • Spine: {{ $project->spine_mm ?: '-' }}</p>
         </div>
-        <div class="flex flex-wrap gap-3">
-            <a href="{{ route('portal.project', $project->slug) }}" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Lihat Portal Penulis ↗</a>
-            <form action="{{ route('admin.project.propose', $project) }}" method="POST" @submit="busy = true">
+        <div class="flex flex-wrap gap-2.5">
+            <a href="{{ route('portal.project', $project->slug) }}" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Pratinjau Tampilan Penulis</a>
+            <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 3 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
                 @csrf
-                <button :disabled="busy" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-white text-xs font-bold disabled:opacity-50">
-                    🔄 Generate Ulang 3 Opsi Cover
+                <button class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition shadow">
+                    🎨 Buat 3 Opsi Desain Sampul
+                </button>
+            </form>
+            <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Proses tata letak isi buku, penyuntingan EYD V, PDF ber-watermark, Cover Full Wrap, dan Berkas Perpusnas sekarang?')">
+                @csrf
+                <button class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-navy-950 text-xs font-extrabold transition shadow">
+                    📐 Proses Tata Letak & Pracetak
                 </button>
             </form>
         </div>
     </div>
 
-    <!-- Baris 1: 1-KLIK SUNTIK ISBN + PAKET PERPUSNAS + RILIS KATALOG -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Paket Berkas Perpusnas RI -->
-        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm space-y-4">
-            <div class="flex items-center justify-between">
-                <h2 class="font-display text-lg font-bold text-navy-900">🏛️ Paket ISBN Perpusnas RI</h2>
-                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">Siap Unggah</span>
-            </div>
-            <p class="text-xs text-slate-600">{{ $project->perpusnas_verdict ?: 'Jalankan Approval Cover untuk men-generate paket otomatis.' }}</p>
-            <div class="space-y-2 text-xs font-bold">
-                @if($project->perpusnas_prelim_pdf)
-                    <a href="{{ route('asset.project', [$project, 'perpusnas_prelim', 'download' => 1]) }}" class="flex items-center justify-between p-3 rounded-xl bg-ivory-50 hover:bg-ivory-100 border border-ivory-200 text-navy-900">
-                        <span>1. Lampiran Preliminaries (PDF)</span><span class="text-faqih-600">Unduh ↓</span>
-                    </a>
-                @endif
-                @if($project->perpusnas_dummy_pdf)
-                    <a href="{{ route('asset.project', [$project, 'perpusnas_dummy', 'download' => 1]) }}" class="flex items-center justify-between p-3 rounded-xl bg-ivory-50 hover:bg-ivory-100 border border-ivory-200 text-navy-900">
-                        <span>2. Dummy Buku Bersih (PDF)</span><span class="text-faqih-600">Unduh ↓</span>
-                    </a>
-                @endif
-                @if($project->approved_cover_front_path)
-                    <a href="{{ route('asset.project', [$project, 'approved_cover', 'download' => 1]) }}" class="flex items-center justify-between p-3 rounded-xl bg-ivory-50 hover:bg-ivory-100 border border-ivory-200 text-navy-900">
-                        <span>3. Cover Depan 300 DPI (PNG)</span><span class="text-faqih-600">Unduh ↓</span>
-                    </a>
-                @endif
-                @if($project->perpusnas_surat_docx)
-                    <a href="{{ route('asset.project', [$project, 'perpusnas_surat', 'download' => 1]) }}" class="flex items-center justify-between p-3 rounded-xl bg-ivory-50 hover:bg-ivory-100 border border-ivory-200 text-navy-900">
-                        <span>4. Surat Keaslian Karya (.docx)</span><span class="text-faqih-600">Unduh ↓</span>
-                    </a>
-                @endif
-            </div>
-            <a href="https://isbn.perpusnas.go.id" target="_blank" class="block text-center py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800">
-                Buka Portal isbn.perpusnas.go.id ↗
-            </a>
-        </div>
-
-        <!-- 1-Klik Suntik ISBN & Barcode -->
-        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm flex flex-col justify-between">
+    <!-- GALERI SAMPUL & PANEL REVISI SAMPUL (KHUSUS ADMIN) -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-sm space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h2 class="font-display text-lg font-bold text-navy-900 mb-1">🏷️ Suntik ISBN / QRCBN 1-Klik</h2>
-                <p class="text-xs text-slate-600 mb-4">Begitu nomor terbit dari Perpusnas, masukkan di sini. AI otomatis mengupdate <strong>Halaman Hak Cipta (.docx + .pdf)</strong> sekaligus memasang <strong>Barcode EAN-13</strong> di Cover Belakang Full Wrap!</p>
-                <form action="{{ route('admin.project.inject-isbn', $project) }}" method="POST" class="space-y-3" @submit="busy = true">
-                    @csrf
-                    <div class="grid grid-cols-3 gap-2">
-                        <select name="type" class="px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-bold bg-ivory-50">
-                            <option value="ISBN" @selected($project->publishing_type === 'ISBN')>ISBN</option>
-                            <option value="QRCBN" @selected($project->publishing_type === 'QRCBN')>QRCBN</option>
-                        </select>
-                        <input type="text" name="code" value="{{ old('code', $project->isbn_code) }}" required placeholder="978-623-XXXX-XX-X" class="col-span-2 px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-mono">
-                    </div>
-                    <button type="submit" :disabled="busy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50">
-                        <span x-show="!busy">⚡ Suntik ke Naskah & Barcode Cover</span>
-                        <span x-show="busy" x-cloak>⏳ Menyuntikkan ISBN & mengekspor PDF Final...</span>
-                    </button>
-                </form>
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Studio Desain Sampul</span>
+                <h2 class="font-display text-2xl font-bold text-navy-900">Opsi Sampul, Mockup 3D Katalog & Foto Studio</h2>
             </div>
-            @if($project->clean_pdf_path)
-                <div class="mt-4 pt-4 border-t border-ivory-100 flex gap-2 text-xs">
-                    <a href="{{ route('asset.project', [$project, 'clean_pdf', 'download' => 1]) }}" class="flex-1 text-center py-2 rounded-lg bg-ivory-100 font-bold text-navy-900 hover:bg-ivory-200">PDF Cetak ↓</a>
-                    <a href="{{ route('asset.project', [$project, 'clean_docx', 'download' => 1]) }}" class="flex-1 text-center py-2 rounded-lg bg-ivory-100 font-bold text-navy-900 hover:bg-ivory-200">Word Master ↓</a>
-                    @if($project->fullwrap_cover_path)
-                        <a href="{{ route('asset.project', [$project, 'fullwrap', 'download' => 1]) }}" class="flex-1 text-center py-2 rounded-lg bg-ivory-100 font-bold text-navy-900 hover:bg-ivory-200">Full Wrap ↓</a>
-                    @endif
-                </div>
+            @if($project->approved_cover_option)
+                <span class="px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ Pilihan Penulis: {{ strtoupper($project->approved_cover_version) }} / {{ $project->approved_cover_option }}</span>
             @endif
         </div>
 
-        <!-- Rilis ke Katalog Publik -->
-        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm flex flex-col justify-between">
+        @forelse($proposalsByVersion as $version => $items)
             <div>
-                <h2 class="font-display text-lg font-bold text-navy-900 mb-1">🛒 Rilis ke Katalog Website</h2>
-                <p class="text-xs text-slate-600 mb-4">Publikasikan buku ini langsung ke etalase Katalog Resmi Faqih Publishing lengkap dengan cover pilihan penulis & tombol pemesanan WA.</p>
-                <form action="{{ route('admin.project.publish', $project) }}" method="POST" class="space-y-3">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="px-3 py-1 rounded-full bg-navy-900 text-white text-xs font-bold uppercase">Versi {{ $version }}</span>
+                    @if($items->first()->revision_notes)
+                        <span class="text-xs text-slate-500 italic">"{{ $items->first()->revision_notes }}"</span>
+                    @endif
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    @foreach($items->sortBy('option_id') as $prop)
+                        @php
+                            $urlMockup = route('asset.cover', [$prop, 'mockup']);
+                            $urlPhoto = route('asset.cover', [$prop, 'photo']);
+                            $urlFront = route('asset.cover', [$prop, 'front']);
+                        @endphp
+                        <div class="rounded-2xl border-2 {{ $prop->is_approved ? 'border-emerald-500 bg-emerald-50/30' : 'border-ivory-200 bg-ivory-50/40' }} overflow-hidden flex flex-col justify-between">
+                            <div>
+                                <div class="p-2 bg-white border-b border-ivory-200 flex justify-center gap-1 text-[11px] font-bold">
+                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-navy-900 text-white">Mockup 3D</button>
+                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'photo', '{{ $urlPhoto }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Foto Studio</button>
+                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'front', '{{ $urlFront }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Desain Datar</button>
+                                </div>
+                                <div class="aspect-[4/3] bg-ivory-100 relative overflow-hidden">
+                                    <img id="acover-img-{{ $prop->id }}" src="{{ $urlMockup }}" alt="{{ $prop->name }}" class="w-full h-full object-cover">
+                                    <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-navy-900/85 text-gold-400 text-[10px] font-bold">{{ $prop->design_language ?: strtoupper($prop->option_id) }}</span>
+                                    @if($prop->is_approved)
+                                        <span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">✓ Dipilih Penulis</span>
+                                    @endif
+                                </div>
+                                <div class="p-4">
+                                    <h3 class="font-bold text-navy-900 text-sm">{{ $prop->name }}</h3>
+                                    <p class="text-[11px] text-slate-500 mt-1">{{ $prop->concept }}</p>
+                                </div>
+                            </div>
+                            <div class="p-4 pt-0">
+                                <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Jalankan tata letak isi buku menggunakan sampul ini sebagai tema utama?')">
+                                    @csrf
+                                    <input type="hidden" name="proposal_id" value="{{ $prop->id }}">
+                                    <button class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-emerald-600 text-white text-xs font-bold transition">
+                                        Gunakan & Proses Tata Letak
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @empty
+            <div class="p-8 rounded-2xl bg-ivory-50 border border-dashed border-ivory-200 text-center text-sm text-slate-500">
+                Belum ada opsi sampul. Klik tombol <strong>"Buat 3 Opsi Desain Sampul"</strong> di kanan atas untuk menghasilkan 3 bahasa desain beserta Mockup 3D Katalog & Foto Studio.
+            </div>
+        @endforelse
+
+        <!-- Form Proses Revisi Sampul (Admin Only) -->
+        @if($project->proposals->count() > 0)
+            <div class="p-6 rounded-2xl bg-ivory-50 border border-ivory-200">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                    <h3 class="font-display text-xl font-bold text-navy-900">Proses Revisi Desain Sampul (Versi Baru)</h3>
+                    @if($project->pending_revision_notes)
+                        <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">Ada Catatan Revisi dari Penulis</span>
+                    @endif
+                </div>
+                @if($project->pending_revision_notes)
+                    <div class="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                        <strong>Permintaan Penulis ({{ $project->pending_revision_base }}):</strong> "{{ $project->pending_revision_notes }}"
+                    </div>
+                @endif
+                <form method="POST" action="{{ route('admin.project.revise-cover', $project) }}" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    @csrf
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Basis Desain</label>
+                        <select name="base_choice" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                            @foreach($project->proposals->take(6) as $p)
+                                @php $val = $p->version . '/' . $p->option_id; @endphp
+                                <option value="{{ $val }}" @selected($project->pending_revision_base === $val)>{{ strtoupper($p->version) }} — {{ $p->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="md:col-span-5">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Catatan Revisi *</label>
+                        <input type="text" name="notes" required value="{{ $project->pending_revision_notes }}" placeholder="Catatan revisi desain sampul..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Font Judul</label>
+                        <select name="title_font" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                            <option value="">Otomatis</option>
+                            <option value="Playfair Display">Playfair Display</option>
+                            <option value="Bodoni MT">Bodoni MT</option>
+                            <option value="Felix Titling">Felix Titling</option>
+                            <option value="Fairytales Script">Fairytales Script</option>
+                            <option value="Georgia">Georgia</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Skala Judul</label>
+                        <input type="number" step="0.05" min="0.7" max="1.5" name="title_scale" value="1.05" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Warna Judul (Hex Opsional)</label>
+                        <input type="text" name="title_color" placeholder="#F3D9A4" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs font-mono">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Preset Tipografi</label>
+                        <select name="preset" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                            <option value="">Ikuti Konsep</option>
+                            <option value="grand-editorial">Grand Editorial</option>
+                            <option value="luxury-script">Luxury Script</option>
+                            <option value="academic-authority">Academic Authority</option>
+                            <option value="bold-minimal">Bold Minimal</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-6 flex items-end">
+                        <button class="px-6 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold text-xs transition">
+                            Render Versi Revisi Sampul Sekarang
+                        </button>
+                    </div>
+                </form>
+            </div>
+        @endif
+    </div>
+
+    <!-- OPERASIONAL, ISBN 1-KLIK & RILIS KATALOG -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Form Operasional & Verifikasi Keuangan -->
+        <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-sm">
+            <h2 class="font-display text-2xl font-bold text-navy-900 mb-4">Operasional, Keuangan & Distribusi</h2>
+            <form method="POST" action="{{ route('admin.project.operational', $project) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                @csrf
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Status Proyek</label>
+                    <select name="status" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        @foreach(['NASKAH_MASUK','PROSES_COVER','MENUNGGU_PILIHAN_PENULIS','REVISI_COVER','COVER_DISETUJUI_PENULIS','PROSES_LAYOUT','MENUNGGU_APPROVAL_NASKAH','SIAP_PENGAJUAN_ISBN','SIAP_CETAK','TERBIT'] as $st)
+                            <option value="{{ $st }}" @selected($project->status === $st)>{{ $st }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Target Deadline Tahap</label>
+                    <input type="date" name="current_stage_deadline" value="{{ $project->current_stage_deadline?->format('Y-m-d') }}" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Editor Penanggung Jawab</label>
+                    <input type="text" name="editor_assigned" value="{{ $project->editor_assigned }}" placeholder="Nama Editor" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Desainer Sampul</label>
+                    <input type="text" name="designer_assigned" value="{{ $project->designer_assigned }}" placeholder="Nama Desainer" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">
+                        Verifikasi Pembayaran Paket
+                        @if($project->publishing_fee_receipt_path)
+                            <a href="{{ route('asset.project', [$project, 'fee_receipt']) }}" target="_blank" class="text-faqih-700 underline ml-1">(Lihat Bukti ↗)</a>
+                        @endif
+                    </label>
+                    <select name="publishing_fee_status" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        @foreach(['Unpaid','PendingVerification','Verified'] as $fs)
+                            <option value="{{ $fs }}" @selected($project->publishing_fee_status === $fs)>{{ $fs }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">
+                        Status Order Cetak ({{ $project->author_print_order_copies }} eks)
+                        @if($project->author_print_order_receipt_path)
+                            <a href="{{ route('asset.project', [$project, 'print_receipt']) }}" target="_blank" class="text-faqih-700 underline ml-1">(Bukti ↗)</a>
+                        @endif
+                    </label>
+                    <select name="author_print_order_status" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        @foreach(['None','PendingPayment','PendingVerification','Paid','Printing','Shipped'] as $ps)
+                            <option value="{{ $ps }}" @selected($project->author_print_order_status === $ps)>{{ $ps }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Vendor Percetakan</label>
+                    <input type="text" name="vendor_name" value="{{ $project->vendor_name }}" placeholder="Percetakan Mitra" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">No. Resi Pengiriman</label>
+                    <input type="text" name="tracking_resi" value="{{ $project->tracking_resi }}" placeholder="JNE / J&T / Pos" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Link Shopee</label>
+                    <input type="url" name="shopee_link" value="{{ $project->shopee_link }}" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Link Tokopedia</label>
+                    <input type="url" name="tokopedia_link" value="{{ $project->tokopedia_link }}" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-navy-900 mb-1">Sinopsis / Catatan Proyek</label>
+                    <textarea name="notes" rows="2" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">{{ $project->notes }}</textarea>
+                </div>
+                <div class="sm:col-span-2">
+                    <button class="px-6 py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Simpan Perubahan Operasional</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Kolom Kanan: ISBN 1-Klik & Rilis Katalog -->
+        <div class="lg:col-span-5 space-y-6">
+            <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Legalitas Perpusnas RI</span>
+                <h3 class="font-display text-xl font-bold text-navy-900 mt-1">Pemasangan ISBN / QRCBN 1-Klik</h3>
+                <p class="text-xs text-slate-600 mt-1 mb-4">Otomatis memperbarui Halaman Hak Cipta (DOCX & PDF Bersih) dan menghasilkan barcode EAN-13 di Sampul Belakang Full Wrap.</p>
+                <form method="POST" action="{{ route('admin.project.inject-isbn', $project) }}" class="space-y-3">
+                    @csrf
+                    <div class="grid grid-cols-3 gap-2">
+                        <select name="type" class="px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-bold">
+                            <option value="ISBN" @selected($project->publishing_type === 'ISBN')>ISBN</option>
+                            <option value="QRCBN" @selected($project->publishing_type === 'QRCBN')>QRCBN</option>
+                        </select>
+                        <input type="text" name="code" required value="{{ $project->isbn_code }}" placeholder="978-623-8912-45-2" class="col-span-2 px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-mono">
+                    </div>
+                    <button class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
+                        Pasang Kode ke Naskah & Barcode Sampul
+                    </button>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Publikasi Etalase</span>
+                <h3 class="font-display text-xl font-bold text-navy-900 mt-1">Rilis ke Katalog Buku Publik</h3>
+                <p class="text-xs text-slate-600 mt-1 mb-4">Otomatis menggunakan <strong>Mockup 3D Katalog</strong> dari sampul terpilih agar seragam dengan etalase Faqih Publishing.</p>
+                <form method="POST" action="{{ route('admin.project.publish', $project) }}" class="grid grid-cols-2 gap-3">
                     @csrf
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Harga Jual (Rp)</label>
-                        <input type="number" name="price" value="89000" min="15000" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 text-xs">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Harga Jual (Rp)</label>
+                        <input type="number" name="price" value="85000" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Kategori Etalase</label>
-                        <input type="text" name="category" value="{{ $project->genre === 'academic' ? 'Hukum & Akademik' : 'Novel & Inspirasi' }}" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 text-xs">
+                        <label class="block text-xs font-bold text-navy-900 mb-1">Kategori</label>
+                        <input type="text" name="category" value="{{ $project->genre === 'akademik' ? 'Akademik & Hukum' : 'Fiksi & Sastra' }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
                     </div>
-                    <button type="submit" class="w-full py-3 rounded-xl bg-navy-900 hover:bg-gold-500 text-white font-bold text-xs transition">
-                        🚀 Terbitkan ke Katalog Publik
-                    </button>
+                    <div class="col-span-2">
+                        <button class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition">
+                            🚀 Rilis Buku ke Katalog Online
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 
-    <!-- Baris 2: Tab Laporan Audit Perpusnas, Metadata Copy-Paste, QC & Proofreading -->
-    <div class="bg-white rounded-3xl p-7 border border-ivory-200 shadow-sm">
-        <div class="flex flex-wrap gap-2 border-b border-ivory-200 pb-4 mb-5">
-            <button @click="tab = 'perpusnas'" :class="tab === 'perpusnas' ? 'bg-navy-900 text-white' : 'bg-ivory-100 text-navy-900'" class="px-4 py-2 rounded-xl text-xs font-bold">Form Metadata Perpusnas</button>
-            <button @click="tab = 'audit'" :class="tab === 'audit' ? 'bg-navy-900 text-white' : 'bg-ivory-100 text-navy-900'" class="px-4 py-2 rounded-xl text-xs font-bold">Audit 12 Syarat Perpusnas</button>
-            <button @click="tab = 'qc'" :class="tab === 'qc' ? 'bg-navy-900 text-white' : 'bg-ivory-100 text-navy-900'" class="px-4 py-2 rounded-xl text-xs font-bold">Laporan QC AI</button>
-            <button @click="tab = 'proofread'" :class="tab === 'proofread' ? 'bg-navy-900 text-white' : 'bg-ivory-100 text-navy-900'" class="px-4 py-2 rounded-xl text-xs font-bold">Laporan Proofreading EYD V</button>
-            <button @click="tab = 'log'" :class="tab === 'log' ? 'bg-navy-900 text-white' : 'bg-ivory-100 text-navy-900'" class="px-4 py-2 rounded-xl text-xs font-bold">Log AI Agent</button>
+    <!-- PAKET BERKAS PRACETAK & PERPUSNAS RI -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-sm space-y-5">
+        <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Berkas Master & Legalitas</span>
+            <h2 class="font-display text-2xl font-bold text-navy-900">Paket Berkas Cetak & Pengajuan ISBN Perpusnas RI</h2>
         </div>
 
-        <pre x-show="tab === 'perpusnas'" class="text-xs bg-ivory-50 p-5 rounded-2xl border border-ivory-200 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed text-navy-900">{{ $perpusnasMetadata ?: 'Belum tersedia.' }}</pre>
-        <pre x-show="tab === 'audit'" x-cloak class="text-xs bg-ivory-50 p-5 rounded-2xl border border-ivory-200 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed text-navy-900">{{ $perpusnasAudit ?: 'Belum tersedia.' }}</pre>
-        <pre x-show="tab === 'qc'" x-cloak class="text-xs bg-ivory-50 p-5 rounded-2xl border border-ivory-200 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed text-navy-900">{{ $qcReport ?: 'Belum tersedia.' }}</pre>
-        <pre x-show="tab === 'proofread'" x-cloak class="text-xs bg-ivory-50 p-5 rounded-2xl border border-ivory-200 overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed text-navy-900 max-h-[500px] overflow-y-auto">{{ $proofreadingReport ?: 'Belum tersedia.' }}</pre>
-        <pre x-show="tab === 'log'" x-cloak class="text-xs bg-navy-950 text-emerald-300 p-5 rounded-2xl overflow-x-auto whitespace-pre-wrap font-mono leading-relaxed">{{ $project->ai_last_log ?: 'Belum ada log eksekusi langsung dari web.' }}</pre>
+        <div class="flex flex-wrap gap-2.5 text-xs">
+            @if($project->clean_pdf_path)
+                <a href="{{ route('asset.project', [$project, 'clean_pdf']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-navy-900 text-white font-bold">⬇ Master PDF Siap Cetak</a>
+            @endif
+            @if($project->clean_docx_path)
+                <a href="{{ route('asset.project', [$project, 'clean_docx']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-navy-800 text-white font-bold">⬇ Master DOCX Layout</a>
+            @endif
+            @if($project->fullwrap_cover_path)
+                <a href="{{ route('asset.project', [$project, 'fullwrap']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-gold-500 text-navy-950 font-bold">⬇ Cover Full Wrap 300 DPI</a>
+            @endif
+            @if($project->perpusnas_prelim_pdf)
+                <a href="{{ route('asset.project', [$project, 'perpusnas_prelim']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold">⬇ 01. Preliminaries Perpusnas (PDF)</a>
+            @endif
+            @if($project->perpusnas_dummy_pdf)
+                <a href="{{ route('asset.project', [$project, 'perpusnas_dummy']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white font-bold">⬇ 02. Dummy Lengkap Perpusnas (PDF)</a>
+            @endif
+            @if($project->perpusnas_surat_docx)
+                <a href="{{ route('asset.project', [$project, 'perpusnas_surat']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-faqih-600 text-white font-bold">⬇ 04. Surat Pernyataan Keaslian (DOCX)</a>
+            @endif
+            @if(!$project->clean_pdf_path && !$project->perpusnas_prelim_pdf)
+                <span class="text-slate-400">Belum ada berkas pracetak. Klik "Proses Tata Letak & Pracetak" setelah sampul dipilih.</span>
+            @endif
+        </div>
+
+        @if($perpusnasAudit || $perpusnasMetadata || $qcReport || $proofreadingReport)
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                @if($perpusnasMetadata)
+                    <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
+                        <div class="text-xs font-bold text-navy-900 mb-2">📋 Metadata Siap Copy-Paste Portal isbn.perpusnas.go.id</div>
+                        <pre class="text-[11px] text-slate-700 whitespace-pre-wrap max-h-64 overflow-y-auto font-mono">{{ $perpusnasMetadata }}</pre>
+                    </div>
+                @endif
+                @if($perpusnasAudit)
+                    <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
+                        <div class="text-xs font-bold text-navy-900 mb-2">✅ Audit 12 Syarat Kelayakan ISBN Perpusnas RI</div>
+                        <pre class="text-[11px] text-slate-700 whitespace-pre-wrap max-h-64 overflow-y-auto font-mono">{{ $perpusnasAudit }}</pre>
+                    </div>
+                @endif
+                @if($qcReport)
+                    <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
+                        <div class="text-xs font-bold text-navy-900 mb-2">🔍 Laporan Pemeriksaan Mutu (QC) Pracetak</div>
+                        <pre class="text-[11px] text-slate-700 whitespace-pre-wrap max-h-56 overflow-y-auto font-mono">{{ $qcReport }}</pre>
+                    </div>
+                @endif
+                @if($proofreadingReport)
+                    <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200">
+                        <div class="text-xs font-bold text-navy-900 mb-2">✍️ Laporan Penyuntingan EYD V</div>
+                        <pre class="text-[11px] text-slate-700 whitespace-pre-wrap max-h-56 overflow-y-auto font-mono">{{ $proofreadingReport }}</pre>
+                    </div>
+                @endif
+            </div>
+        @endif
+    </div>
+
+    <!-- CHAT PENULIS & LOG AKTIVITAS -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
+            <h3 class="font-display text-xl font-bold text-navy-900 mb-4">Chat Langsung dengan Penulis</h3>
+            <div class="space-y-3 max-h-72 overflow-y-auto mb-4 pr-1">
+                @forelse($project->messages as $msg)
+                    <div class="p-3 rounded-2xl text-xs {{ $msg->sender_role === 'admin' ? 'bg-navy-900 text-white ml-6' : 'bg-ivory-100 text-navy-900 mr-6' }}">
+                        <div class="flex justify-between text-[10px] opacity-75 font-bold mb-1">
+                            <span>{{ $msg->sender_name }}</span>
+                            <span>{{ $msg->created_at->format('d M H:i') }}</span>
+                        </div>
+                        <p class="whitespace-pre-line">{{ $msg->message }}</p>
+                    </div>
+                @empty
+                    <p class="text-xs text-slate-400 text-center py-6">Belum ada pesan dengan penulis.</p>
+                @endforelse
+            </div>
+            <form method="POST" action="{{ route('portal.message.store', $project) }}" class="flex gap-2">
+                @csrf
+                <input type="text" name="message" required placeholder="Balas pesan penulis..." class="flex-1 px-4 py-2.5 rounded-xl border border-ivory-200 text-xs">
+                <button class="px-4 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold">Kirim</button>
+            </form>
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
+            <h3 class="font-display text-xl font-bold text-navy-900 mb-4">Riwayat Aktivitas Proyek</h3>
+            <div class="space-y-3 max-h-80 overflow-y-auto">
+                @foreach($project->logs as $log)
+                    <div class="flex items-start gap-3 text-xs border-b border-ivory-100 pb-2.5 last:border-0">
+                        <span class="px-2 py-0.5 rounded bg-ivory-100 text-navy-900 font-bold text-[10px] whitespace-nowrap">{{ $log->created_at->format('d M H:i') }}</span>
+                        <div>
+                            <strong class="text-navy-900">{{ $log->actor }}</strong>
+                            <span class="text-slate-400">({{ $log->action }})</span>
+                            <p class="text-slate-600 mt-0.5">{{ $log->message }}</p>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
     </div>
 </section>
+
+<script>
+function switchAdminCover(proposalId, kind, url, btn) {
+    const img = document.getElementById('acover-img-' + proposalId);
+    if (img) {
+        img.src = url;
+        img.className = kind === 'front'
+            ? 'w-full h-full object-contain bg-slate-900/5 p-2'
+            : 'w-full h-full object-cover';
+    }
+    document.querySelectorAll('.acover-tab-' + proposalId).forEach(el => {
+        el.classList.remove('bg-navy-900', 'text-white');
+        el.classList.add('bg-ivory-100', 'text-slate-600');
+    });
+    btn.classList.remove('bg-ivory-100', 'text-slate-600');
+    btn.classList.add('bg-navy-900', 'text-white');
+}
+</script>
 @endsection

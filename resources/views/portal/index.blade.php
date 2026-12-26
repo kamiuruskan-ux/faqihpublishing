@@ -2,53 +2,132 @@
 @section('title', 'Portal Penulis — Faqih Publishing')
 
 @section('content')
-<section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <p class="text-xs font-bold uppercase tracking-widest text-gold-600">Portal Penulis Real-Time</p>
-            <h1 class="font-display text-3xl font-bold text-navy-900">Halo, {{ auth()->user()->name }}</h1>
-            <p class="text-sm text-slate-600">Pantau progres buku Anda, pilih atau revisi 3 desain cover, dan tinjau hasil layout PDF secara langsung.</p>
+            <p class="text-xs font-bold uppercase tracking-widest text-gold-600">Portal Penulis Resmi</p>
+            <h1 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Naskah & Karya Anda</h1>
+            <p class="text-sm text-slate-600 mt-1">Pantau progres penerbitan, pilih desain sampul, unggah bukti pembayaran, dan komunikasi langsung dengan Tim Redaksi.</p>
         </div>
-        <a href="{{ route('kirim-naskah') }}" class="px-5 py-3 rounded-2xl bg-gold-500 hover:bg-gold-600 text-white text-sm font-bold shadow-sm transition">+ Unggah Naskah Baru</a>
+        <div class="flex items-center gap-3">
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('admin.dashboard') }}" class="px-5 py-3 rounded-2xl border border-navy-900 text-navy-900 font-bold text-sm hover:bg-navy-900 hover:text-white transition">Buka Panel Redaksi</a>
+            @endif
+            <a href="{{ route('kirim-naskah') }}" class="px-6 py-3 rounded-2xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-sm shadow-md transition">+ Kirim Naskah Baru</a>
+        </div>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        @forelse($projects as $p)
-            <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs hover:shadow-lg transition flex flex-col justify-between">
+        @forelse($projects as $proj)
+            <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs hover:shadow-md transition flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-mono font-bold text-slate-500">{{ $p->project_number }}</span>
-                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-navy-900 text-gold-400">{{ $p->statusLabel() }}</span>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-faqih-500/15 text-faqih-700">{{ $proj->statusLabel() }}</span>
+                        <span class="text-xs font-semibold text-slate-400">
+                            {{ $proj->package?->name ?? 'Paket Penerbitan' }} • {{ $proj->book_size === 'unesco' ? 'UNESCO 15,5×23' : 'A5 14,8×21' }}
+                        </span>
                     </div>
-                    <h2 class="font-display text-2xl font-bold text-navy-900">{{ $p->title }}</h2>
-                    <p class="text-xs text-slate-500 mt-1">{{ strtoupper($p->genre) }} • {{ strtoupper($p->book_size) }} • {{ $p->publishing_type }} {{ $p->isbn_code ? "({$p->isbn_code})" : '' }}</p>
+                    <h2 class="font-display text-2xl font-bold text-navy-900">{{ $proj->title }}</h2>
+                    <p class="text-xs text-slate-500 mt-1">Penulis: {{ $proj->author_name }} • {{ $proj->publishing_type }} {{ $proj->isbn_code ?: '(Menunggu Proses)' }}</p>
 
-                    <div class="mt-5">
-                        <div class="flex justify-between text-xs font-bold text-slate-600 mb-1">
-                            <span>Progres Produksi</span>
-                            <span>{{ $p->progressPercent() }}%</span>
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs font-bold text-slate-500 mb-1.5">
+                            <span>Progres Penerbitan</span>
+                            <span>{{ $proj->progressPercent() }}%</span>
                         </div>
-                        <div class="w-full h-2.5 bg-ivory-200 rounded-full overflow-hidden">
-                            <div class="h-full bg-gradient-to-r from-gold-500 to-faqih-500 rounded-full" style="width: {{ $p->progressPercent() }}%"></div>
+                        <div class="h-2.5 bg-ivory-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-gradient-to-r from-navy-900 to-gold-500 rounded-full" style="width: {{ $proj->progressPercent() }}%"></div>
                         </div>
                     </div>
 
-                    <p class="text-xs text-slate-600 mt-4 leading-relaxed">{{ $p->notes }}</p>
+                    <div class="mt-4 flex flex-wrap gap-2 text-[11px]">
+                        <span class="px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-700 font-semibold">
+                            Pembayaran Paket: {{ $proj->publishing_fee_status }}
+                        </span>
+                        @if($proj->package?->allows_cover_revision)
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+                                Kuota Revisi Sampul: {{ $proj->remainingCoverRevisions() }} tersisa
+                            </span>
+                        @else
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-semibold">
+                                Paket Standar (Tanpa Revisi Sampul)
+                            </span>
+                        @endif
+                    </div>
                 </div>
 
                 <div class="mt-6 pt-4 border-t border-ivory-100 flex items-center justify-between">
-                    <span class="text-xs text-slate-500">{{ $p->proposals->count() }} versi cover tersedia</span>
-                    <a href="{{ route('portal.project', $p->slug) }}" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">
-                        Buka Workspace Buku →
-                    </a>
+                    <span class="text-xs text-slate-500">{{ $proj->proposals->count() }} opsi sampul tersedia</span>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('portal.invoice', $proj->slug) }}" class="px-3.5 py-2.5 rounded-xl border border-ivory-200 text-slate-600 hover:bg-ivory-100 text-xs font-bold transition">Invoice</a>
+                        <a href="{{ route('portal.project', $proj->slug) }}" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">
+                            Buka Ruang Proyek →
+                        </a>
+                    </div>
                 </div>
             </div>
         @empty
             <div class="md:col-span-2 bg-white rounded-3xl p-12 text-center border border-ivory-200">
-                <p class="text-slate-600 mb-4">Anda belum memiliki proyek naskah aktif.</p>
-                <a href="{{ route('kirim-naskah') }}" class="inline-block px-6 py-3 rounded-2xl bg-gold-500 text-white font-bold text-sm">Kirim Naskah Pertama Anda</a>
+                <p class="font-display text-2xl font-bold text-navy-900">Belum ada naskah terdaftar</p>
+                <p class="text-sm text-slate-500 mt-2">Unggah naskah perdana Anda dan tim redaksi kami akan mendampingi hingga terbit ber-ISBN resmi.</p>
+                <a href="{{ route('kirim-naskah') }}" class="inline-block mt-6 px-6 py-3 rounded-2xl bg-navy-900 text-white text-sm font-bold">Kirim Naskah Pertama</a>
             </div>
         @endforelse
+    </div>
+
+    <!-- Laporan Royalti Penulis -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-widest text-gold-600">Transparansi Penjualan</p>
+                <h2 class="font-display text-2xl font-bold text-navy-900">Laporan Royalti Penulis</h2>
+            </div>
+            <div class="flex gap-4 text-right">
+                <div class="px-4 py-2 rounded-2xl bg-ivory-50 border border-ivory-200">
+                    <span class="block text-[11px] text-slate-500 font-semibold">Total Royalti Diterima</span>
+                    <span class="font-display text-lg font-bold text-emerald-700">Rp {{ number_format($royalties->where('payout_status', 'Paid')->sum('author_royalty_amount'), 0, ',', '.') }}</span>
+                </div>
+                <div class="px-4 py-2 rounded-2xl bg-amber-50 border border-amber-200">
+                    <span class="block text-[11px] text-amber-700 font-semibold">Menunggu Pencairan</span>
+                    <span class="font-display text-lg font-bold text-amber-800">Rp {{ number_format($royalties->where('payout_status', 'Pending')->sum('author_royalty_amount'), 0, ',', '.') }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead>
+                    <tr class="border-b border-ivory-200 text-xs uppercase text-slate-500">
+                        <th class="py-3 pr-4">Judul Buku</th>
+                        <th class="py-3 pr-4">Kanal</th>
+                        <th class="py-3 pr-4">Terjual</th>
+                        <th class="py-3 pr-4">Omzet</th>
+                        <th class="py-3 pr-4">Hak Royalti</th>
+                        <th class="py-3">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-ivory-100">
+                    @forelse($royalties as $r)
+                        <tr>
+                            <td class="py-3 pr-4 font-bold text-navy-900">{{ $r->book_title }}</td>
+                            <td class="py-3 pr-4 text-slate-600">{{ $r->channel }}</td>
+                            <td class="py-3 pr-4 font-semibold">{{ $r->copies_sold }} eks</td>
+                            <td class="py-3 pr-4">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
+                            <td class="py-3 pr-4 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
+                            <td class="py-3">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                    {{ $r->payout_status === 'Paid' ? 'Lunas' : 'Menunggu Transfer' }}
+                                </span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="py-8 text-center text-slate-400 text-sm">Belum ada catatan penjualan royalti untuk akun Anda.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 </section>
 @endsection

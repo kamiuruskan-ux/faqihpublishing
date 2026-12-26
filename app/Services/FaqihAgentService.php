@@ -23,7 +23,7 @@ class FaqihAgentService
     {
         $orchestrator = $this->agentPath . DIRECTORY_SEPARATOR . 'orchestrator.js';
         if (!file_exists($orchestrator)) {
-            throw new RuntimeException("Orchestrator AI Agent tidak ditemukan di: {$orchestrator}");
+            throw new RuntimeException("Mesin pracetak tidak ditemukan di: {$orchestrator}");
         }
 
         $command = array_merge([$this->nodeBin, $orchestrator], $args);
@@ -33,7 +33,7 @@ class FaqihAgentService
 
         $output = trim($result->output() . "\n" . $result->errorOutput());
         if ($result->failed()) {
-            throw new RuntimeException("AI Agent gagal dijalankan:\n" . $output);
+            throw new RuntimeException("Proses produksi gagal:\n" . $output);
         }
 
         return $output;
@@ -74,6 +74,7 @@ class FaqihAgentService
                         'prompt' => $opt['prompt'] ?? null,
                         'front_path' => $opt['frontPath'] ?? '',
                         'mockup_path' => $opt['mockupPath'] ?? null,
+                        'mockup_photo_path' => $opt['mockupPhotoPath'] ?? null,
                         'art_path' => $opt['artPath'] ?? null,
                         'revision_notes' => $revNotes,
                         'is_approved' => $approvedKey === $key,
@@ -120,7 +121,7 @@ class FaqihAgentService
     public function proposeCovers(ManuscriptProject $project): string
     {
         if (!$project->manuscript_docx_path || !file_exists($project->manuscript_docx_path)) {
-            throw new RuntimeException('File naskah (.docx) tidak ditemukan untuk diproses Agent Cover.');
+            throw new RuntimeException('File naskah (.docx) tidak ditemukan.');
         }
 
         $args = [
@@ -148,9 +149,9 @@ class FaqihAgentService
 
         ProjectLog::create([
             'project_id' => $project->id,
-            'actor' => 'Agent 0 (Cover AI)',
-            'action' => 'PROPOSE_COVERS',
-            'message' => '3 Bahasa Desain Cover (Abstrak, Berkarakter, Permainan Tipografi) + Mockup 3D telah siap dipilih penulis.',
+            'actor' => 'Tim Desain Redaksi',
+            'action' => 'DESAIN_COVER',
+            'message' => '3 opsi desain sampul (Abstrak, Berkarakter, Tipografi) lengkap dengan Mockup 3D & Foto Studio telah disiapkan untuk ditinjau penulis.',
         ]);
 
         return $log;
@@ -186,14 +187,16 @@ class FaqihAgentService
 
         $project->update([
             'status' => 'MENUNGGU_PILIHAN_PENULIS',
+            'pending_revision_base' => null,
+            'pending_revision_notes' => null,
             'ai_last_log' => $log,
         ]);
 
         ProjectLog::create([
             'project_id' => $project->id,
-            'actor' => 'Agent 0 (Revisi Cover)',
-            'action' => 'REVISE_COVER',
-            'message' => "Versi revisi baru dibuat dari {$baseChoice}. Catatan penulis: \"{$notes}\"",
+            'actor' => 'Tim Desain Redaksi',
+            'action' => 'REVISI_COVER',
+            'message' => "Revisi sampul baru telah selesai dibuat berdasarkan {$baseChoice}. Catatan: \"{$notes}\"",
         ]);
 
         return $log;
@@ -202,7 +205,7 @@ class FaqihAgentService
     public function approveCoverAndProduce(ManuscriptProject $project, CoverProposal $proposal): string
     {
         $choice = "{$proposal->version}/{$proposal->option_id}";
-        $project->update(['status' => 'PROSES_LAYOUT_AI']);
+        $project->update(['status' => 'PROSES_LAYOUT']);
 
         $args = [
             'cover-approve',
@@ -240,9 +243,9 @@ class FaqihAgentService
 
         ProjectLog::create([
             'project_id' => $project->id,
-            'actor' => 'AI Pipeline (Agent 1–5)',
-            'action' => 'LAYOUT_AND_PERPUSNAS_DONE',
-            'message' => "Cover {$choice} disetujui. Proofreading EYD V, Layout Word/PDF, Cover Full Wrap, QC, dan Paket Berkas Perpusnas RI selesai diproses!",
+            'actor' => 'Tim Tata Letak & Pracetak',
+            'action' => 'LAYOUT_SELESAI',
+            'message' => "Penyuntingan EYD V, tata letak isi buku, sampul cetak full wrap, audit QC, dan berkas pengajuan ISBN Perpusnas telah selesai disiapkan.",
         ]);
 
         return $log;
@@ -269,9 +272,9 @@ class FaqihAgentService
 
         ProjectLog::create([
             'project_id' => $project->id,
-            'actor' => 'Engine 3 & Agent 0 (ISBN Injector)',
-            'action' => 'INJECT_ISBN',
-            'message' => "{$type} {$code} berhasil disuntikkan ke Halaman Hak Cipta (DOCX+PDF) & Barcode Cover Belakang Full Wrap. Buku SIAP CETAK!",
+            'actor' => 'Divisi Legalitas & ISBN',
+            'action' => 'ISBN_TERBIT',
+            'message' => "{$type} {$code} telah dipasang pada halaman hak cipta dan barcode sampul belakang. Master cetak siap naik produksi.",
         ]);
 
         return $log;

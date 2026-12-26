@@ -7,20 +7,20 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <div class="lg:col-span-7 space-y-6">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-gold-400/30 text-gold-400 text-xs font-bold tracking-wide uppercase">
-                ✨ AI-Powered Publishing House • CV. Faqih Karya Publishing
+                Penerbit Resmi • CV. Faqih Karya Publishing
             </div>
             <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-bold leading-tight">
-                Terbitkan Buku <span class="text-gold-400 italic">Ber-ISBN Resmi</span> Lebih Cepat, Rapi & Transparan
+                Wujudkan Impian Menerbitkan Buku <span class="text-gold-400 italic">Ber-ISBN Resmi</span>
             </h1>
             <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-                Unggah naskah mentah Anda — sistem AI Agent & Tim Redaksi Faqih Publishing langsung menyiapkan <strong>3 Bahasa Desain Cover</strong> (*Abstrak, Berkarakter, Tipografi*) untuk Anda pilih & revisi, lalu otomatis melayout isi buku A5/UNESCO, mengaudit 12 syarat Perpusnas RI, hingga cetak!
+                CV. Faqih Karya Publishing mendampingi penulis, akademisi, dan praktisi merilis karya secara profesional — dari penyuntingan EYD V, perancangan desain sampul eksklusif, tata letak standar A5 & UNESCO, pengurusan ISBN Perpustakaan Nasional RI, hingga distribusi marketplace.
             </p>
             <div class="flex flex-wrap gap-4 pt-2">
                 <a href="{{ route('kirim-naskah') }}" class="px-7 py-3.5 rounded-2xl bg-gold-500 hover:bg-gold-600 text-white font-bold shadow-lg shadow-gold-500/20 transition">
-                    Unggah Naskah Sekarang →
+                    Kirim Naskah Sekarang →
                 </a>
                 <a href="{{ route('login') }}" class="px-7 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold transition">
-                    Buka Portal Penulis / Demo AI
+                    Masuk Portal Penulis
                 </a>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-white/10">
@@ -34,25 +34,25 @@
         <div class="lg:col-span-5">
             <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 space-y-4 shadow-2xl">
                 <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold uppercase tracking-wider text-faqih-400">Alur Otomatis AI Production</span>
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300">● Live Integrated</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-faqih-400">Alur Penerbitan Terpadu</span>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300">Transparan & Real-Time</span>
                 </div>
                 <ol class="space-y-3 text-sm">
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
                         <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">1</span>
-                        <div><p class="font-bold text-white">Upload Naskah (.docx)</p><p class="text-xs text-slate-300">Auto-deteksi Novel Fiksi atau Book Chapter / Akademik (227+ footnote utuh).</p></div>
+                        <div><p class="font-bold text-white">Pengiriman Naskah & Pemilihan Paket</p><p class="text-xs text-slate-300">Unggah draf naskah (.docx) untuk buku fiksi, novel, buku ajar, maupun book chapter kolaborasi.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
                         <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">2</span>
-                        <div><p class="font-bold text-white">Pilih & Revisi 3 Bahasa Cover</p><p class="text-xs text-slate-300">Abstrak, Berkarakter, atau Permainan Tipografi — revisi kapan pun di Portal.</p></div>
+                        <div><p class="font-bold text-white">Kurasi Desain Sampul Eksklusif</p><p class="text-xs text-slate-300">Tim desain menyajikan konsep Abstrak, Berkarakter & Tipografi untuk dipilih penulis di Portal.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
                         <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">3</span>
-                        <div><p class="font-bold text-white">Konfirmasi → Auto-Layout & EYD V</p><p class="text-xs text-slate-300">Tema isi buku mengikuti cover terpilih, Daftar Isi Word otomatis, Watermark Preview PDF.</p></div>
+                        <div><p class="font-bold text-white">Penyuntingan EYD V & Tata Letak Presisi</p><p class="text-xs text-slate-300">Tema isi buku diselaraskan dengan sampul terpilih, lengkap dengan Daftar Isi & pratinjau dummy PDF.</p></div>
                     </li>
                     <li class="flex items-start gap-3 bg-white/5 p-3 rounded-xl">
                         <span class="w-7 h-7 rounded-lg bg-gold-500 text-white font-bold flex items-center justify-center shrink-0 text-xs">4</span>
-                        <div><p class="font-bold text-white">Paket ISBN Perpusnas & Barcode 1-Klik</p><p class="text-xs text-slate-300">Audit 12 syarat Perpusnas RI + suntik ISBN & Barcode EAN-13 ke cover belakang.</p></div>
+                        <div><p class="font-bold text-white">Legalitas ISBN Perpusnas & Distribusi</p><p class="text-xs text-slate-300">Pengurusan ISBN resmi + barcode EAN-13, cetak berkualitas, dan laporan royalti transparan.</p></div>
                     </li>
                 </ol>
             </div>
@@ -65,7 +65,7 @@
     <div class="text-center max-w-2xl mx-auto mb-14">
         <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Transparan & Tanpa Biaya Tersembunyi</p>
         <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Paket Penerbitan Faqih Publishing</h2>
-        <p class="text-slate-600 mt-3 text-sm sm:text-base">Pilih paket yang sesuai untuk novel, buku motivasi, buku ajar dosen, maupun book chapter kolaborasi.</p>
+        <p class="text-slate-600 mt-3 text-sm sm:text-base">Pilih paket sesuai kebutuhan karya Anda — mulai dari paket ekonomis hingga layanan eksklusif dengan fasilitas revisi sampul.</p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -80,7 +80,7 @@
 
                     <div class="mt-6 pb-6 border-b {{ $pkg->popular ? 'border-white/10' : 'border-ivory-200' }}">
                         @if($pkg->original_price)
-                            <span class="text-xs line-through {{ $pkg->popular ? 'text-slate-400' : 'text-slate-400' }}">Rp {{ number_format($pkg->original_price, 0, ',', '.') }}</span>
+                            <span class="text-xs line-through text-slate-400">Rp {{ number_format($pkg->original_price, 0, ',', '.') }}</span>
                         @endif
                         <p class="font-display text-3xl font-extrabold {{ $pkg->popular ? 'text-gold-400' : 'text-navy-900' }}">
                             Rp {{ number_format($pkg->price, 0, ',', '.') }}
@@ -120,7 +120,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-7">
             @foreach($books as $book)
                 <a href="{{ route('book.detail', $book->slug) }}" class="group bg-white rounded-3xl overflow-hidden border border-ivory-200 shadow-xs hover:shadow-xl transition flex flex-col">
-                    <div class="aspect-[3/4] bg-ivory-100 overflow-hidden relative">
+                    <div class="aspect-[4/3] bg-ivory-100 overflow-hidden relative">
                         <img src="{{ $book->cover_image }}" alt="{{ $book->title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                         <span class="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold bg-navy-900/85 text-white backdrop-blur">{{ $book->category }}</span>
                     </div>

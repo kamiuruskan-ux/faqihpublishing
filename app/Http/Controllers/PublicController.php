@@ -8,7 +8,6 @@ use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\PublishingPackage;
 use App\Models\User;
-use App\Services\FaqihAgentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -79,7 +78,7 @@ class PublicController extends Controller
         return view('public.kirim-naskah', compact('packages'));
     }
 
-    public function storeSubmission(Request $request, FaqihAgentService $agent)
+    public function storeSubmission(Request $request)
     {
         $data = $request->validate([
             'title' => 'required|string|max:200',
@@ -89,13 +88,11 @@ class PublicController extends Controller
             'genre' => 'required|in:auto,novel,academic',
             'book_size' => 'required|in:a5,unesco',
             'publishing_type' => 'required|in:ISBN,QRCBN',
-            'package_id' => 'nullable|exists:publishing_packages,id',
+            'package_id' => 'required|exists:publishing_packages,id',
             'manuscript' => 'required|file|mimes:docx|max:25600',
             'notes' => 'nullable|string|max:2000',
-            'auto_propose_cover' => 'nullable|boolean',
         ]);
 
-        // Buat atau temukan akun penulis agar bisa langsung pantau & pilih cover di Portal Penulis
         $user = Auth::user();
         if (!$user) {
             $user = User::firstOrCreate(
@@ -118,7 +115,6 @@ class PublicController extends Controller
             $counter++;
         }
 
-        // Simpan file naskah (.docx) ke storage lokal
         $uploadDir = storage_path('app/manuscripts');
         if (!is_dir($uploadDir)) {
             mkdir($uploadDir, 0755, true);
@@ -127,6 +123,7 @@ class PublicController extends Controller
         $request->file('manuscript')->move($uploadDir, $fileName);
         $docxFullPath = $uploadDir . DIRECTORY_SEPARATOR . $fileName;
 
+        $package = PublishingPackage::findOrFail($data['package_id']);
         $projNum = 'FKP-' . date('Y') . '-' . str_pad((string) (ManuscriptProject::count() + 1), 3, '0', STR_PAD_LEFT);
         $months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
         $edition = 'Cetakan Pertama, ' . $months[(int) date('n') - 1] . ' ' . date('Y');
@@ -135,7 +132,7 @@ class PublicController extends Controller
             'project_number' => $projNum,
             'slug' => $slug,
             'user_id' => $user->id,
-            'package_id' => $data['package_id'] ?? PublishingPackage::first()?->id,
+            'package_id' => $package->id,
             'title' => $data['title'],
             'genre' => $data['genre'],
             'book_size' => $data['book_size'],
@@ -146,6 +143,10 @@ class PublicController extends Controller
             'edition' => $edition,
             'publish_year' => date('Y'),
             'status' => 'NASKAH_MASUK',
+            'publishing_fee_amount' => $package->price,
+            'publishing_fee_status' => 'Unpaid',
+            'editor_assigned' => 'Tim Redaksi CV. Faqih Karya Publishing',
+            'designer_assigned' => 'Tim Desain Grafis Redaksi',
             'manuscript_docx_path' => $docxFullPath,
             'notes' => $data['notes'] ?? null,
         ]);
@@ -153,21 +154,11 @@ class PublicController extends Controller
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => $data['author_name'],
-            'action' => 'SUBMIT_MANUSCRIPT',
-            'message' => "Naskah \"{$project->title}\" ({$projNum}) berhasil diunggah ke sistem.",
+            'action' => 'NASKAH_DITERIMA',
+            'message' => "Naskah \"{$project->title}\" ({$projNum}) berhasil diterima redaksi pada {$package->name}. Menunggu verifikasi dan perancangan desain sampul oleh Tim Redaksi.",
         ]);
 
-        // Otomatis jalankan AI Agent 0 untuk membuat 3 Bahasa Desain Cover jika dicentang!
-        $msg = "Naskah berhasil dikirim dengan nomor proyek {$projNum}!";
-        if ($request->boolean('auto_propose_cover', true)) {
-            try {
-                $agent->proposeCovers($project);
-                $msg = "Naskah berhasil dikirim ({$projNum}) & AI Agent 0 langsung menyiapkan 3 Bahasa Desain Cover untuk Anda pilih!";
-            } catch (\Throwable $e) {
-                $msg = "Naskah berhasil dikirim ({$projNum}), namun Agent Cover tertunda: " . $e->getMessage();
-            }
-        }
-
-        return redirect()->route('portal.project', $project->slug)->with('success', $msg);
+        return redirect()->route('portal.project', $project->slug)
+            ->with('success', "Naskah berhasil dikirim dengan nomor proyek {$projNum}! Tim Redaksi kami akan segera memverifikasi naskah dan menyiapkan konsep desain sampul Anda.");
     }
 }

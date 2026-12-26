@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CoverProposal;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
-use App\Services\FaqihAgentService;
+use App\Models\ProjectMessage;
+use App\Models\RoyaltyRecord;
+use App\Models\SiteSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -15,65 +17,106 @@ class AuthorPortalController extends Controller
     {
         $user = Auth::user();
         $projects = $user->isAdmin()
-            ? ManuscriptProject::with('proposals')->latest()->get()
-            : ManuscriptProject::with('proposals')
+            ? ManuscriptProject::with(['proposals', 'package'])->latest()->get()
+            : ManuscriptProject::with(['proposals', 'package'])
                 ->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('author_email', $user->email))
                 ->latest()->get();
 
-        return view('portal.index', compact('projects'));
+        $royalties = $user->isAdmin()
+            ? RoyaltyRecord::latest()->get()
+            : RoyaltyRecord::where('author_email', $user->email)->latest()->get();
+
+        return view('portal.index', compact('projects', 'royalties'));
     }
 
     public function show(string $slug)
     {
-        $project = ManuscriptProject::with(['proposals', 'logs', 'package'])
+        $project = ManuscriptProject::with(['proposals', 'logs', 'messages', 'package', 'royalties'])
             ->where('slug', $slug)
             ->firstOrFail();
 
         $this->authorizeProject($project);
 
         $proposalsByVersion = $project->proposals->groupBy('version');
-        $proofreadingText = ($project->proofreading_report_md && file_exists($project->proofreading_report_md))
-            ? file_get_contents($project->proofreading_report_md)
-            : null;
-        $qcText = ($project->qc_report_md && file_exists($project->qc_report_md))
-            ? file_get_contents($project->qc_report_md)
-            : null;
+        $bankAccounts = SiteSetting::getValue('officialBankAccounts', [
+            ['bankName' => 'Bank BCA', 'accountNumber' => '783-091-8899', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank Mandiri', 'accountNumber' => '137-00-1928-0012', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank BRI', 'accountNumber' => '0112-01-002891-50-3', 'accountHolder' => 'CV Faqih Karya Publishing'],
+            ['bankName' => 'Bank Syariah Indonesia (BSI)', 'accountNumber' => '718-2930-112', 'accountHolder' => 'CV Faqih Karya Publishing'],
+        ]);
 
-        return view('portal.project', compact('project', 'proposalsByVersion', 'proofreadingText', 'qcText'));
+        return view('portal.project', compact('project', 'proposalsByVersion', 'bankAccounts'));
     }
 
-    public function requestCoverRevision(Request $request, ManuscriptProject $project, FaqihAgentService $agent)
+    /**
+     * Penulis hanya mengajukan permintaan revisi (khusus paket yang mengizinkan revisi cover).
+     * Eksekusi pembuatan revisi dilakukan oleh Admin Redaksi.
+     */
+    public function requestCoverRevision(Request $request, ManuscriptProject $project)
     {
         $this->authorizeProject($project);
 
+        if (!$project->canRequestCoverRevision()) {
+            return back()->with('error', 'Fitur permintaan revisi sampul hanya tersedia pada Paket Reguler & Paket Premium (atau kuota revisi Anda telah terpakai). Silakan hubungi Redaksi untuk peningkatan paket.');
+        }
+
         $data = $request->validate([
-            'base_choice' => 'required|string',
-            'notes' => 'required|string|max:1000',
-            'title_color' => 'nullable|string|max:20',
-            'title_scale' => 'nullable|numeric|min:0.7|max:1.5',
-            'title_font' => 'nullable|string|max:60',
-            'preset' => 'nullable|string|max:40',
+            'base_choice' => 'required|string|max:60',
+            'notes' => 'required|string|max:1200',
         ]);
 
-        try {
-            $agent->reviseCover($project, $data['base_choice'], $data['notes'], $data);
-            return back()->with('success', 'Revisi cover versi baru berhasil dibuat AI Agent! Silakan tinjau hasilnya di bawah.');
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal memproses revisi cover: ' . $e->getMessage());
-        }
+        $project->update([
+            'status' => 'REVISI_COVER',
+            'cover_revisions_used' => $project->cover_revisions_used + 1,
+            'pending_revision_base' => $data['base_choice'],
+            'pending_revision_notes' => $data['notes'],
+        ]);
+
+        ProjectMessage::create([
+            'project_id' => $project->id,
+            'user_id' => Auth::id(),
+            'sender_role' => 'author',
+            'sender_name' => Auth::user()->name,
+            'message' => "[Permintaan Revisi Sampul — {$data['base_choice']}] {$data['notes']}",
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'PERMINTAAN_REVISI_COVER',
+            'message' => "Penulis mengajukan revisi sampul ({$data['base_choice']}): \"{$data['notes']}\". Menunggu pemrosesan Tim Desain Redaksi.",
+        ]);
+
+        return back()->with('success', 'Permintaan revisi sampul Anda telah diterima Tim Desain Redaksi. Versi pembaruan akan segera tampil di Portal Penulis.');
     }
 
-    public function approveCover(Request $request, ManuscriptProject $project, CoverProposal $proposal, FaqihAgentService $agent)
+    /**
+     * Penulis memilih & menyetujui sampul favoritnya.
+     * Proses layout & pracetak dijalankan oleh Admin Redaksi setelah konfirmasi ini.
+     */
+    public function approveCover(Request $request, ManuscriptProject $project, CoverProposal $proposal)
     {
         $this->authorizeProject($project);
         abort_if($proposal->project_id !== $project->id, 403);
 
-        try {
-            $agent->approveCoverAndProduce($project, $proposal);
-            return back()->with('success', "Cover {$proposal->version}/{$proposal->option_id} dikonfirmasi! AI Agent telah menyelesaikan Proofreading EYD V, Auto-Layout Word/PDF, Cover Full Wrap, QC, dan Paket Perpusnas RI.");
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Terjadi kendala saat menjalankan AI Layout Pipeline: ' . $e->getMessage());
-        }
+        $project->proposals()->update(['is_approved' => false]);
+        $proposal->update(['is_approved' => true]);
+
+        $project->update([
+            'approved_cover_version' => $proposal->version,
+            'approved_cover_option' => $proposal->option_id,
+            'approved_cover_front_path' => $proposal->front_path,
+            'status' => 'COVER_DISETUJUI_PENULIS',
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'COVER_DISETUJUI',
+            'message' => "Penulis menyetujui desain sampul {$proposal->name} ({$proposal->version}/{$proposal->option_id}). Menunggu Tim Redaksi memproses tata letak isi buku.",
+        ]);
+
+        return back()->with('success', "Terima kasih! Pilihan desain sampul ({$proposal->name}) telah dikonfirmasi. Tim Redaksi akan segera memproses tata letak isi buku Anda.");
     }
 
     public function approveManuscript(ManuscriptProject $project)
@@ -88,16 +131,105 @@ class AuthorPortalController extends Controller
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => Auth::user()->name,
-            'action' => 'AUTHOR_ACC_MANUSCRIPT',
-            'message' => 'Penulis telah menyetujui (ACC) Preview Naskah & Cover Full Wrap. Siap pengajuan ISBN ke Perpustakaan Nasional RI.',
+            'action' => 'ACC_DUMMY_NASKAH',
+            'message' => 'Penulis menyetujui (ACC) draf layout & sampul cetak. Siap dilanjutkan ke pengajuan ISBN Perpustakaan Nasional RI.',
         ]);
 
-        return back()->with('success', 'Terima kasih! Preview naskah telah di-ACC. Tim Redaksi Faqih Publishing segera mengajukan ISBN ke Perpusnas RI.');
+        return back()->with('success', 'Draf tata letak & sampul telah di-ACC. Tim Legalitas kami segera memproses pengajuan ISBN ke Perpustakaan Nasional RI.');
+    }
+
+    public function sendMessage(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeProject($project);
+        $data = $request->validate(['message' => 'required|string|max:1500']);
+
+        ProjectMessage::create([
+            'project_id' => $project->id,
+            'user_id' => Auth::id(),
+            'sender_role' => Auth::user()->isAdmin() ? 'admin' : 'author',
+            'sender_name' => Auth::user()->name,
+            'message' => $data['message'],
+        ]);
+
+        return back()->with('success', 'Pesan terkirim.');
+    }
+
+    public function uploadFeeReceipt(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeProject($project);
+        $request->validate(['receipt' => 'required|file|mimes:jpg,jpeg,png,pdf|max:10240']);
+
+        $dir = storage_path('app/receipts');
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $name = "fee_{$project->slug}_" . time() . '.' . $request->file('receipt')->getClientOriginalExtension();
+        $request->file('receipt')->move($dir, $name);
+
+        $project->update([
+            'publishing_fee_receipt_path' => $dir . DIRECTORY_SEPARATOR . $name,
+            'publishing_fee_status' => 'PendingVerification',
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'UPLOAD_BUKTI_BAYAR',
+            'message' => 'Penulis mengunggah bukti transfer biaya paket penerbitan. Menunggu verifikasi Tim Keuangan.',
+        ]);
+
+        return back()->with('success', 'Bukti transfer biaya penerbitan berhasil diunggah dan menunggu verifikasi Tim Keuangan.');
+    }
+
+    public function storePrintOrder(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeProject($project);
+        $data = $request->validate([
+            'copies' => 'required|integer|min:1|max:5000',
+            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
+        ]);
+
+        $unitPrice = $project->author_print_price_per_copy ?: 25000;
+        $total = $unitPrice * $data['copies'];
+        $receiptPath = $project->author_print_order_receipt_path;
+
+        if ($request->hasFile('receipt')) {
+            $dir = storage_path('app/receipts');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $name = "print_{$project->slug}_" . time() . '.' . $request->file('receipt')->getClientOriginalExtension();
+            $request->file('receipt')->move($dir, $name);
+            $receiptPath = $dir . DIRECTORY_SEPARATOR . $name;
+        }
+
+        $project->update([
+            'author_print_order_copies' => $data['copies'],
+            'author_print_order_total' => $total,
+            'author_print_order_status' => $receiptPath ? 'PendingVerification' : 'PendingPayment',
+            'author_print_order_receipt_path' => $receiptPath,
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'ORDER_CETAK',
+            'message' => "Penulis memesan cetak tambahan {$data['copies']} eksemplar (Total Rp " . number_format($total, 0, ',', '.') . ').',
+        ]);
+
+        return back()->with('success', "Pesanan cetak {$data['copies']} eksemplar tercatat!");
+    }
+
+    public function invoice(string $slug)
+    {
+        $project = ManuscriptProject::with('package')->where('slug', $slug)->firstOrFail();
+        $this->authorizeProject($project);
+        return view('portal.invoice', compact('project'));
     }
 
     public function serveCoverAsset(CoverProposal $proposal, string $kind)
     {
-        $path = $kind === 'mockup' ? $proposal->mockup_path : $proposal->front_path;
+        $path = match ($kind) {
+            'mockup' => $proposal->mockup_path,
+            'photo' => $proposal->mockup_photo_path ?: $proposal->mockup_path,
+            default => $proposal->front_path,
+        };
         abort_unless($path && file_exists($path), 404);
         return response()->file($path);
     }
@@ -117,17 +249,18 @@ class AuthorPortalController extends Controller
             'perpusnas_surat' => $project->perpusnas_surat_docx,
             'perpusnas_metadata' => $project->perpusnas_metadata_md,
             'perpusnas_audit' => $project->perpusnas_audit_md,
+            'fee_receipt' => $project->publishing_fee_receipt_path,
+            'print_receipt' => $project->author_print_order_receipt_path,
         ];
 
         $file = $map[$type] ?? null;
         abort_unless($file && file_exists($file), 404, 'Berkas belum tersedia.');
 
-        // Penulis biasa hanya boleh mengunduh preview PDF / fullwrap / surat keaslian, sedangkan admin bisa akses semua file cetak mentah
         if (!Auth::user()->isAdmin() && in_array($type, ['clean_pdf', 'clean_docx', 'perpusnas_dummy'], true)) {
             abort(403, 'Berkas master cetak hanya tersedia untuk Tim Redaksi.');
         }
 
-        $inlineTypes = ['preview_pdf', 'clean_pdf', 'fullwrap', 'approved_cover', 'perpusnas_prelim', 'perpusnas_dummy'];
+        $inlineTypes = ['preview_pdf', 'clean_pdf', 'fullwrap', 'approved_cover', 'perpusnas_prelim', 'perpusnas_dummy', 'fee_receipt', 'print_receipt'];
         if (in_array($type, $inlineTypes, true) && !request()->boolean('download')) {
             return response()->file($file);
         }

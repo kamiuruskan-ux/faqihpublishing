@@ -10,6 +10,8 @@ class ManuscriptProject extends Model
 
     protected $casts = [
         'author_approved_manuscript_at' => 'datetime',
+        'stage_deadlines' => 'array',
+        'current_stage_deadline' => 'date',
     ];
 
     public function package()
@@ -32,15 +34,45 @@ class ManuscriptProject extends Model
         return $this->hasMany(ProjectLog::class, 'project_id')->latest();
     }
 
+    public function messages()
+    {
+        return $this->hasMany(ProjectMessage::class, 'project_id')->orderBy('created_at');
+    }
+
+    public function royalties()
+    {
+        return $this->hasMany(RoyaltyRecord::class, 'project_id')->latest();
+    }
+
+    public function canRequestCoverRevision(): bool
+    {
+        $pkg = $this->package;
+        if (!$pkg || !$pkg->allows_cover_revision) {
+            return false;
+        }
+        return $this->cover_revisions_used < $pkg->max_cover_revisions;
+    }
+
+    public function remainingCoverRevisions(): int
+    {
+        $pkg = $this->package;
+        if (!$pkg || !$pkg->allows_cover_revision) {
+            return 0;
+        }
+        return max(0, $pkg->max_cover_revisions - $this->cover_revisions_used);
+    }
+
     public function progressPercent(): int
     {
         return match ($this->status) {
             'NASKAH_MASUK' => 15,
-            'PROSES_COVER_AI' => 25,
-            'MENUNGGU_PILIHAN_PENULIS', 'REVISI_COVER' => 40,
-            'PROSES_LAYOUT_AI' => 55,
-            'MENUNGGU_APPROVAL_NASKAH' => 70,
-            'SIAP_PENGAJUAN_ISBN' => 85,
+            'PROSES_COVER' => 28,
+            'MENUNGGU_PILIHAN_PENULIS' => 40,
+            'REVISI_COVER' => 45,
+            'COVER_DISETUJUI_PENULIS' => 55,
+            'PROSES_LAYOUT' => 65,
+            'MENUNGGU_APPROVAL_NASKAH' => 78,
+            'SIAP_PENGAJUAN_ISBN' => 88,
             'SIAP_CETAK' => 95,
             'TERBIT' => 100,
             default => 10,
@@ -50,14 +82,15 @@ class ManuscriptProject extends Model
     public function statusLabel(): string
     {
         return match ($this->status) {
-            'NASKAH_MASUK' => 'Naskah Masuk',
-            'PROSES_COVER_AI' => 'AI Membuat 3 Opsi Cover',
+            'NASKAH_MASUK' => 'Naskah Diterima Redaksi',
+            'PROSES_COVER' => 'Perancangan Desain Cover',
             'MENUNGGU_PILIHAN_PENULIS' => 'Menunggu Pilihan Cover Penulis',
-            'REVISI_COVER' => 'Revisi Cover Sedang Diproses',
-            'PROSES_LAYOUT_AI' => 'AI Mengolah Naskah & Layout',
-            'MENUNGGU_APPROVAL_NASKAH' => 'Menunggu ACC Preview Naskah',
-            'SIAP_PENGAJUAN_ISBN' => 'Siap Pengajuan ISBN Perpusnas',
-            'SIAP_CETAK' => 'ISBN Terpasang — Siap Cetak',
+            'REVISI_COVER' => 'Permintaan Revisi Cover',
+            'COVER_DISETUJUI_PENULIS' => 'Cover Disetujui — Antrean Tata Letak',
+            'PROSES_LAYOUT' => 'Proses Tata Letak & Pracetak',
+            'MENUNGGU_APPROVAL_NASKAH' => 'Menunggu ACC Dummy Naskah',
+            'SIAP_PENGAJUAN_ISBN' => 'Proses Pengajuan ISBN Perpusnas',
+            'SIAP_CETAK' => 'ISBN Terbit — Siap Cetak',
             'TERBIT' => 'Buku Resmi Terbit',
             default => $this->status,
         };

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Faqih Publishing — Penerbit Buku Ber-ISBN Resmi & AI Production')</title>
+    <title>@yield('title', 'Faqih Publishing — Penerbit Buku Ber-ISBN Resmi')</title>
     <link rel="icon" type="image/png" href="/logo.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -31,10 +31,10 @@
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #FDFBF7; color: #0F1C36; }
         .font-display { font-family: 'Playfair Display', Georgia, serif; }
+        [x-cloak] { display: none !important; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-gold-500 selection:text-white">
-    <!-- Navbar -->
     <header class="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-ivory-200/80 shadow-xs" x-data="{ open: false }">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-20">
@@ -52,14 +52,14 @@
                     <a href="{{ route('packages') }}" class="hover:text-gold-600 transition {{ request()->routeIs('packages') ? 'text-gold-600' : '' }}">Paket & Biaya</a>
                     <a href="{{ route('articles') }}" class="hover:text-gold-600 transition {{ request()->routeIs('article*') ? 'text-gold-600' : '' }}">Edukasi ISBN</a>
                     <a href="{{ route('kirim-naskah') }}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gold-500 text-white hover:bg-gold-600 shadow-sm transition">
-                        ✨ Kirim Naskah
+                        Kirim Naskah
                     </a>
                 </nav>
 
                 <div class="hidden md:flex items-center gap-3">
                     @auth
                         @if(auth()->user()->isAdmin())
-                            <a href="{{ route('admin.dashboard') }}" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800 transition">Panel Admin AI</a>
+                            <a href="{{ route('admin.dashboard') }}" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800 transition">Panel Redaksi</a>
                         @else
                             <a href="{{ route('portal.index') }}" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold hover:bg-navy-800 transition">Portal Penulis</a>
                         @endif
@@ -77,33 +77,31 @@
                 </button>
             </div>
         </div>
-        <!-- Mobile Menu -->
         <div x-show="open" x-cloak class="md:hidden border-t border-ivory-200 bg-white px-4 py-4 space-y-2 text-sm font-semibold">
             <a href="{{ route('home') }}" class="block py-2">Beranda</a>
             <a href="{{ route('catalog') }}" class="block py-2">Katalog Buku</a>
             <a href="{{ route('packages') }}" class="block py-2">Paket & Biaya</a>
             <a href="{{ route('articles') }}" class="block py-2">Edukasi ISBN</a>
-            <a href="{{ route('kirim-naskah') }}" class="block py-2 text-gold-600">✨ Kirim Naskah</a>
+            <a href="{{ route('kirim-naskah') }}" class="block py-2 text-gold-600">Kirim Naskah</a>
             @auth
-                <a href="{{ auth()->user()->isAdmin() ? route('admin.dashboard') : route('portal.index') }}" class="block py-2 text-navy-900">Dashboard Saya</a>
+                <a href="{{ auth()->user()->isAdmin() ? route('admin.dashboard') : route('portal.index') }}" class="block py-2 text-navy-900">{{ auth()->user()->isAdmin() ? 'Panel Redaksi' : 'Portal Penulis' }}</a>
             @else
                 <a href="{{ route('login') }}" class="block py-2 text-navy-900">Masuk Portal</a>
             @endauth
         </div>
     </header>
 
-    <!-- Flash Notifications -->
     @if(session('success'))
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
-            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 px-5 py-4 text-sm font-medium flex items-center justify-between shadow-xs">
-                <span>✅ {{ session('success') }}</span>
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 px-5 py-4 text-sm font-medium whitespace-pre-line shadow-xs">
+                {{ session('success') }}
             </div>
         </div>
     @endif
     @if(session('error'))
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
-            <div class="rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 px-5 py-4 text-sm font-medium shadow-xs">
-                ❌ {{ session('error') }}
+            <div class="rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 px-5 py-4 text-sm font-medium whitespace-pre-line shadow-xs">
+                {{ session('error') }}
             </div>
         </div>
     @endif
@@ -123,7 +121,6 @@
         @yield('content')
     </main>
 
-    <!-- Footer -->
     <footer class="bg-navy-950 text-slate-300 mt-20 border-t border-white/10">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-4 gap-10">
             <div class="md:col-span-2">
@@ -135,7 +132,7 @@
                     </div>
                 </div>
                 <p class="text-sm text-slate-400 leading-relaxed max-w-lg">
-                    Platform penerbitan buku indie & akademik berbasis AI Production System pertama di Indonesia. Dari desain 3 bahasa cover, proofreading EYD V, auto-layout A5/UNESCO, hingga pengurusan ISBN Perpusnas RI.
+                    Penerbit buku indie & mitra self-publishing profesional terpercaya di Indonesia. Mendampingi penulis dari penyuntingan EYD V, perancangan sampul eksklusif, tata letak presisi A5/UNESCO, pengurusan ISBN resmi Perpustakaan Nasional RI, hingga distribusi marketplace.
                 </p>
             </div>
             <div>
@@ -144,7 +141,7 @@
                     <li><a href="{{ route('catalog') }}" class="hover:text-gold-400 transition">Katalog Buku</a></li>
                     <li><a href="{{ route('packages') }}" class="hover:text-gold-400 transition">Paket Penerbitan</a></li>
                     <li><a href="{{ route('kirim-naskah') }}" class="hover:text-gold-400 transition">Kirim Naskah Online</a></li>
-                    <li><a href="{{ route('login') }}" class="hover:text-gold-400 transition">Portal Penulis & Admin</a></li>
+                    <li><a href="{{ route('login') }}" class="hover:text-gold-400 transition">Portal Penulis & Redaksi</a></li>
                 </ul>
             </div>
             <div>

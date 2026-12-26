@@ -5,10 +5,10 @@
 <section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
     <a href="{{ route('catalog') }}" class="text-sm font-semibold text-slate-500 hover:text-navy-900">← Kembali ke Katalog</a>
     <div class="mt-6 grid grid-cols-1 md:grid-cols-12 gap-10 bg-white rounded-3xl p-8 border border-ivory-200 shadow-sm">
-        <div class="md:col-span-5">
-            <img src="{{ $book->cover_image }}" alt="{{ $book->title }}" class="w-full rounded-2xl shadow-lg">
+        <div class="md:col-span-6">
+            <img src="{{ $book->cover_image }}" alt="{{ $book->title }}" class="w-full rounded-2xl shadow-lg object-cover">
         </div>
-        <div class="md:col-span-7 flex flex-col justify-between">
+        <div class="md:col-span-6 flex flex-col justify-between">
             <div>
                 <span class="inline-block px-3 py-1 rounded-full bg-gold-500/15 text-gold-600 text-xs font-bold mb-3">{{ $book->category }}</span>
                 <h1 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">{{ $book->title }}</h1>
@@ -37,8 +37,18 @@
                 <a href="{{ $book->whatsapp_buy_url ?: 'https://wa.me/' . config('faqih.whatsapp') }}" target="_blank" class="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
                     💬 Pesan via WhatsApp Redaksi
                 </a>
+                @if($book->shopee_url)
+                    <a href="{{ $book->shopee_url }}" target="_blank" class="px-5 py-3.5 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm transition">
+                        Shopee Resmi
+                    </a>
+                @endif
+                @if($book->tokopedia_url)
+                    <a href="{{ $book->tokopedia_url }}" target="_blank" class="px-5 py-3.5 rounded-2xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm transition">
+                        Tokopedia Resmi
+                    </a>
+                @endif
                 <a href="{{ route('kirim-naskah') }}" class="px-6 py-3.5 rounded-2xl border border-navy-900 text-navy-900 hover:bg-navy-900 hover:text-white font-bold text-sm transition">
-                    Ingin Terbitkan Buku Seperti Ini?
+                    Terbitkan Buku Anda
                 </a>
             </div>
         </div>
