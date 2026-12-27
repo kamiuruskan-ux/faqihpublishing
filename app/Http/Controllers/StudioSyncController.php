@@ -12,8 +12,8 @@ class StudioSyncController extends Controller
 {
     protected function authorizeBridge(Request $request): void
     {
-        $configured = (string) env('STUDIO_SYNC_TOKEN', config('app.key'));
-        $provided = (string) ($request->bearerToken() ?: $request->header('X-Studio-Token', ''));
+        $configured = trim((string) (config('faqih.studio_sync_token') ?: config('app.key', '')));
+        $provided = trim((string) ($request->header('X-Studio-Token', '') ?: $request->bearerToken() ?: ''));
         abort_unless($configured !== '' && hash_equals($configured, $provided), 401, 'Unauthorized studio bridge.');
     }
 

@@ -3,6 +3,7 @@
 return [
     'agent_path' => env('FAQIH_AGENT_PATH', 'D:\\anti\\Faqih Publishing\\faqih-agent'),
     'node_binary' => env('NODE_BINARY', 'node'),
+    'studio_sync_token' => env('STUDIO_SYNC_TOKEN') ?: env('APP_KEY'),
     'company_name' => 'CV. Faqih Karya Publishing',
     'brand_name' => 'Faqih Publishing',
     'tagline' => '#InspirasiDariHati — Penerbit Buku Indie & Akademik Ber-ISBN Resmi',

@@ -332,4 +332,22 @@ class FaqihPublishingTest extends TestCase
         $this->artisan('faqih:migrate-firebase', ['--file' => $backupPath])->assertSuccessful();
         $this->assertEquals($booksCountFirst, Book::count());
     }
+
+    public function test_studio_sync_bridge_authenticates_via_config_token_and_custom_header(): void
+    {
+        config(['faqih.studio_sync_token' => 'FaqihStudioTestToken2026!']);
+
+        $this->getJson('/api/studio-sync/pending')->assertStatus(401);
+        $this->withHeader('X-Studio-Token', 'TokenSalah')->getJson('/api/studio-sync/pending')->assertStatus(401);
+
+        $this->withHeader('X-Studio-Token', 'FaqihStudioTestToken2026!')
+            ->getJson('/api/studio-sync/pending')
+            ->assertOk()
+            ->assertJsonStructure(['jobs']);
+
+        $this->withHeader('Authorization', 'Bearer FaqihStudioTestToken2026!')
+            ->getJson('/api/studio-sync/pending')
+            ->assertOk()
+            ->assertJsonStructure(['jobs']);
+    }
 }
