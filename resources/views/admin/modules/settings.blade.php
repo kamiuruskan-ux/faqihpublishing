@@ -29,13 +29,13 @@
                 <button class="w-full py-3 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-extrabold transition">Jalankan Migrasi dari JSON</button>
             </form>
 
-            <form method="POST" action="{{ route('admin.firebase.migrate') }}" class="p-6 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-3">
+            <form method="POST" action="{{ route('admin.firebase.migrate') }}" enctype="multipart/form-data" class="p-6 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-3">
                 @csrf
                 <input type="hidden" name="mode" value="live">
                 <div>
-                    <span class="px-2.5 py-1 rounded-full bg-gold-500 text-navy-950 text-[10px] font-bold uppercase">Opsi 2 — Cloud Langsung</span>
-                    <h3 class="font-display text-lg font-bold text-navy-900 mt-2">Tarik Langsung dari Cloud Firestore</h3>
-                    <p class="text-xs text-slate-600 mt-1">Menghubungkan langsung ke Cloud Firestore proyek lama via REST API.</p>
+                    <span class="px-2.5 py-1 rounded-full bg-gold-500 text-navy-950 text-[10px] font-bold uppercase">Opsi 2 — Cloud Firestore Langsung</span>
+                    <h3 class="font-display text-lg font-bold text-navy-900 mt-2">Tarik Langsung 7 Koleksi dari Cloud Firestore</h3>
+                    <p class="text-xs text-slate-600 mt-1">Otomatis menarik <code>books</code>, <code>book_projects</code>, <code>book_orders</code> (invoice), <code>publishing_packages</code>, <code>royalty_records</code>, <code>articles</code>, &amp; <code>site_cms_config</code>.</p>
                 </div>
                 <div class="space-y-2.5 text-xs">
                     <div>
@@ -47,8 +47,9 @@
                         <input type="text" name="database_id" value="ai-studio-faqihpublishingp-eeb33e45-fd95-43ee-8091-ea6819ee80a8" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-mono">
                     </div>
                     <div>
-                        <label class="block font-bold text-navy-900 mb-1">OAuth / ID Token (Opsional jika Firestore Rules terkunci)</label>
-                        <input type="password" name="token" placeholder="Bearer token Firestore (opsional)" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-mono">
+                        <label class="block font-bold text-navy-900 mb-1">Firebase Service Account Key (.json — Paling Aman, Opsional)</label>
+                        <input type="file" name="service_account_json" accept=".json" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white">
+                        <p class="text-[11px] text-slate-500 mt-1">Unduh dari Firebase Console → Settings → Service accounts → Generate new private key. (Kosongkan jika read rules di tab Security Firestore dibuka sementara.)</p>
                     </div>
                 </div>
                 <button class="w-full py-3 rounded-xl bg-faqih-600 hover:bg-faqih-700 text-white text-xs font-extrabold transition">Sinkronisasi Langsung dari Firestore</button>

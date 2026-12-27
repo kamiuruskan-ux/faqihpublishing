@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\BookOrder;
+use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\ProjectMessage;
@@ -23,19 +25,32 @@ class MigrateFromFirebase extends Command
         {--live : Tarik data langsung dari Firebase Firestore REST API}
         {--project-id=sigma-tempest-kg02f : Firebase Project ID}
         {--database-id=ai-studio-faqihpublishingp-eeb33e45-fd95-43ee-8091-ea6819ee80a8 : Firestore Database ID}
+        {--service-account= : Jalur file Firebase Service Account JSON (paling aman, tanpa ubah Firestore Rules)}
         {--token= : Opsional Bearer/OAuth token jika Firestore Rules mewajibkan autentikasi}';
 
     protected $description = 'Migrasi seluruh database Faqih Publishing dari Firebase Firestore atau backup JSON secara utuh & idempoten (tanpa duplikasi)';
 
     public function handle(): int
     {
-        $stats = ['packages' => 0, 'books' => 0, 'projects' => 0, 'articles' => 0, 'royalties' => 0, 'cms' => 0];
+        $stats = ['packages' => 0, 'books' => 0, 'projects' => 0, 'articles' => 0, 'royalties' => 0, 'orders_invoices' => 0, 'cms' => 0];
 
         if ($this->option('live')) {
             $this->info('Menghubungkan ke Firebase Firestore REST API...');
             $projectId = $this->option('project-id') ?: env('FIREBASE_PROJECT_ID', 'sigma-tempest-kg02f');
             $dbId = $this->option('database-id') ?: env('FIREBASE_DATABASE_ID', '(default)');
             $apiKey = env('FIREBASE_API_KEY', '');
+            $caBundle = $this->detectCaBundle();
+
+            $token = $this->option('token') ?: env('FIREBASE_ACCESS_TOKEN', '');
+            $saPath = $this->option('service-account');
+            if ($saPath && file_exists($saPath)) {
+                $this->info('Mengautentikasi menggunakan Firebase Service Account JSON...');
+                $token = $this->mintServiceAccountToken($saPath, $caBundle);
+                if (!$token) {
+                    $this->error('Gagal menukar Firebase Service Account JSON menjadi OAuth2 Access Token.');
+                    return self::FAILURE;
+                }
+            }
 
             $base = "https://firestore.googleapis.com/v1/projects/{$projectId}/databases/{$dbId}/documents";
             $collections = [
@@ -44,32 +59,48 @@ class MigrateFromFirebase extends Command
                 'book_projects' => fn ($rows) => $stats['projects'] += $this->importProjects($rows),
                 'articles' => fn ($rows) => $stats['articles'] += $this->importArticles($rows),
                 'royalty_records' => fn ($rows) => $stats['royalties'] += $this->importRoyalties($rows),
+                'book_orders' => fn ($rows) => $stats['orders_invoices'] += $this->importOrdersAndInvoices($rows),
                 'site_cms_config' => fn ($rows) => $stats['cms'] += $this->importCms($rows[0] ?? []),
             ];
 
-            $caBundle = $this->detectCaBundle();
-            $token = $this->option('token') ?: env('FIREBASE_ACCESS_TOKEN', '');
             foreach ($collections as $col => $importer) {
-                $url = $base . '/' . $col . '?pageSize=200' . ($apiKey ? '&key=' . urlencode($apiKey) : '');
-                try {
-                    $client = Http::timeout(25);
-                    if ($caBundle) {
-                        $client = $client->withOptions(['verify' => $caBundle]);
+                $allParsed = [];
+                $pageToken = null;
+                $failed = false;
+
+                do {
+                    $url = $base . '/' . $col . '?pageSize=200'
+                        . ($apiKey && !$token ? '&key=' . urlencode($apiKey) : '')
+                        . ($pageToken ? '&pageToken=' . urlencode($pageToken) : '');
+                    try {
+                        $client = Http::timeout(25);
+                        if ($caBundle) {
+                            $client = $client->withOptions(['verify' => $caBundle]);
+                        }
+                        if ($token) {
+                            $client = $client->withToken($token);
+                        }
+                        $resp = $client->get($url);
+                        if ($resp->failed()) {
+                            $this->warn("  [{$col}] Tidak dapat diakses ({$resp->status()}). Unggah Service Account JSON atau buka sementara read rules di tab Security Firestore.");
+                            $failed = true;
+                            break;
+                        }
+                        $docs = $resp->json('documents', []);
+                        foreach ($docs as $d) {
+                            $allParsed[] = $this->decodeFirestoreDoc($d);
+                        }
+                        $pageToken = $resp->json('nextPageToken');
+                    } catch (\Throwable $e) {
+                        $this->warn("  [{$col}] Gagal: " . $e->getMessage());
+                        $failed = true;
+                        break;
                     }
-                    if ($token) {
-                        $client = $client->withToken($token);
-                    }
-                    $resp = $client->get($url);
-                    if ($resp->failed()) {
-                        $this->warn("  [{$col}] Tidak dapat diakses ({$resp->status()}). Pastikan rules Firestore memperbolehkan baca atau gunakan --file.");
-                        continue;
-                    }
-                    $docs = $resp->json('documents', []);
-                    $parsed = array_map(fn ($d) => $this->decodeFirestoreDoc($d), $docs);
-                    $importer($parsed);
-                    $this->info("  [{$col}] Berhasil menarik " . count($parsed) . ' dokumen.');
-                } catch (\Throwable $e) {
-                    $this->warn("  [{$col}] Gagal: " . $e->getMessage());
+                } while ($pageToken);
+
+                if (!$failed) {
+                    $importer($allParsed);
+                    $this->info("  [{$col}] Berhasil menarik " . count($allParsed) . ' dokumen.');
                 }
             }
         }
@@ -102,6 +133,12 @@ class MigrateFromFirebase extends Command
             }
             if (!empty($data['royalties'])) {
                 $stats['royalties'] += $this->importRoyalties($data['royalties']);
+            }
+            if (!empty($data['orders'])) {
+                $stats['orders_invoices'] += $this->importOrdersAndInvoices($data['orders']);
+            }
+            if (!empty($data['book_orders'])) {
+                $stats['orders_invoices'] += $this->importOrdersAndInvoices($data['book_orders']);
             }
             if (!empty($data['cms']) && is_array($data['cms'])) {
                 $stats['cms'] += $this->importCms($data['cms']);
@@ -388,6 +425,100 @@ class MigrateFromFirebase extends Command
                 'payout_status' => $r['payoutStatus'] ?? 'Pending',
                 'payout_date' => !empty($r['payoutDate']) ? $r['payoutDate'] : null,
                 'bank_account_details' => $r['bankAccountDetails'] ?? null,
+            ]);
+            $count++;
+        }
+        return $count;
+    }
+
+    protected function mintServiceAccountToken(string $saPath, ?string $caBundle): ?string
+    {
+        $sa = json_decode((string) file_get_contents($saPath), true);
+        if (!is_array($sa) || empty($sa['client_email']) || empty($sa['private_key'])) {
+            return null;
+        }
+        $now = time();
+        $b64 = fn (string $s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
+        $header = $b64(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
+        $claims = $b64(json_encode([
+            'iss' => $sa['client_email'],
+            'scope' => 'https://www.googleapis.com/auth/datastore',
+            'aud' => $sa['token_uri'] ?? 'https://oauth2.googleapis.com/token',
+            'iat' => $now,
+            'exp' => $now + 3600,
+        ]));
+        $sig = '';
+        if (!openssl_sign("{$header}.{$claims}", $sig, $sa['private_key'], OPENSSL_ALGO_SHA256)) {
+            return null;
+        }
+        $jwt = "{$header}.{$claims}." . $b64($sig);
+        $client = Http::asForm()->timeout(20);
+        if ($caBundle) {
+            $client = $client->withOptions(['verify' => $caBundle]);
+        }
+        $resp = $client->post($sa['token_uri'] ?? 'https://oauth2.googleapis.com/token', [
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion' => $jwt,
+        ]);
+        return $resp->successful() ? $resp->json('access_token') : null;
+    }
+
+    protected function importOrdersAndInvoices(array $rows): int
+    {
+        $count = 0;
+        foreach ($rows as $o) {
+            $invNum = trim((string) ($o['invoiceNumber'] ?? $o['id'] ?? ''));
+            if ($invNum === '') continue;
+
+            $snap = is_array($o['invoiceSnapshot'] ?? null) ? $o['invoiceSnapshot'] : null;
+            $statusRaw = strtoupper((string) ($snap['paymentStatus'] ?? $o['paymentStatus'] ?? 'PENDING'));
+            $normStatus = in_array($statusRaw, ['PAID', 'COMPLETED', 'SHIPPED', 'LUNAS', 'VERIFIED'], true) ? 'LUNAS' : 'PENDING';
+
+            $items = [];
+            if ($snap && !empty($snap['items']) && is_array($snap['items'])) {
+                foreach ($snap['items'] as $it) {
+                    $qty = max(1, (int) ($it['quantity'] ?? 1));
+                    $unit = (int) ($it['unitPrice'] ?? 0);
+                    $items[] = [
+                        'description' => (string) ($it['description'] ?? 'Item'),
+                        'quantity' => $qty,
+                        'unit_price' => $unit,
+                        'total' => (int) ($it['total'] ?? ($qty * $unit)),
+                    ];
+                }
+            } elseif (!empty($o['items']) && is_array($o['items'])) {
+                foreach ($o['items'] as $it) {
+                    $title = $it['book']['title'] ?? $it['description'] ?? 'Buku Faqih Publishing';
+                    $qty = max(1, (int) ($it['quantity'] ?? 1));
+                    $unit = (int) ($it['book']['discountPrice'] ?? $it['book']['price'] ?? $it['unitPrice'] ?? 0);
+                    $items[] = [
+                        'description' => (string) $title,
+                        'quantity' => $qty,
+                        'unit_price' => $unit,
+                        'total' => $qty * $unit,
+                    ];
+                }
+            }
+
+            $total = (int) ($snap['totalAmount'] ?? $o['grandTotal'] ?? $o['totalAmount'] ?? array_sum(array_column($items, 'total')));
+            $subtotal = (int) ($snap['subtotal'] ?? $o['subtotal'] ?? $total);
+            $discount = (int) ($snap['discount'] ?? 0);
+
+            ManualInvoice::updateOrCreate(['invoice_number' => $invNum], [
+                'invoice_date' => (string) ($snap['invoiceDate'] ?? (!empty($o['createdAt']) ? date('d F Y', strtotime((string) $o['createdAt'])) : date('d F Y'))),
+                'customer_name' => (string) ($snap['customerName'] ?? $o['customerName'] ?? 'Pelanggan'),
+                'customer_email' => $snap['customerEmail'] ?? $o['customerEmail'] ?? null,
+                'customer_phone' => $snap['customerPhone'] ?? $o['customerPhone'] ?? null,
+                'customer_address' => $snap['customerAddress'] ?? $o['shippingAddress'] ?? null,
+                'payment_method' => (string) ($snap['paymentMethod'] ?? $o['paymentMethod'] ?? 'Transfer Bank'),
+                'payment_status' => $normStatus,
+                'payment_type' => (string) ($snap['paymentType'] ?? 'STORE_ORDER'),
+                'book_title' => $snap['bookTitle'] ?? ($items[0]['description'] ?? null),
+                'items' => !empty($items) ? $items : [['description' => 'Transaksi Firebase', 'quantity' => 1, 'unit_price' => $total, 'total' => $total]],
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'total_amount' => $total,
+                'notes' => $snap['notes'] ?? $o['notes'] ?? null,
             ]);
             $count++;
         }

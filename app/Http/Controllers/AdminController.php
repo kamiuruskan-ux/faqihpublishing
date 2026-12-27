@@ -984,6 +984,14 @@ class AdminController extends Controller
             if ($request->filled('project_id')) $params['--project-id'] = $request->input('project_id');
             if ($request->filled('database_id')) $params['--database-id'] = $request->input('database_id');
             if ($request->filled('token')) $params['--token'] = $request->input('token');
+            if ($request->hasFile('service_account_json')) {
+                $request->validate(['service_account_json' => 'file|mimes:json,txt|max:2048']);
+                $dir = storage_path('app/firebase_imports');
+                if (!is_dir($dir)) mkdir($dir, 0755, true);
+                $saName = 'sa_' . time() . '.json';
+                $request->file('service_account_json')->move($dir, $saName);
+                $params['--service-account'] = $dir . DIRECTORY_SEPARATOR . $saName;
+            }
         } else {
             $request->validate(['backup_json' => 'required|file|mimes:json,txt|max:20480']);
             $dir = storage_path('app/firebase_imports');
@@ -995,6 +1003,9 @@ class AdminController extends Controller
 
         Artisan::call('faqih:migrate-firebase', $params);
         $out = trim(Artisan::output());
+        if (!empty($params['--service-account']) && file_exists($params['--service-account'])) {
+            @unlink($params['--service-account']);
+        }
 
         return redirect()->to(route('admin.dashboard') . '#settings')->with('success', "Migrasi Firebase selesai:\n" . $out);
     }
