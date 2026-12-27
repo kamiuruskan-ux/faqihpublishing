@@ -280,11 +280,14 @@
                 <div>
                     <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Syarat Wajib Perpusnas RI</span>
                     <h3 class="font-display text-xl font-bold text-navy-900">Surat Pernyataan Keaslian Karya (Bermaterai Rp10.000)</h3>
-                    <p class="text-xs text-slate-600 mt-1">Unggah scan/foto Surat Pernyataan Keaslian Karya yang telah ditandatangani di atas materai untuk kelengkapan berkas ISBN.</p>
+                    <p class="text-xs text-slate-600 mt-1">Unduh template resmi di sebelah kanan, tandatangani di atas materai Rp10.000, lalu unggah hasil scan/fotonya di bawah ini.</p>
                 </div>
-                @if($project->statement_file_path)
-                    <a href="{{ route('asset.project', [$project, 'statement']) }}" target="_blank" class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold whitespace-nowrap">✓ Terunggah ({{ $project->statement_file_name }}) ↗</a>
-                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('template.statement.download') }}" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold whitespace-nowrap shadow-xs transition">⬇ Unduh Template Surat</a>
+                    @if($project->statement_file_path)
+                        <a href="{{ route('asset.project', [$project, 'statement']) }}" target="_blank" class="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold whitespace-nowrap">✓ Terunggah ({{ $project->statement_file_name }}) ↗</a>
+                    @endif
+                </div>
             </div>
             <form method="POST" action="{{ route('portal.statement.upload', $project) }}" enctype="multipart/form-data" class="mt-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
                 @csrf
@@ -357,16 +360,26 @@
                         <a href="{{ route('portal.invoice', [$project->slug, 'type' => 'print']) }}" class="font-bold underline text-emerald-800">Invoice Cetak ↗</a>
                     </div>
                 @endif
-                <form method="POST" action="{{ route('portal.print.order', $project) }}" enctype="multipart/form-data" class="space-y-3 text-xs">
-                    @csrf
-                    <div class="grid grid-cols-2 gap-3">
-                        <div><label class="block font-bold mb-1">Jumlah Eksemplar</label><input type="number" name="copies" min="1" value="{{ max(10, $project->author_print_order_copies) }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200"></div>
-                        <div><label class="block font-bold mb-1">Bukti Transfer (Opsional)</label><input type="file" name="receipt" accept=".jpg,.jpeg,.png,.pdf" class="w-full px-3 py-1.5 rounded-xl border border-ivory-200 bg-ivory-50"></div>
+                @if($project->author_print_price_per_copy && $project->author_print_price_per_copy > 0)
+                    <form method="POST" action="{{ route('portal.print.order', $project) }}" enctype="multipart/form-data" class="space-y-3 text-xs">
+                        @csrf
+                        <div class="p-3 rounded-xl bg-ivory-50 border border-ivory-200 flex justify-between items-center">
+                            <span class="text-slate-600">Harga Khusus Penulis (ditetapkan Redaksi):</span>
+                            <strong class="text-navy-900 text-sm">Rp {{ number_format($project->author_print_price_per_copy, 0, ',', '.') }} / eks</strong>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label class="block font-bold mb-1">Jumlah Eksemplar</label><input type="number" name="copies" min="1" value="{{ max(10, $project->author_print_order_copies) }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200"></div>
+                            <div><label class="block font-bold mb-1">Bukti Transfer (Opsional)</label><input type="file" name="receipt" accept=".jpg,.jpeg,.png,.pdf" class="w-full px-3 py-1.5 rounded-xl border border-ivory-200 bg-ivory-50"></div>
+                        </div>
+                        <div><label class="block font-bold mb-1">Alamat Pengiriman Buku Cetak</label><textarea name="shipping_address" rows="2" placeholder="Alamat lengkap + kode pos" class="w-full px-3 py-2 rounded-xl border border-ivory-200">{{ $project->author_print_order_address ?: auth()->user()->address }}</textarea></div>
+                        <button class="w-full py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold">Kirim Pesanan Cetak Penulis</button>
+                    </form>
+                @else
+                    <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-600 space-y-2">
+                        <p class="font-bold text-navy-900">Harga cetak khusus untuk buku ini belum ditetapkan.</p>
+                        <p>Karena biaya cetak menyesuaikan jumlah halaman dan spesifikasi kertas masing-masing buku, Tim Redaksi akan menetapkan harga khusus penulis Anda terlebih dahulu setelah draf selesai dihitung.</p>
                     </div>
-                    <div><label class="block font-bold mb-1">Alamat Pengiriman Buku Cetak</label><textarea name="shipping_address" rows="2" placeholder="Alamat lengkap + kode pos" class="w-full px-3 py-2 rounded-xl border border-ivory-200">{{ $project->author_print_order_address ?: auth()->user()->address }}</textarea></div>
-                    <button class="w-full py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 font-extrabold">Kirim Pesanan Cetak Penulis</button>
-                </form>
-                <p class="text-[11px] text-slate-500">Harga khusus penulis: Rp {{ number_format($project->author_print_price_per_copy ?: ($cms['defaultAuthorPrintPrice'] ?? 25000), 0, ',', '.') }} / eks.</p>
+                @endif
             </div>
         </div>
 

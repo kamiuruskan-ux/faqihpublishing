@@ -35,6 +35,28 @@
         'discount' => (int) $inv->discount,
         'notes' => $inv->notes ?? '',
     ])->values();
+    $royaltiesForEdit = $royalties->map(fn ($r) => [
+        'id' => $r->id,
+        'update_url' => route('admin.royalties.update', $r),
+        'book_title' => $r->book_title,
+        'author_name' => $r->author_name,
+        'author_email' => $r->author_email ?? '',
+        'channel' => $r->channel,
+        'copies_sold' => $r->copies_sold,
+        'unit_price' => $r->unit_price,
+        'royalty_percent' => $r->gross_revenue > 0 ? round(($r->author_royalty_amount / $r->gross_revenue) * 100, 1) : 15,
+        'payout_status' => $r->payout_status,
+        'bank_account_details' => $r->bank_account_details ?? '',
+    ])->values();
+    $expensesForEdit = $expenses->map(fn ($e) => [
+        'id' => $e->id,
+        'update_url' => route('admin.expenses.update', $e),
+        'expense_date' => $e->expense_date->format('Y-m-d'),
+        'category' => $e->category,
+        'description' => $e->description,
+        'amount' => $e->amount,
+        'reference_number' => $e->reference_number ?? '',
+    ])->values();
     $defaultInvNo = 'INV-MANUAL/FKP/' . date('Y') . '/' . rand(1000, 9999);
 @endphp
 
@@ -338,7 +360,8 @@
                             <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full bg-ivory-100 font-bold text-navy-900">{{ $exp->category }}</span></td>
                             <td class="px-4 py-3 text-slate-700">{{ $exp->description }}</td>
                             <td class="px-4 py-3 font-bold text-rose-700">Rp {{ number_format($exp->amount, 0, ',', '.') }}</td>
-                            <td class="px-6 py-3 text-right">
+                            <td class="px-6 py-3 text-right space-x-1.5 whitespace-nowrap">
+                                <button type="button" onclick="openEditExpenseModal({{ $exp->id }})" class="px-2.5 py-1 rounded-lg bg-gold-500/20 text-gold-600 hover:bg-gold-500 hover:text-navy-950 font-bold">Edit</button>
                                 <form method="POST" action="{{ route('admin.expenses.delete', $exp) }}" onsubmit="return confirm('Hapus pengeluaran ini?')" class="inline">
                                     @csrf @method('DELETE')
                                     <button class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Hapus</button>
@@ -371,12 +394,19 @@
                                 <td class="px-4 py-3">
                                     <div class="font-bold">Rp {{ number_format($proj->publishing_fee_amount ?: ($proj->package?->price ?? 0), 0, ',', '.') }}</div>
                                     <span class="px-2 py-0.5 rounded-full font-bold {{ $proj->publishing_fee_status === 'Verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $proj->publishing_fee_status }}</span>
-                                    @if($proj->publishing_fee_receipt_path)<a href="{{ route('asset.project', [$proj, 'fee_receipt']) }}" target="_blank" class="ml-1 text-faqih-700 underline font-bold">Bukti ↗</a>@endif
+                                    @if($proj->publishing_fee_receipt_path)
+                                        <button type="button" onclick="openReceiptLightbox('{{ route('asset.project', [$proj, 'fee_receipt']) }}', 'Bukti Bayar Paket — {{ addslashes($proj->title) }}')" class="ml-1.5 px-2 py-0.5 rounded-md bg-faqih-500/15 text-faqih-700 font-bold hover:bg-faqih-500/25">Lihat Bukti</button>
+                                    @else
+                                        <span class="ml-1 text-[10px] text-slate-400">(Belum unggah bukti)</span>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3">
                                     @if($proj->author_print_order_copies > 0)
                                         <div class="font-bold">{{ $proj->author_print_order_copies }} eks (Rp {{ number_format($proj->author_print_order_total, 0, ',', '.') }})</div>
                                         <span class="px-2 py-0.5 rounded-full bg-ivory-100 font-bold">{{ $proj->author_print_order_status }}</span>
+                                        @if($proj->author_print_order_receipt_path)
+                                            <button type="button" onclick="openReceiptLightbox('{{ route('asset.project', [$proj, 'print_receipt']) }}', 'Bukti Order Cetak — {{ addslashes($proj->title) }}')" class="ml-1.5 px-2 py-0.5 rounded-md bg-faqih-500/15 text-faqih-700 font-bold hover:bg-faqih-500/25">Lihat Bukti</button>
+                                        @endif
                                     @else
                                         <span class="text-slate-400">—</span>
                                     @endif
@@ -402,13 +432,49 @@
             </div>
         </div>
 
-        <!-- Ledger Semua Pembayaran Terverifikasi -->
+        <!-- Antrean Verifikasi Pesanan Buku Langsung Website -->
+        @if(($bookOrders ?? collect())->count() > 0)
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
+            <h3 class="font-display text-xl font-bold text-navy-900">Verifikasi Pesanan Buku Langsung dari Website ({{ $bookOrders->count() }})</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr><th class="px-4 py-3">Invoice &amp; Pembeli</th><th class="px-4 py-3">Buku &amp; Total</th><th class="px-4 py-3">Bukti Bayar</th><th class="px-4 py-3 text-right">Aksi</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @foreach($bookOrders as $ord)
+                            <tr>
+                                <td class="px-4 py-3"><div class="font-mono font-bold text-navy-900">{{ $ord->invoice_number }}</div><div class="text-slate-500">{{ $ord->customer_name }} • {{ $ord->customer_phone }}</div></td>
+                                <td class="px-4 py-3"><div class="font-bold">{{ $ord->book_title }} ({{ $ord->quantity }} eks)</div><div class="text-emerald-700 font-bold">Rp {{ number_format($ord->total_amount, 0, ',', '.') }} • {{ $ord->payment_status }}</div></td>
+                                <td class="px-4 py-3">
+                                    @if($ord->receipt_path)
+                                        <button type="button" onclick="openReceiptLightbox('{{ route('admin.orders.receipt', $ord) }}', 'Bukti Bayar {{ $ord->invoice_number }}')" class="px-3 py-1 rounded-lg bg-faqih-500/15 text-faqih-700 font-bold hover:bg-faqih-500/25">Lihat Bukti Bayar</button>
+                                    @else
+                                        <span class="text-slate-400">Belum diunggah</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    @if($ord->payment_status !== 'Paid')
+                                        <form method="POST" action="{{ route('admin.orders.verify', $ord) }}" class="inline">@csrf <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Verifikasi Lunas</button></form>
+                                    @else
+                                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Lunas</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
+
+        <!-- Ledger Semua Pembayaran Terverifikasi (Dengan Kolom Bukti Bayar!) -->
         <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
             <h3 class="font-display text-xl font-bold text-navy-900">Buku Besar Pembayaran Terverifikasi ({{ $finance['verified_payments']->count() }})</h3>
             <div class="overflow-x-auto">
                 <table class="w-full text-xs text-left">
                     <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
-                        <tr><th class="px-4 py-3">Tanggal &amp; Ref</th><th class="px-4 py-3">Sumber</th><th class="px-4 py-3">Klien &amp; Keterangan</th><th class="px-4 py-3">Nominal</th><th class="px-4 py-3 text-right">Invoice</th></tr>
+                        <tr><th class="px-4 py-3">Tanggal &amp; Ref</th><th class="px-4 py-3">Sumber</th><th class="px-4 py-3">Klien &amp; Keterangan</th><th class="px-4 py-3">Nominal</th><th class="px-4 py-3">Bukti Bayar</th><th class="px-4 py-3 text-right">Invoice</th></tr>
                     </thead>
                     <tbody class="divide-y divide-ivory-100">
                         @forelse($finance['verified_payments'] as $vp)
@@ -417,10 +483,17 @@
                                 <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">{{ $vp['source'] }}</span></td>
                                 <td class="px-4 py-3"><div class="font-bold">{{ $vp['customer'] }}</div><div class="text-slate-500">{{ $vp['title'] }}</div></td>
                                 <td class="px-4 py-3 font-bold text-emerald-700">Rp {{ number_format($vp['amount'], 0, ',', '.') }}</td>
+                                <td class="px-4 py-3">
+                                    @if(!empty($vp['receipt_url']))
+                                        <button type="button" onclick="openReceiptLightbox('{{ $vp['receipt_url'] }}', 'Bukti Bayar {{ addslashes($vp['ref']) }}')" class="px-2.5 py-1 rounded-lg bg-faqih-500/15 text-faqih-700 font-bold hover:bg-faqih-500/25">Lihat Bukti</button>
+                                    @else
+                                        <span class="text-slate-400 text-[11px]">Verifikasi Manual</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3 text-right"><a href="{{ $vp['invoice_url'] }}" target="_blank" class="px-3 py-1 rounded-lg bg-navy-900 text-white font-bold">Lihat ↗</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada transaksi terverifikasi.</td></tr>
+                            <tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada transaksi terverifikasi.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -451,14 +524,17 @@
                             <td class="px-4 py-3.5">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
                             <td class="px-4 py-3.5 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
                             <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status }}</span></td>
-                            <td class="px-6 py-3.5 text-right">
+                            <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5">
                                 @if($r->payout_status !== 'Paid')
                                     <form method="POST" action="{{ route('admin.royalties.paid', $r) }}" class="inline">
-                                        @csrf <button class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Tandai Lunas</button>
+                                        @csrf <button class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Lunas</button>
                                     </form>
-                                @else
-                                    <span class="text-slate-400">{{ $r->payout_date }}</span>
                                 @endif
+                                <button type="button" onclick="openEditRoyaltyModal({{ $r->id }})" class="px-2.5 py-1.5 rounded-lg bg-gold-500/20 text-gold-600 hover:bg-gold-500 hover:text-navy-950 font-bold">Edit</button>
+                                <form method="POST" action="{{ route('admin.royalties.delete', $r) }}" onsubmit="return confirm('Hapus catatan royalti ini?')" class="inline">
+                                    @csrf @method('DELETE')
+                                    <button class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">Hapus</button>
+                                </form>
                             </td>
                         </tr>
                     @empty
@@ -703,12 +779,95 @@
 </div>
 @endif
 
+<!-- ======================================================================= -->
+<!-- POPUP MODAL 4: EDIT ROYALTI PENULIS & LIGHTBOX BUKTI BAYAR              -->
+<!-- ======================================================================= -->
+<div id="modal-edit-royalty" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto modal-reveal">
+        <div class="flex items-center justify-between mb-5">
+            <h3 class="font-display text-2xl font-bold text-navy-900">Edit Penjualan &amp; Royalti Penulis</h3>
+            <button type="button" onclick="document.getElementById('modal-edit-royalty').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 font-bold text-slate-500">✕</button>
+        </div>
+        <form id="edit-royalty-form" method="POST" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            @csrf
+            <div class="sm:col-span-2"><label class="block font-bold mb-1">Judul Buku *</label><input type="text" name="book_title" id="er-title" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Nama Penulis *</label><input type="text" name="author_name" id="er-author" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Email Penulis</label><input type="email" name="author_email" id="er-email" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Kanal *</label><input type="text" name="channel" id="er-channel" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Status Pencairan *</label><select name="payout_status" id="er-status" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-white"><option value="Pending">Pending</option><option value="Paid">Paid (Lunas)</option></select></div>
+            <div><label class="block font-bold mb-1">Qty Terjual *</label><input type="number" name="copies_sold" id="er-qty" min="1" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Harga / Eks (Rp) *</label><input type="number" name="unit_price" id="er-price" min="1000" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Royalti (%) *</label><input type="number" step="0.1" name="royalty_percent" id="er-pct" min="1" max="100" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div><label class="block font-bold mb-1">Rekening Tujuan</label><input type="text" name="bank_account_details" id="er-bank" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
+            <div class="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-ivory-100">
+                <button type="button" onclick="document.getElementById('modal-edit-royalty').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="modal-receipt-lightbox" class="hidden fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-5 shadow-2xl border border-ivory-200 max-h-[90vh] flex flex-col gap-3 modal-reveal">
+        <div class="flex items-center justify-between">
+            <h3 id="lb-title" class="font-display text-lg font-bold text-navy-900">Bukti Pembayaran</h3>
+            <div class="flex items-center gap-2">
+                <a id="lb-open-tab" href="#" target="_blank" class="px-3 py-1.5 rounded-lg bg-navy-900 text-white text-xs font-bold">Buka Tab Baru ↗</a>
+                <button type="button" onclick="document.getElementById('modal-receipt-lightbox').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 font-bold text-slate-500">✕</button>
+            </div>
+        </div>
+        <div class="flex-1 overflow-auto rounded-2xl bg-slate-100 flex items-center justify-center min-h-[340px]">
+            <img id="lb-img" src="" alt="Bukti Transfer" class="max-w-full max-h-[70vh] object-contain rounded-xl">
+        </div>
+    </div>
+</div>
+
 <script>
 const _finProjects = @json($projectsForInvoice);
 const _finBooks = @json($booksForSales);
 const _finInvoices = @json($invoicesForEdit);
+const _finRoyalties = @json($royaltiesForEdit);
+const _finExpenses = @json($expensesForEdit);
 const _invStoreUrl = "{{ route('admin.invoices.store') }}";
+const _expStoreUrl = "{{ route('admin.expenses.store') }}";
 let _invItems = [{ description: 'Biaya Paket Penerbitan Buku', quantity: 1, unit_price: 1850000 }];
+
+function openReceiptLightbox(url, title) {
+    document.getElementById('lb-title').textContent = title || 'Bukti Pembayaran';
+    document.getElementById('lb-open-tab').href = url;
+    document.getElementById('lb-img').src = url;
+    document.getElementById('modal-receipt-lightbox').classList.remove('hidden');
+}
+
+function openEditRoyaltyModal(id) {
+    const r = _finRoyalties.find(x => String(x.id) === String(id));
+    if (!r) return;
+    document.getElementById('edit-royalty-form').action = r.update_url;
+    document.getElementById('er-title').value = r.book_title || '';
+    document.getElementById('er-author').value = r.author_name || '';
+    document.getElementById('er-email').value = r.author_email || '';
+    document.getElementById('er-channel').value = r.channel || '';
+    document.getElementById('er-status').value = r.payout_status === 'Paid' ? 'Paid' : 'Pending';
+    document.getElementById('er-qty').value = r.copies_sold || 1;
+    document.getElementById('er-price').value = r.unit_price || 75000;
+    document.getElementById('er-pct').value = r.royalty_percent || 15;
+    document.getElementById('er-bank').value = r.bank_account_details || '';
+    document.getElementById('modal-edit-royalty').classList.remove('hidden');
+}
+
+function openEditExpenseModal(id) {
+    const e = _finExpenses.find(x => String(x.id) === String(id));
+    const modal = document.getElementById('modal-input-expense');
+    if (!e || !modal) return;
+    const form = modal.querySelector('form');
+    form.action = e.update_url;
+    form.querySelector('[name="expense_date"]').value = e.expense_date || '';
+    form.querySelector('[name="category"]').value = e.category || '';
+    form.querySelector('[name="description"]').value = e.description || '';
+    form.querySelector('[name="amount"]').value = e.amount || 0;
+    form.querySelector('[name="reference_number"]').value = e.reference_number || '';
+    modal.classList.remove('hidden');
+}
 
 function formatRp(n) {
     return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');

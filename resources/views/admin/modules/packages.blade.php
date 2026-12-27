@@ -61,8 +61,12 @@
                         </div>
                     </div>
 
-                    <button class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Simpan Paket</button>
+                    <div class="flex gap-2">
+                        <button class="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Simpan Paket</button>
+                        <button type="button" onclick="if(confirm('Hapus paket {{ addslashes($pkg->name) }}?')) document.getElementById('del-pkg-{{ $pkg->id }}').submit();" class="px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">Hapus</button>
+                    </div>
                 </form>
+                <form id="del-pkg-{{ $pkg->id }}" method="POST" action="{{ route('admin.packages.delete', $pkg) }}" class="hidden">@csrf @method('DELETE')</form>
             @endforeach
         </div>
     </div>

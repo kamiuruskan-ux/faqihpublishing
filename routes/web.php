@@ -4,15 +4,19 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuthorPortalController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\StudioSyncController;
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\BookOrder;
 use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
+use App\Models\ProductionJob;
 use App\Models\PublishingPackage;
 use App\Models\RoyaltyRecord;
 use App\Models\User;
 use App\Services\FaqihAgentService;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +33,15 @@ Route::get('/artikel', [PublicController::class, 'articles'])->name('articles');
 Route::get('/artikel/{slug}', [PublicController::class, 'articleDetail'])->name('article.detail');
 Route::get('/kirim-naskah', [PublicController::class, 'submitForm'])->name('kirim-naskah');
 Route::post('/kirim-naskah', [PublicController::class, 'storeSubmission'])->name('kirim-naskah.store');
+Route::get('/unduh-template-surat', [PublicController::class, 'downloadStatementTemplate'])->name('template.statement.download');
+
+// Studio Sync Bridge API (Token-Protected, bebas CSRF)
+Route::prefix('api/studio-sync')->withoutMiddleware([VerifyCsrfToken::class])->group(function () {
+    Route::get('/pending', [StudioSyncController::class, 'pendingJobs'])->name('studio.sync.pending');
+    Route::post('/jobs/{job}/claim', [StudioSyncController::class, 'claimJob'])->name('studio.sync.claim');
+    Route::get('/manuscript/{project}', [StudioSyncController::class, 'downloadManuscript'])->name('studio.sync.manuscript');
+    Route::post('/jobs/{job}/upload', [StudioSyncController::class, 'uploadJobResult'])->name('studio.sync.upload');
+});
 
 // Autentikasi (Super Admin, Admin Redaksi, Penulis)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -120,6 +133,22 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->publishToCatalog($req, $project);
         })->name('project.publish');
 
+        Route::delete('/proyek/{project}', function (ManuscriptProject $project) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->deleteProject($project);
+        })->name('project.delete');
+
+        Route::post('/template-surat', function (Request $req) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->uploadStatementTemplate($req);
+        })->name('template.statement.upload');
+
+        Route::get('/pesanan/{order}/bukti', [PublicController::class, 'serveBookOrderReceipt'])->name('orders.receipt');
+        Route::post('/pesanan/{order}/verifikasi', function (BookOrder $order) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->verifyBookOrderPayment($order);
+        })->name('orders.verify');
+
         // MODUL 5: Paket & Tarif (KHUSUS SUPER ADMIN)
         Route::post('/paket', function (Request $req) use ($superAdminOnly) {
             $superAdminOnly();
@@ -168,6 +197,16 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->markRoyaltyPaid($royalty);
         })->name('royalties.paid');
 
+        Route::post('/royalti/{royalty}/update', function (Request $req, RoyaltyRecord $royalty) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->updateRoyalty($req, $royalty);
+        })->name('royalties.update');
+
+        Route::delete('/royalti/{royalty}', function (RoyaltyRecord $royalty) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->deleteRoyalty($royalty);
+        })->name('royalties.delete');
+
         Route::post('/invoice-manual', function (Request $req) use ($adminOnly) {
             $adminOnly();
             return app(AdminController::class)->storeManualInvoice($req);
@@ -198,6 +237,11 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->storeExpense($req);
         })->name('expenses.store');
 
+        Route::post('/pengeluaran/{expense}/update', function (Request $req, FinancialExpense $expense) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->updateExpense($req, $expense);
+        })->name('expenses.update');
+
         Route::delete('/pengeluaran/{expense}', function (FinancialExpense $expense) use ($superAdminOnly) {
             $superAdminOnly();
             return app(AdminController::class)->deleteExpense($expense);
@@ -208,6 +252,11 @@ Route::middleware('auth')->group(function () {
             $adminOnly();
             return app(AdminController::class)->storeArticle($req);
         })->name('articles.store');
+
+        Route::post('/artikel/{article}/update', function (Request $req, Article $article) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->updateArticle($req, $article);
+        })->name('articles.update');
 
         Route::delete('/artikel/{article}', function (Article $article) use ($adminOnly) {
             $adminOnly();

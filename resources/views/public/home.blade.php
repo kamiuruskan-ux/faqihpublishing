@@ -152,129 +152,7 @@
     </div>
 </section>
 
-<!-- 3. PERBANDINGAN LEGALITAS: ISBN VS QRCBN -->
-@if(!empty($cms['showIsbnVsQrcbn']))
-<section class="bg-ivory-100/70 py-16 border-y border-ivory-200">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="text-center max-w-2xl mx-auto mb-10 reveal-up">
-            <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Standar Legalitas Penerbitan</p>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Perbandingan Legalitas: ISBN vs QRCBN</h2>
-            <p class="text-sm text-slate-600 mt-2">Pahami pilihan identitas buku resmi sesuai kebutuhan akademik maupun distribusi komersial Anda.</p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div class="bg-navy-900 text-white rounded-3xl p-7 shadow-lg space-y-4 luxury-card reveal-up reveal-delay-1">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-display text-2xl font-bold text-gold-400">ISBN Resmi Perpusnas RI</h3>
-                    <span class="px-3 py-1 rounded-full bg-gold-500 text-navy-950 text-[11px] font-extrabold">Rekomendasi Utama</span>
-                </div>
-                <p class="text-xs text-slate-300 leading-relaxed">Nomor standar buku internasional 13 digit yang diterbitkan resmi oleh Perpustakaan Nasional Republik Indonesia.</p>
-                <ul class="space-y-2 text-xs text-slate-200">
-                    <li>✓ Diakui untuk angka kredit (KUM) dosen, guru, &amp; peneliti</li>
-                    <li>✓ Terdaftar di katalog nasional Perpusnas RI &amp; barcode EAN-13</li>
-                    <li>✓ Cocok untuk buku ajar, referensi, monograf, book chapter, dan novel komersial</li>
-                    <li>✓ Estimasi terbit 7–14 hari kerja (syarat minimal 49 halaman)</li>
-                </ul>
-            </div>
-            <div class="bg-white rounded-3xl p-7 border border-ivory-200 shadow-xs space-y-4 luxury-card reveal-up reveal-delay-2">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-display text-2xl font-bold text-navy-900">QRCBN (QR Code Book Number)</h3>
-                    <span class="px-3 py-1 rounded-full bg-ivory-100 text-navy-900 text-[11px] font-bold">Alternatif Cepat</span>
-                </div>
-                <p class="text-xs text-slate-600 leading-relaxed">Kode identifikasi buku berbasis QR Code digital yang dapat dipindai langsung untuk verifikasi keaslian terbitan.</p>
-                <ul class="space-y-2 text-xs text-slate-600">
-                    <li>✓ Proses verifikasi cepat (1–3 hari kerja)</li>
-                    <li>✓ Tidak terikat batasan ketat jumlah halaman minimal</li>
-                    <li>✓ Cocok untuk buku komunitas, modul pelatihan, antologi singkat, &amp; memoar pribadi</li>
-                    <li>✓ Dilengkapi halaman validasi online &amp; sertifikat penerbitan resmi</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</section>
-@endif
-
-<!-- 4. PAKET PENERBITAN & SIMULASI BIAYA CETAK INTERAKTIF -->
-@if(!empty($cms['showPackagesSection']))
-<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 space-y-14">
-    <div>
-        <div class="text-center max-w-2xl mx-auto mb-12 reveal-up">
-            <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Transparan &amp; Tanpa Biaya Tersembunyi</p>
-            <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Paket Penerbitan {{ $cms['brandName'] ?? 'Faqih Publishing' }}</h2>
-            <p class="text-slate-600 mt-3 text-sm sm:text-base">Pilih paket sesuai kebutuhan karya Anda — mulai dari paket ekonomis hingga layanan eksklusif dengan fasilitas revisi sampul.</p>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-            @foreach($packages as $pIdx => $pkg)
-                <div class="rounded-3xl p-8 flex flex-col justify-between luxury-card reveal-up reveal-delay-{{ ($pIdx % 3) + 1 }} {{ $pkg->popular ? 'bg-navy-900 text-white ring-4 ring-gold-500/30 shadow-2xl scale-[1.02]' : 'bg-white border border-ivory-200 text-navy-900 shadow-sm' }}">
-                    <div>
-                        @if($pkg->popular)
-                            <span class="inline-block px-3 py-1 rounded-full bg-gold-500 text-navy-950 text-xs font-extrabold mb-4">★ PALING POPULER</span>
-                        @endif
-                        <h3 class="font-display text-2xl font-bold">{{ $pkg->name }}</h3>
-                        <p class="text-xs mt-2 {{ $pkg->popular ? 'text-slate-300' : 'text-slate-500' }}">{{ $pkg->tagline }}</p>
-
-                        <div class="mt-6 pb-6 border-b {{ $pkg->popular ? 'border-white/10' : 'border-ivory-200' }}">
-                            @if($pkg->original_price)
-                                <span class="text-xs line-through text-slate-400">Rp {{ number_format($pkg->original_price, 0, ',', '.') }}</span>
-                            @endif
-                            <p class="font-display text-3xl font-extrabold {{ $pkg->popular ? 'text-gold-400' : 'text-navy-900' }}">
-                                Rp {{ number_format($pkg->price, 0, ',', '.') }}
-                            </p>
-                            <p class="text-xs mt-1 {{ $pkg->popular ? 'text-faqih-400' : 'text-faqih-600' }} font-semibold">Termasuk {{ $pkg->included_copies }} eksemplar cetak • {{ $pkg->turnaround_time }}</p>
-                        </div>
-
-                        <ul class="mt-6 space-y-2.5 text-sm">
-                            @foreach($pkg->features as $feat)
-                                <li class="flex items-start gap-2.5">
-                                    <span class="text-gold-500 font-bold">✓</span>
-                                    <span class="{{ $pkg->popular ? 'text-slate-200' : 'text-slate-700' }}">{{ $feat }}</span>
-                                </li>
-                            @endforeach
-                        </ul>
-                    </div>
-
-                    <a href="{{ route('kirim-naskah', ['package' => $pkg->id]) }}" class="mt-8 block text-center py-3.5 rounded-2xl font-bold text-sm transition {{ $pkg->popular ? 'bg-gold-500 hover:bg-gold-400 text-navy-950' : 'bg-navy-900 hover:bg-navy-800 text-white' }}">
-                        Pilih {{ $pkg->name }}
-                    </a>
-                </div>
-            @endforeach
-        </div>
-    </div>
-
-    <!-- Simulasi Biaya Cetak Buku Interaktif -->
-    <div class="bg-white rounded-3xl p-7 sm:p-9 border border-ivory-200 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8 items-center reveal-up">
-        <div class="lg:col-span-5 space-y-2">
-            <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Kalkulator Transparan</span>
-            <h3 class="font-display text-3xl font-bold text-navy-900">Simulasi Biaya Cetak &amp; Harga Jual Buku</h3>
-            <p class="text-xs text-slate-600 leading-relaxed">Hitung estimasi biaya produksi cetak per eksemplar (Bookpaper 57 gsm, laminasi doff/glossy) dan rekomendasi harga jual toko online Anda.</p>
-        </div>
-        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-                <label class="block font-bold text-navy-900 mb-1">Ukuran Kertas</label>
-                <select id="sim-size" onchange="calcPrintSim()" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-ivory-50">
-                    <option value="125">A5 (14,8 × 21 cm)</option>
-                    <option value="165">UNESCO (15,5 × 23 cm)</option>
-                </select>
-            </div>
-            <div>
-                <label class="block font-bold text-navy-900 mb-1">Estimasi Halaman</label>
-                <input type="number" id="sim-pages" value="160" min="50" max="800" oninput="calcPrintSim()" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-ivory-50 font-bold">
-            </div>
-            <div>
-                <label class="block font-bold text-navy-900 mb-1">Jumlah Cetak (Eks)</label>
-                <input type="number" id="sim-copies" value="25" min="5" max="2000" oninput="calcPrintSim()" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 bg-ivory-50 font-bold">
-            </div>
-            <div class="sm:col-span-3 p-4 rounded-2xl bg-navy-900 text-white grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
-                <div><span class="text-[11px] text-slate-400 block">Estimasi Biaya / Eks</span><strong id="sim-unit" class="font-display text-xl text-gold-400">Rp 28.000</strong></div>
-                <div><span class="text-[11px] text-slate-400 block">Total Cetak</span><strong id="sim-total" class="font-display text-xl text-white">Rp 700.000</strong></div>
-                <div><span class="text-[11px] text-slate-400 block">Rekomendasi Harga Jual</span><strong id="sim-retail" class="font-display text-xl text-emerald-400">Rp 75.000</strong></div>
-            </div>
-        </div>
-    </div>
-</section>
-@endif
-
-<!-- 5. KATALOG BUKU PILIHAN -->
+<!-- 3. KATALOG BUKU PILIHAN -->
 <section class="bg-ivory-100/70 py-20 border-y border-ivory-200">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-12 gap-4 reveal-up">
@@ -308,31 +186,29 @@
     </div>
 </section>
 
-<!-- 6. TESTIMONI PENULIS -->
+<!-- 4. TESTIMONI PENULIS (Tersinkron Live dari Edit CMS) -->
+@if(!empty($cms['testimonials']))
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
     <div class="text-center max-w-2xl mx-auto mb-12 reveal-up">
         <p class="text-xs font-bold uppercase tracking-widest text-gold-600 mb-2">Kepercayaan Penulis Indonesia</p>
         <h2 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">Kata Para Penulis Kami</h2>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        @foreach([
-            ['name' => 'Dr. Hendra Wijaya, M.Ag.', 'role' => 'Dosen & Penulis Buku Ajar', 'quote' => 'Proses pengurusan ISBN resmi di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat memahami standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!'],
-            ['name' => 'Tasyah Lestari Amelia, M.Pd.', 'role' => 'Penulis Buku Sujud yang Menuntun', 'quote' => 'Sangat puas dengan kualitas cetakan bookpaper dan finishing sampulnya. Royalti 100% dari penjualan mandiri dicatat rapi dan ditransfer tepat waktu setiap bulan.'],
-            ['name' => 'Tim Redaksi & Praktisi', 'role' => 'Penulis Buku Best Seller', 'quote' => 'Tim redaksi Faqih Publishing komunikatif sekali. Draf naskah dibimbing dari awal penyuntingan EYD V hingga tayang di etalase website, Shopee & Tokopedia.'],
-        ] as $tIdx => $t)
-            <div class="bg-white rounded-3xl p-7 border border-ivory-200 shadow-xs luxury-card reveal-up reveal-delay-{{ $tIdx + 1 }} flex flex-col justify-between space-y-4">
+        @foreach(($cms['testimonials'] ?? []) as $tIdx => $t)
+            <div class="bg-white rounded-3xl p-7 border border-ivory-200 shadow-xs luxury-card reveal-up reveal-delay-{{ ($tIdx % 3) + 1 }} flex flex-col justify-between space-y-4">
                 <div>
-                    <div class="text-gold-500 text-sm mb-3">★★★★★</div>
-                    <p class="text-sm text-slate-600 leading-relaxed italic">"{{ $t['quote'] }}"</p>
+                    <div class="text-gold-500 text-sm mb-3">{{ str_repeat('★', (int) ($t['rating'] ?? 5)) }}</div>
+                    <p class="text-sm text-slate-600 leading-relaxed italic">"{{ $t['quote'] ?? '' }}"</p>
                 </div>
                 <div class="pt-4 border-t border-ivory-100">
-                    <div class="font-bold text-navy-900 text-sm">{{ $t['name'] }}</div>
-                    <div class="text-xs text-slate-500">{{ $t['role'] }}</div>
+                    <div class="font-bold text-navy-900 text-sm">{{ $t['name'] ?? '' }}</div>
+                    <div class="text-xs text-slate-500">{{ $t['role'] ?? '' }}</div>
                 </div>
             </div>
         @endforeach
     </div>
 </section>
+@endif
 
 <!-- 7. ARTIKEL EDUKASI & FAQ -->
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 space-y-20">
@@ -459,20 +335,7 @@ function stepHeroSlide(delta) {
     renderHeroBook();
 }
 
-function calcPrintSim() {
-    const rate = parseInt(document.getElementById('sim-size')?.value || '125', 10);
-    const pages = Math.max(50, parseInt(document.getElementById('sim-pages')?.value || '160', 10));
-    const copies = Math.max(5, parseInt(document.getElementById('sim-copies')?.value || '25', 10));
-    const unit = Math.round(((pages * rate) + 8000) / 500) * 500;
-    const total = unit * copies;
-    const retail = Math.round((unit * 2.65) / 1000) * 1000;
-    document.getElementById('sim-unit').textContent = 'Rp ' + unit.toLocaleString('id-ID');
-    document.getElementById('sim-total').textContent = 'Rp ' + total.toLocaleString('id-ID');
-    document.getElementById('sim-retail').textContent = 'Rp ' + retail.toLocaleString('id-ID');
-}
-
 window.addEventListener('DOMContentLoaded', () => {
-    calcPrintSim();
     renderHeroBook();
     setInterval(() => {
         if (!window._heroPaused) {

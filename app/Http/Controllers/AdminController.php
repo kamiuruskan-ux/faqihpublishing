@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\BookOrder;
 use App\Models\CoverProposal;
 use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
+use App\Models\ProductionJob;
 use App\Models\ProjectLog;
 use App\Models\ProjectMessage;
 use App\Models\PublishingPackage;
@@ -32,6 +34,7 @@ class AdminController extends Controller
         $packages = PublishingPackage::orderBy('sort_order')->get();
         $articles = Article::latest('published_at')->get();
         $invoices = ManualInvoice::latest()->get();
+        $bookOrders = BookOrder::latest()->get();
         $expenses = FinancialExpense::latest('expense_date')->get();
         $users = User::orderBy('role')->orderBy('name')->get();
         $cms = CmsConfigService::all();
@@ -39,7 +42,8 @@ class AdminController extends Controller
         $slaOverdue = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'overdue')->count();
         $slaWarning = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'warning')->count();
         $pendingPayments = $projects->where('publishing_fee_status', 'PendingVerification')->count()
-            + $projects->where('author_print_order_status', 'PendingVerification')->count();
+            + $projects->where('author_print_order_status', 'PendingVerification')->count()
+            + $bookOrders->where('payment_status', 'Pending')->count();
 
         // Multi-Stream Akuntansi Terintegrasi (3 Major Streams)
         $paidInvoices = $invoices->filter(fn ($i) => in_array(strtoupper((string) $i->payment_status), ['LUNAS', 'VERIFIED', 'PAID'], true));
@@ -61,6 +65,7 @@ class AdminController extends Controller
         $netOperatingProfit = $totalGrossAll - $royaltyPool - $totalOpex;
         $netMargin = $totalGrossAll > 0 ? round(($netOperatingProfit / $totalGrossAll) * 100, 1) : 0.0;
 
+        $ordersByInv = $bookOrders->keyBy('invoice_number');
         $verifiedPayments = collect();
         foreach ($projects->where('publishing_fee_status', 'Verified') as $p) {
             $verifiedPayments->push([
@@ -70,6 +75,7 @@ class AdminController extends Controller
                 'customer' => $p->author_name,
                 'title' => $p->title,
                 'amount' => (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 0)),
+                'receipt_url' => $p->publishing_fee_receipt_path ? route('asset.project', [$p, 'fee_receipt']) : null,
                 'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'package']),
             ]);
         }
@@ -81,17 +87,20 @@ class AdminController extends Controller
                 'customer' => $p->author_name,
                 'title' => $p->title . " ({$p->author_print_order_copies} eks)",
                 'amount' => (int) $p->author_print_order_total,
+                'receipt_url' => $p->author_print_order_receipt_path ? route('asset.project', [$p, 'print_receipt']) : null,
                 'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'print']),
             ]);
         }
         foreach ($paidInvoices as $inv) {
+            $linkedOrder = $ordersByInv->get($inv->invoice_number);
             $verifiedPayments->push([
                 'date' => $inv->invoice_date,
                 'ref' => $inv->invoice_number,
-                'source' => 'Invoice Manual',
+                'source' => $linkedOrder ? 'Pesanan Website' : 'Invoice Manual',
                 'customer' => $inv->customer_name,
                 'title' => $inv->book_title ?: $inv->payment_type,
                 'amount' => (int) $inv->total_amount,
+                'receipt_url' => ($linkedOrder && $linkedOrder->receipt_path) ? route('admin.orders.receipt', $linkedOrder) : null,
                 'invoice_url' => route('admin.invoices.print', $inv),
             ]);
         }
@@ -131,7 +140,7 @@ class AdminController extends Controller
         ];
 
         return view('admin.dashboard', compact(
-            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'expenses', 'users', 'cms', 'stats', 'finance'
+            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'expenses', 'users', 'cms', 'stats', 'finance'
         ));
     }
 
@@ -202,6 +211,25 @@ class AdminController extends Controller
             $decodedFeat = json_decode((string) $request->input('features_json'), true);
             if (is_array($decodedFeat)) {
                 $pairs['featuresList'] = $decodedFeat;
+            }
+        }
+
+        // Testimoni "Kata Para Penulis" Live CMS
+        if ($request->filled('testimonials_json')) {
+            $decodedTesti = json_decode((string) $request->input('testimonials_json'), true);
+            if (is_array($decodedTesti)) {
+                $cleanTesti = array_values(array_filter(array_map(function ($t) {
+                    $name = trim((string) ($t['name'] ?? ''));
+                    $quote = trim((string) ($t['quote'] ?? ''));
+                    if ($name === '' || $quote === '') return null;
+                    return [
+                        'name' => $name,
+                        'role' => trim((string) ($t['role'] ?? 'Penulis Faqih Publishing')),
+                        'quote' => $quote,
+                        'rating' => max(1, min(5, (int) ($t['rating'] ?? 5))),
+                    ];
+                }, $decodedTesti)));
+                $pairs['testimonials'] = $cleanTesti;
             }
         }
 
@@ -315,8 +343,11 @@ class AdminController extends Controller
     public function runProposeCovers(ManuscriptProject $project, FaqihAgentService $agent)
     {
         try {
-            $agent->proposeCovers($project);
-            return back()->with('success', '3 Opsi Desain Sampul (Abstrak, Berkarakter, Tipografi) beserta Mockup 3D Katalog & Foto Studio berhasil dibuat!');
+            $res = $agent->proposeCovers($project);
+            $msg = $res === 'QUEUED'
+                ? 'Permintaan 3 konsep desain sampul telah masuk antrean Studio Desain Redaksi. Hasil akan otomatis tampil setelah selesai.'
+                : '3 Opsi Desain Sampul (Abstrak, Berkarakter, Tipografi) beserta Mockup 3D Katalog & Foto Studio berhasil dibuat!';
+            return back()->with('success', $msg);
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -334,8 +365,11 @@ class AdminController extends Controller
         ]);
 
         try {
-            $agent->reviseCover($project, $data['base_choice'], $data['notes'], $data);
-            return back()->with('success', 'Versi revisi sampul baru berhasil dibuat dan langsung tampil di Portal Penulis!');
+            $res = $agent->reviseCover($project, $data['base_choice'], $data['notes'], $data);
+            $msg = $res === 'QUEUED'
+                ? 'Instruksi revisi sampul telah diteruskan ke Studio Desain Redaksi. Versi pembaruan akan otomatis tampil setelah selesai.'
+                : 'Versi revisi sampul baru berhasil dibuat dan langsung tampil di Portal Penulis!';
+            return back()->with('success', $msg);
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memproses revisi sampul: ' . $e->getMessage());
         }
@@ -353,11 +387,44 @@ class AdminController extends Controller
         }
 
         try {
-            $agent->approveCoverAndProduce($project, $proposal);
-            return back()->with('success', 'Tata letak isi buku, penyuntingan EYD V, PDF Preview Ber-Watermark, Cover Full Wrap, Audit QC, dan Paket Pengajuan ISBN Perpusnas selesai diproses!');
+            $res = $agent->approveCoverAndProduce($project, $proposal);
+            $msg = $res === 'QUEUED'
+                ? 'Permintaan tata letak isi, penyuntingan EYD V, sampul full wrap & berkas ISBN Perpusnas telah diteruskan ke Divisi Pracetak. Hasil akan tampil otomatis setelah selesai.'
+                : 'Tata letak isi buku, penyuntingan EYD V, PDF Preview Ber-Watermark, Cover Full Wrap, Audit QC, dan Paket Pengajuan ISBN Perpusnas selesai diproses!';
+            return back()->with('success', $msg);
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memproses tata letak: ' . $e->getMessage());
         }
+    }
+
+    public function deleteProject(ManuscriptProject $project)
+    {
+        $title = $project->title;
+        $project->delete();
+        return redirect()->to(route('admin.dashboard') . '#projects')->with('success', "Proyek naskah \"{$title}\" berhasil dihapus.");
+    }
+
+    public function uploadStatementTemplate(Request $request)
+    {
+        $request->validate(['template_file' => 'required|file|mimes:docx,doc,pdf|max:10240']);
+        $dir = storage_path('app/templates');
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $origName = $request->file('template_file')->getClientOriginalName();
+        $ext = $request->file('template_file')->getClientOriginalExtension();
+        $fileName = 'template_surat_pernyataan.' . $ext;
+        $request->file('template_file')->move($dir, $fileName);
+
+        SiteSetting::setValue('templateStatementPath', $dir . DIRECTORY_SEPARATOR . $fileName);
+        SiteSetting::setValue('templateStatementName', $origName);
+
+        return back()->with('success', "Template Surat Pernyataan Keaslian Karya ({$origName}) berhasil diunggah dan kini dapat diunduh seluruh penulis di Portal Penulis!");
+    }
+
+    public function verifyBookOrderPayment(BookOrder $order)
+    {
+        $order->update(['payment_status' => 'Paid']);
+        ManualInvoice::where('invoice_number', $order->invoice_number)->update(['payment_status' => 'LUNAS']);
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran pesanan website {$order->invoice_number} diverifikasi LUNAS.");
     }
 
     public function updateOperational(Request $request, ManuscriptProject $project)
@@ -729,6 +796,48 @@ class AdminController extends Controller
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Status pencairan royalti diperbarui menjadi LUNAS (Paid).');
     }
 
+    public function updateRoyalty(Request $request, RoyaltyRecord $royalty)
+    {
+        $data = $request->validate([
+            'book_title' => 'required|string|max:200',
+            'author_name' => 'required|string|max:200',
+            'author_email' => 'nullable|email|max:160',
+            'channel' => 'required|string|max:60',
+            'copies_sold' => 'required|integer|min:1',
+            'unit_price' => 'required|integer|min:1000',
+            'royalty_percent' => 'required|numeric|min:1|max:100',
+            'payout_status' => 'required|in:Pending,Paid',
+            'bank_account_details' => 'nullable|string|max:200',
+        ]);
+
+        $gross = $data['copies_sold'] * $data['unit_price'];
+        $royaltyAmt = (int) round($gross * ($data['royalty_percent'] / 100));
+        $net = max(0, $gross - $royaltyAmt);
+
+        $royalty->update([
+            'book_title' => $data['book_title'],
+            'author_name' => $data['author_name'],
+            'author_email' => $data['author_email'] ?? null,
+            'channel' => $data['channel'],
+            'copies_sold' => $data['copies_sold'],
+            'unit_price' => $data['unit_price'],
+            'gross_revenue' => $gross,
+            'author_royalty_amount' => $royaltyAmt,
+            'publisher_net_profit' => $net,
+            'payout_status' => $data['payout_status'],
+            'payout_date' => $data['payout_status'] === 'Paid' ? ($royalty->payout_date ?: now()->toDateString()) : null,
+            'bank_account_details' => $data['bank_account_details'] ?? null,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan penjualan & royalti berhasil diperbarui.');
+    }
+
+    public function deleteRoyalty(RoyaltyRecord $royalty)
+    {
+        $royalty->delete();
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan penjualan & royalti dihapus.');
+    }
+
     public function storeManualInvoice(Request $request)
     {
         $data = $request->validate([
@@ -919,6 +1028,19 @@ class AdminController extends Controller
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Pengeluaran operasional (OpEx) berhasil dicatat ke laporan keuangan.');
     }
 
+    public function updateExpense(Request $request, FinancialExpense $expense)
+    {
+        $data = $request->validate([
+            'expense_date' => 'required|date',
+            'category' => 'required|string|max:80',
+            'description' => 'required|string|max:250',
+            'amount' => 'required|integer|min:1000',
+            'reference_number' => 'nullable|string|max:80',
+        ]);
+        $expense->update($data);
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan pengeluaran operasional diperbarui.');
+    }
+
     public function deleteExpense(FinancialExpense $expense)
     {
         $expense->delete();
@@ -965,6 +1087,27 @@ class AdminController extends Controller
         ]);
 
         return redirect()->to(route('admin.dashboard') . '#articles')->with('success', 'Artikel baru berhasil dipublikasikan ke Blog Edukasi.');
+    }
+
+    public function updateArticle(Request $request, Article $article)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'category' => 'required|string|max:80',
+            'author' => 'required|string|max:120',
+            'read_time' => 'nullable|string|max:40',
+            'excerpt' => 'required|string|max:500',
+            'content' => 'required|string',
+        ]);
+        $article->update([
+            'title' => $data['title'],
+            'category' => $data['category'],
+            'author' => $data['author'],
+            'read_time' => ($data['read_time'] ?? null) ?: $article->read_time,
+            'excerpt' => $data['excerpt'],
+            'content' => $data['content'],
+        ]);
+        return redirect()->to(route('admin.dashboard') . '#articles')->with('success', "Artikel \"{$article->title}\" berhasil diperbarui.");
     }
 
     public function deleteArticle(Article $article)

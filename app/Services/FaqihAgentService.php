@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CoverProposal;
 use App\Models\ManuscriptProject;
+use App\Models\ProductionJob;
 use App\Models\ProjectLog;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -15,15 +16,20 @@ class FaqihAgentService
 
     public function __construct()
     {
-        $this->agentPath = rtrim(config('faqih.agent_path'), '\\/');
+        $this->agentPath = rtrim((string) config('faqih.agent_path'), '\\/');
         $this->nodeBin = config('faqih.node_binary', 'node');
+    }
+
+    public function hasLocalStudio(): bool
+    {
+        return $this->agentPath !== '' && file_exists($this->agentPath . DIRECTORY_SEPARATOR . 'orchestrator.js');
     }
 
     protected function runOrchestrator(array $args, int $timeout = 240): string
     {
         $orchestrator = $this->agentPath . DIRECTORY_SEPARATOR . 'orchestrator.js';
         if (!file_exists($orchestrator)) {
-            throw new RuntimeException("Mesin pracetak tidak ditemukan di: {$orchestrator}");
+            throw new RuntimeException('Layanan studio sedang memproses antrean. Silakan coba beberapa saat lagi.');
         }
 
         $command = array_merge([$this->nodeBin, $orchestrator], $args);
@@ -33,7 +39,7 @@ class FaqihAgentService
 
         $output = trim($result->output() . "\n" . $result->errorOutput());
         if ($result->failed()) {
-            throw new RuntimeException("Proses produksi gagal:\n" . $output);
+            throw new RuntimeException('Terjadi kendala saat memproses berkas produksi. Silakan periksa format naskah (.docx) dan coba kembali.');
         }
 
         return $output;
@@ -120,8 +126,29 @@ class FaqihAgentService
 
     public function proposeCovers(ManuscriptProject $project): string
     {
+        if (!$this->hasLocalStudio()) {
+            ProductionJob::create([
+                'project_id' => $project->id,
+                'job_type' => 'propose_covers',
+                'payload' => [
+                    'title' => $project->title,
+                    'author' => $project->author_name,
+                    'genre' => $project->genre,
+                ],
+                'status' => 'queued',
+            ]);
+            $project->update(['status' => 'PROSES_COVER']);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Redaksi',
+                'action' => 'ANTREAN_DESAIN_COVER',
+                'message' => 'Permintaan perancangan 3 konsep desain sampul beserta Mockup 3D & Foto Studio telah diteruskan ke Studio Desain.',
+            ]);
+            return 'QUEUED';
+        }
+
         if (!$project->manuscript_docx_path || !file_exists($project->manuscript_docx_path)) {
-            throw new RuntimeException('File naskah (.docx) tidak ditemukan.');
+            throw new RuntimeException('Berkas naskah (.docx) belum tersedia pada proyek ini.');
         }
 
         $args = [
@@ -159,6 +186,30 @@ class FaqihAgentService
 
     public function reviseCover(ManuscriptProject $project, string $baseChoice, string $notes, array $opts = []): string
     {
+        if (!$this->hasLocalStudio()) {
+            ProductionJob::create([
+                'project_id' => $project->id,
+                'job_type' => 'revise_cover',
+                'payload' => [
+                    'base_choice' => $baseChoice,
+                    'notes' => $notes,
+                    'title_color' => $opts['title_color'] ?? null,
+                    'title_scale' => $opts['title_scale'] ?? null,
+                    'title_font' => $opts['title_font'] ?? null,
+                    'preset' => $opts['preset'] ?? null,
+                ],
+                'status' => 'queued',
+            ]);
+            $project->update(['status' => 'REVISI_COVER']);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Redaksi',
+                'action' => 'ANTREAN_REVISI_COVER',
+                'message' => "Instruksi revisi sampul ({$baseChoice}) telah diteruskan ke Studio Desain.",
+            ]);
+            return 'QUEUED';
+        }
+
         $args = [
             'cover-revise',
             '--project', $project->slug,
@@ -205,7 +256,34 @@ class FaqihAgentService
     public function approveCoverAndProduce(ManuscriptProject $project, CoverProposal $proposal): string
     {
         $choice = "{$proposal->version}/{$proposal->option_id}";
-        $project->update(['status' => 'PROSES_LAYOUT']);
+        $project->proposals()->update(['is_approved' => false]);
+        $proposal->update(['is_approved' => true]);
+        $project->update([
+            'approved_cover_version' => $proposal->version,
+            'approved_cover_option' => $proposal->option_id,
+            'approved_cover_front_path' => $proposal->front_path,
+            'status' => 'PROSES_LAYOUT',
+        ]);
+
+        if (!$this->hasLocalStudio()) {
+            ProductionJob::create([
+                'project_id' => $project->id,
+                'job_type' => 'process_layout',
+                'payload' => [
+                    'choice' => $choice,
+                    'book_size' => $project->book_size ?: 'a5',
+                    'paper_type' => $project->paper_type ?: 'bookpaper55',
+                ],
+                'status' => 'queued',
+            ]);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Redaksi',
+                'action' => 'ANTREAN_TATA_LETAK',
+                'message' => "Instruksi tata letak isi buku, penyuntingan EYD V, sampul cetak full wrap, dan berkas ISBN Perpusnas (tema {$choice}) telah diteruskan ke Divisi Pracetak.",
+            ]);
+            return 'QUEUED';
+        }
 
         $args = [
             'cover-approve',
@@ -253,6 +331,27 @@ class FaqihAgentService
 
     public function injectIsbn(ManuscriptProject $project, string $type, string $code): string
     {
+        if (!$this->hasLocalStudio()) {
+            $project->update([
+                'publishing_type' => $type,
+                'isbn_code' => $code,
+                'status' => 'SIAP_CETAK',
+            ]);
+            ProductionJob::create([
+                'project_id' => $project->id,
+                'job_type' => 'inject_isbn',
+                'payload' => ['type' => $type, 'code' => $code],
+                'status' => 'queued',
+            ]);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Divisi Legalitas & ISBN',
+                'action' => 'ISBN_TERBIT',
+                'message' => "{$type} {$code} telah dicatat dan diteruskan ke Divisi Pracetak untuk pembaruan halaman hak cipta dan barcode sampul belakang.",
+            ]);
+            return 'QUEUED';
+        }
+
         $args = [
             'inject-isbn',
             '--project', $project->slug,

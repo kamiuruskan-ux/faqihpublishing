@@ -64,8 +64,12 @@
                             <td class="px-4 py-4 text-xs font-mono font-semibold text-slate-700">
                                 {{ $proj->isbn_code ?: 'Menunggu' }}
                             </td>
-                            <td class="px-6 py-4 text-right whitespace-nowrap">
+                            <td class="px-6 py-4 text-right whitespace-nowrap space-x-1.5">
                                 <a href="{{ route('admin.project.show', $proj) }}" class="inline-block px-4 py-2 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Kelola Produksi →</a>
+                                <form method="POST" action="{{ route('admin.project.delete', $proj) }}" onsubmit="return confirm('Hapus proyek naskah {{ addslashes($proj->title) }}?')" class="inline">
+                                    @csrf @method('DELETE')
+                                    <button class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold">Hapus</button>
+                                </form>
                             </td>
                         </tr>
                     @empty

@@ -223,6 +223,10 @@
                     </select>
                 </div>
                 <div>
+                    <label class="block font-bold text-navy-900 mb-1">Harga Cetak Khusus Penulis / Eks (Rp)</label>
+                    <input type="number" name="author_print_price_per_copy" min="5000" value="{{ $project->author_print_price_per_copy }}" placeholder="Contoh: 28000 (diatur sesuai tebal buku)" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200 font-bold text-navy-900">
+                </div>
+                <div>
                     <label class="block font-bold text-navy-900 mb-1">Vendor Percetakan</label>
                     <input type="text" name="vendor_name" value="{{ $project->vendor_name }}" placeholder="Percetakan Mitra" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200">
                 </div>

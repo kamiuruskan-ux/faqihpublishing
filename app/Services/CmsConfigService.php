@@ -61,6 +61,13 @@ class CmsConfigService
                 ['bankName' => 'Bank BRI', 'accountNumber' => '0112-01-002891-50-3', 'accountHolder' => 'CV Faqih Karya Publishing'],
                 ['bankName' => 'Bank Syariah Indonesia (BSI)', 'accountNumber' => '718-2930-112', 'accountHolder' => 'CV Faqih Karya Publishing'],
             ],
+            'testimonials' => [
+                ['name' => 'Dr. Hendra Wijaya, M.Ag.', 'role' => 'Dosen & Penulis Buku Ajar', 'quote' => 'Proses pengurusan ISBN resmi di Faqih Publishing sangat cepat dan transparan. Layouter-nya sangat memahami standar tata letak akademik. Sangat membantu pengumpulan KUM dosen!', 'rating' => 5],
+                ['name' => 'Tasyah Lestari Amelia, M.Pd.', 'role' => 'Penulis Buku Sujud yang Menuntun', 'quote' => 'Sangat puas dengan kualitas cetakan bookpaper dan finishing sampulnya. Royalti 100% dari penjualan mandiri dicatat rapi dan ditransfer tepat waktu setiap bulan.', 'rating' => 5],
+                ['name' => 'Tim Redaksi & Praktisi', 'role' => 'Penulis Buku Best Seller', 'quote' => 'Tim redaksi Faqih Publishing komunikatif sekali. Draf naskah dibimbing dari awal penyuntingan EYD V hingga tayang di etalase website, Shopee & Tokopedia.', 'rating' => 5],
+            ],
+            'templateStatementPath' => null,
+            'templateStatementName' => null,
         ];
     }
 

@@ -58,12 +58,12 @@
         .reveal-delay-3 { transition-delay: 240ms; }
         .reveal-delay-4 { transition-delay: 320ms; }
 
-        /* Transisi Pindah Tab Halus */
+        /* Transisi Pindah Tab Halus (tanpa transform agar position:fixed modal tidak terpotong!) */
         @keyframes tabPanelEnter {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
-        .tab-enter { animation: tabPanelEnter 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .tab-enter { animation: tabPanelEnter 260ms ease-out forwards; }
 
         /* Transisi Popup Modal Elegan */
         @keyframes modalReveal {
@@ -275,6 +275,12 @@
             } else {
                 reveals.forEach(el => el.classList.add('is-visible'));
             }
+            // 3. Teleport semua Popup Modal ke document.body agar selalu 100% center & full-viewport (tidak pernah terpotong container!)
+            document.querySelectorAll('[id^="modal-"]').forEach(modal => {
+                if (modal.parentElement !== document.body) {
+                    document.body.appendChild(modal);
+                }
+            });
         });
     </script>
 </body>

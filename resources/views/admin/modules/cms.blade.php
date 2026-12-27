@@ -24,6 +24,7 @@
         @csrf
         <input type="hidden" name="nav_menu_json" id="cms-nav-json" value='@json($cms["navMenuItems"] ?? [])'>
         <input type="hidden" name="features_json" id="cms-features-json" value='@json($cms["featuresList"] ?? [])'>
+        <input type="hidden" name="testimonials_json" id="cms-testimonials-json" value='@json($cms["testimonials"] ?? [])'>
 
         <!-- 1. Live Slogans & Teks Landing Page -->
         <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-xs space-y-4">
@@ -145,7 +146,7 @@
             </div>
 
             <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4 text-xs">
-                <h3 class="font-bold text-sm text-navy-900 border-b border-ivory-100 pb-3">5. Rekening Bank Resmi, Harga Cetak Penulis & Default SLA</h3>
+                <h3 class="font-bold text-sm text-navy-900 border-b border-ivory-100 pb-3">5. Rekening Bank Resmi &amp; Default SLA</h3>
                 <div class="space-y-2.5">
                     @foreach(($cms['officialBankAccounts'] ?? []) as $bank)
                         <div class="grid grid-cols-3 gap-2">
@@ -155,11 +156,7 @@
                         </div>
                     @endforeach
                 </div>
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-ivory-100">
-                    <div class="col-span-2 sm:col-span-1">
-                        <label class="block font-bold text-navy-900 mb-1">Harga Cetak/Eks</label>
-                        <input type="number" name="defaultAuthorPrintPrice" value="{{ $cms['defaultAuthorPrintPrice'] ?? 25000 }}" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 font-bold">
-                    </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ivory-100">
                     <div>
                         <label class="block font-bold text-navy-900 mb-1">SLA Cover (Hr)</label>
                         <input type="number" name="slaCoverDays" value="{{ $cms['slaCoverDays'] ?? 3 }}" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200">
@@ -177,6 +174,7 @@
                         <input type="number" name="slaCetakDays" value="{{ $cms['slaCetakDays'] ?? 7 }}" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200">
                     </div>
                 </div>
+                <p class="text-[11px] text-slate-500">Catatan: Harga cetak khusus penulis diatur secara spesifik di halaman produksi masing-masing naskah (karena ketebalan &amp; spesifikasi tiap buku berbeda).</p>
             </div>
         </div>
 
@@ -211,44 +209,112 @@
             </div>
             <div class="pt-2">
                 <button type="submit" class="px-6 py-3 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold text-xs transition shadow">
-                    💾 Simpan Seluruh Perubahan CMS Website
+                    Simpan Seluruh Perubahan CMS Website
+                </button>
+            </div>
+        </div>
+
+        <!-- 7. Edit Testimoni "Kata Para Penulis" di Beranda -->
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4 text-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-ivory-100 pb-3">
+                <div>
+                    <h3 class="font-bold text-sm text-navy-900">7. Kata Para Penulis (Testimoni Beranda)</h3>
+                    <p class="text-slate-500 mt-0.5">Ubah, tambah, atau hapus testimoni penulis yang tampil di halaman depan website.</p>
+                </div>
+                <button type="button" onclick="window._cmsAddTesti()" class="px-4 py-2 rounded-xl bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-600 font-bold transition">+ Tambah Testimoni</button>
+            </div>
+            <div id="cms-testimonials-list" class="space-y-3"></div>
+            <div class="pt-2">
+                <button type="submit" class="px-6 py-3 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold text-xs transition shadow">
+                    Simpan Perubahan Testimoni &amp; CMS
                 </button>
             </div>
         </div>
     </form>
+
+    <!-- 8. Upload Template Resmi Surat Pernyataan Keaslian Karya -->
+    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4 text-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ivory-100 pb-3">
+            <div>
+                <h3 class="font-bold text-sm text-navy-900">8. Template Surat Pernyataan Keaslian Karya (Perpusnas RI)</h3>
+                <p class="text-slate-500 mt-0.5">Unggah file template resmi (.docx / .pdf) agar seluruh penulis dapat langsung mengunduhnya dari Portal Penulis.</p>
+            </div>
+            <a href="{{ route('template.statement.download') }}" class="px-4 py-2 rounded-xl border border-ivory-200 bg-ivory-50 hover:bg-ivory-100 text-navy-900 font-bold whitespace-nowrap">
+                ⬇ Unduh Template Aktif {{ !empty($cms['templateStatementName']) ? '(' . $cms['templateStatementName'] . ')' : '(Bawaan)' }}
+            </a>
+        </div>
+        <form method="POST" action="{{ route('admin.template.statement.upload') }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+            @csrf
+            <div class="flex-1">
+                <label class="block font-bold text-navy-900 mb-1">Upload File Template Baru (.docx / .pdf)</label>
+                <input type="file" name="template_file" required accept=".docx,.doc,.pdf" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50">
+            </div>
+            <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Unggah Template Resmi</button>
+        </form>
+    </div>
 </div>
 
 <script>
 (() => {
     const navInput = document.getElementById('cms-nav-json');
     const navList = document.getElementById('cms-nav-list');
-    if (!navInput || !navList) return;
-    let items = [];
-    try { items = JSON.parse(navInput.value || '[]'); } catch { items = []; }
+    if (navInput && navList) {
+        let items = [];
+        try { items = JSON.parse(navInput.value || '[]'); } catch { items = []; }
 
-    function renderNav() {
-        navInput.value = JSON.stringify(items);
-        navList.innerHTML = items.map((item, idx) => `
-            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-ivory-50 border border-ivory-200 text-xs">
-                <div class="flex items-center gap-2 flex-1">
-                    <input type="checkbox" ${item.enabled ? 'checked' : ''} onchange="window._cmsToggleNav(${idx}, this.checked)" class="w-4 h-4">
-                    <input type="text" value="${(item.label || '').replace(/"/g, '&quot;')}" oninput="window._cmsLabelNav(${idx}, this.value)" class="px-2.5 py-1 rounded-lg border border-ivory-200 bg-white font-bold text-navy-900 flex-1">
+        function renderNav() {
+            navInput.value = JSON.stringify(items);
+            navList.innerHTML = items.map((item, idx) => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-ivory-50 border border-ivory-200 text-xs">
+                    <div class="flex items-center gap-2 flex-1">
+                        <input type="checkbox" ${item.enabled ? 'checked' : ''} onchange="window._cmsToggleNav(${idx}, this.checked)" class="w-4 h-4">
+                        <input type="text" value="${(item.label || '').replace(/"/g, '&quot;')}" oninput="window._cmsLabelNav(${idx}, this.value)" class="px-2.5 py-1 rounded-lg border border-ivory-200 bg-white font-bold text-navy-900 flex-1">
+                    </div>
+                    <div class="flex gap-1">
+                        <button type="button" onclick="window._cmsMoveNav(${idx}, -1)" class="px-2 py-1 rounded-lg bg-white border border-ivory-200 hover:bg-ivory-100 font-bold">▲</button>
+                        <button type="button" onclick="window._cmsMoveNav(${idx}, 1)" class="px-2 py-1 rounded-lg bg-white border border-ivory-200 hover:bg-ivory-100 font-bold">▼</button>
+                    </div>
                 </div>
-                <div class="flex gap-1">
-                    <button type="button" onclick="window._cmsMoveNav(${idx}, -1)" class="px-2 py-1 rounded-lg bg-white border border-ivory-200 hover:bg-ivory-100 font-bold">▲</button>
-                    <button type="button" onclick="window._cmsMoveNav(${idx}, 1)" class="px-2 py-1 rounded-lg bg-white border border-ivory-200 hover:bg-ivory-100 font-bold">▼</button>
-                </div>
-            </div>
-        `).join('');
-    }
-    window._cmsToggleNav = (i, checked) => { items[i].enabled = checked; renderNav(); };
-    window._cmsLabelNav = (i, val) => { items[i].label = val; navInput.value = JSON.stringify(items); };
-    window._cmsMoveNav = (i, delta) => {
-        const j = i + delta;
-        if (j < 0 || j >= items.length) return;
-        [items[i], items[j]] = [items[j], items[i]];
+            `).join('');
+        }
+        window._cmsToggleNav = (i, checked) => { items[i].enabled = checked; renderNav(); };
+        window._cmsLabelNav = (i, val) => { items[i].label = val; navInput.value = JSON.stringify(items); };
+        window._cmsMoveNav = (i, delta) => {
+            const j = i + delta;
+            if (j < 0 || j >= items.length) return;
+            [items[i], items[j]] = [items[j], items[i]];
+            renderNav();
+        };
         renderNav();
-    };
-    renderNav();
+    }
+
+    // Editor Testimoni "Kata Para Penulis"
+    const tInput = document.getElementById('cms-testimonials-json');
+    const tList = document.getElementById('cms-testimonials-list');
+    if (tInput && tList) {
+        let testis = [];
+        try { testis = JSON.parse(tInput.value || '[]'); } catch { testis = []; }
+
+        function renderTestis() {
+            tInput.value = JSON.stringify(testis);
+            tList.innerHTML = testis.map((t, idx) => `
+                <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-navy-900">Testimoni #${idx + 1}</span>
+                        <button type="button" onclick="window._cmsDelTesti(${idx})" class="text-rose-600 font-bold hover:underline">Hapus</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input type="text" value="${(t.name || '').replace(/"/g, '&quot;')}" oninput="window._cmsEditTesti(${idx}, 'name', this.value)" placeholder="Nama Penulis" class="px-3 py-2 rounded-xl border border-ivory-200 bg-white font-bold">
+                        <input type="text" value="${(t.role || '').replace(/"/g, '&quot;')}" oninput="window._cmsEditTesti(${idx}, 'role', this.value)" placeholder="Profesi / Judul Buku" class="px-3 py-2 rounded-xl border border-ivory-200 bg-white">
+                    </div>
+                    <textarea rows="2" oninput="window._cmsEditTesti(${idx}, 'quote', this.value)" placeholder="Kutipan testimoni penulis..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white">${(t.quote || '').replace(/</g, '&lt;')}</textarea>
+                </div>
+            `).join('');
+        }
+        window._cmsEditTesti = (i, key, val) => { testis[i][key] = val; tInput.value = JSON.stringify(testis); };
+        window._cmsAddTesti = () => { testis.push({ name: '', role: 'Penulis Faqih Publishing', quote: '', rating: 5 }); renderTestis(); };
+        window._cmsDelTesti = (i) => { testis.splice(i, 1); renderTestis(); };
+        renderTestis();
+    }
 })();
 </script>

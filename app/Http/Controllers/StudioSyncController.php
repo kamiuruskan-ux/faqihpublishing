@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CoverProposal;
+use App\Models\ManuscriptProject;
+use App\Models\ProductionJob;
+use App\Models\ProjectLog;
+use Illuminate\Http\Request;
+
+class StudioSyncController extends Controller
+{
+    protected function authorizeBridge(Request $request): void
+    {
+        $configured = (string) env('STUDIO_SYNC_TOKEN', config('app.key'));
+        $provided = (string) ($request->bearerToken() ?: $request->header('X-Studio-Token', ''));
+        abort_unless($configured !== '' && hash_equals($configured, $provided), 401, 'Unauthorized studio bridge.');
+    }
+
+    public function pendingJobs(Request $request)
+    {
+        $this->authorizeBridge($request);
+
+        $jobs = ProductionJob::with('project')
+            ->where('status', 'queued')
+            ->orderBy('id')
+            ->take(5)
+            ->get()
+            ->map(function (ProductionJob $j) {
+                $p = $j->project;
+                return [
+                    'id' => $j->id,
+                    'job_type' => $j->job_type,
+                    'payload' => $j->payload ?? [],
+                    'project' => $p ? [
+                        'id' => $p->id,
+                        'slug' => $p->slug,
+                        'title' => $p->title,
+                        'author_name' => $p->author_name,
+                        'genre' => $p->genre,
+                        'book_size' => $p->book_size,
+                        'publishing_type' => $p->publishing_type,
+                        'edition' => $p->edition,
+                        'publish_year' => $p->publish_year,
+                        'isbn_code' => $p->isbn_code,
+                        'has_manuscript' => (bool) ($p->manuscript_docx_path && file_exists($p->manuscript_docx_path)),
+                        'manuscript_url' => route('studio.sync.manuscript', $p),
+                    ] : null,
+                ];
+            });
+
+        return response()->json(['jobs' => $jobs]);
+    }
+
+    public function claimJob(Request $request, ProductionJob $job)
+    {
+        $this->authorizeBridge($request);
+        $job->update(['status' => 'processing', 'started_at' => now()]);
+        return response()->json(['ok' => true, 'job_id' => $job->id]);
+    }
+
+    public function downloadManuscript(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeBridge($request);
+        abort_unless($project->manuscript_docx_path && file_exists($project->manuscript_docx_path), 404);
+        return response()->download($project->manuscript_docx_path);
+    }
+
+    public function uploadJobResult(Request $request, ProductionJob $job)
+    {
+        $this->authorizeBridge($request);
+        $project = $job->project;
+        abort_unless($project, 404);
+
+        $baseDir = storage_path('app/studio_outputs/' . $project->slug);
+        if (!is_dir($baseDir)) mkdir($baseDir, 0755, true);
+
+        $saveUploaded = function (string $field, string $subPath) use ($request, $baseDir): ?string {
+            if (!$request->hasFile($field)) return null;
+            $dir = $baseDir . DIRECTORY_SEPARATOR . dirname($subPath);
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $dest = $baseDir . DIRECTORY_SEPARATOR . $subPath;
+            $request->file($field)->move(dirname($dest), basename($dest));
+            return $dest;
+        };
+
+        // 1. Terima Opsi Desain Sampul (propose_covers / revise_cover)
+        if ($request->filled('proposals_json')) {
+            $proposals = json_decode((string) $request->input('proposals_json'), true) ?: [];
+            foreach ($proposals as $idx => $prop) {
+                $ver = $prop['version'] ?? 'v1';
+                $opt = $prop['option_id'] ?? ('option-' . ($idx + 1));
+                $frontPath = $saveUploaded("front_{$idx}", "covers/{$ver}/{$opt}/front_cover.png");
+                $mockupPath = $saveUploaded("mockup_{$idx}", "covers/{$ver}/{$opt}/mockup_3d.png");
+                $photoPath = $saveUploaded("photo_{$idx}", "covers/{$ver}/{$opt}/mockup_photo.png");
+
+                CoverProposal::updateOrCreate(
+                    ['project_id' => $project->id, 'version' => $ver, 'option_id' => $opt],
+                    [
+                        'design_language' => $prop['design_language'] ?? strtoupper($opt),
+                        'name' => $prop['name'] ?? "Opsi {$opt}",
+                        'mood' => $prop['mood'] ?? '',
+                        'revision_notes' => $prop['revision_notes'] ?? null,
+                        'front_path' => $frontPath ?: null,
+                        'mockup_path' => $mockupPath ?: null,
+                        'mockup_photo_path' => $photoPath ?: null,
+                    ]
+                );
+            }
+            $project->update([
+                'status' => 'MENUNGGU_PILIHAN_PENULIS',
+                'pending_revision_notes' => null,
+            ]);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Desain Redaksi',
+                'action' => 'DESAIN_COVER_SELESAI',
+                'message' => 'Konsep desain sampul beserta Mockup 3D Katalog & Foto Studio telah siap ditinjau di Portal Penulis.',
+            ]);
+        }
+
+        // 2. Terima Berkas Layout, Pracetak, Perpusnas & ISBN
+        $fileMap = [
+            'preview_pdf' => ['col' => 'preview_pdf_path', 'dest' => 'output/preview_watermark.pdf'],
+            'clean_pdf' => ['col' => 'clean_pdf_path', 'dest' => 'output/siap_cetak.pdf'],
+            'clean_docx' => ['col' => 'clean_docx_path', 'dest' => 'output/siap_cetak.docx'],
+            'fullwrap' => ['col' => 'fullwrap_cover_path', 'dest' => 'output/cover_fullwrap.png'],
+            'perpusnas_prelim' => ['col' => 'perpusnas_prelim_pdf', 'dest' => 'perpusnas/01_preliminaries.pdf'],
+            'perpusnas_dummy' => ['col' => 'perpusnas_dummy_pdf', 'dest' => 'perpusnas/02_dummy.pdf'],
+            'perpusnas_surat' => ['col' => 'perpusnas_surat_docx', 'dest' => 'perpusnas/04_surat_keaslian.docx'],
+            'perpusnas_metadata' => ['col' => 'perpusnas_metadata_md', 'dest' => 'perpusnas/05_metadata.md'],
+            'perpusnas_audit' => ['col' => 'perpusnas_audit_md', 'dest' => 'perpusnas/06_audit.md'],
+            'qc_report' => ['col' => 'qc_report_md', 'dest' => 'output/laporan_qc.md'],
+            'proofreading_report' => ['col' => 'proofreading_report_md', 'dest' => 'output/laporan_proofreading.md'],
+        ];
+
+        $projUpdates = [];
+        foreach ($fileMap as $field => $cfg) {
+            $saved = $saveUploaded($field, $cfg['dest']);
+            if ($saved) {
+                $projUpdates[$cfg['col']] = $saved;
+            }
+        }
+        foreach (['actual_pages', 'kolasi', 'spine_mm', 'qc_verdict', 'perpusnas_verdict', 'isbn_code'] as $meta) {
+            if ($request->filled($meta)) {
+                $projUpdates[$meta] = $request->input($meta);
+            }
+        }
+        if ($request->filled('next_status')) {
+            $projUpdates['status'] = $request->input('next_status');
+        } elseif (!empty($projUpdates) && !$request->filled('proposals_json')) {
+            $projUpdates['status'] = $job->job_type === 'inject_isbn' ? 'SIAP_CETAK' : 'MENUNGGU_APPROVAL_NASKAH';
+        }
+        if (!empty($projUpdates)) {
+            $project->update($projUpdates);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Pracetak & Redaksi',
+                'action' => strtoupper($job->job_type) . '_SELESAI',
+                'message' => $request->input('summary_message', 'Berkas pracetak & tata letak berhasil diperbarui dan siap ditinjau.'),
+            ]);
+        }
+
+        $job->update([
+            'status' => $request->input('status', 'completed'),
+            'result_message' => $request->input('summary_message', 'Selesai diproses.'),
+            'completed_at' => now(),
+        ]);
+
+        return response()->json(['ok' => true, 'project_status' => $project->fresh()->status]);
+    }
+}

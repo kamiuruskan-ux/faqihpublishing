@@ -40,15 +40,18 @@ class FaqihPublishingTest extends TestCase
             ->assertDontSee('Akses 3 Peran Pengujian')
             ->assertDontSee('FaqihSuper2026!');
 
-        // Beranda lengkap: Showcase Best Seller & Terbaru Bulan Ini + ISBN vs QRCBN, Simulasi Cetak, Testimoni, FAQ
+        // Beranda elegan & bersih (tanpa Standar Legalitas, Paket, & Kalkulator di Beranda; Best Seller & Testimoni CMS tetap tampil)
         $this->get('/')
             ->assertSee('Best Seller')
             ->assertSee('Transisi Otomatis')
             ->assertDontSee('Alur Penerbitan Terpadu')
-            ->assertSee('Perbandingan Legalitas: ISBN vs QRCBN')
-            ->assertSee('Simulasi Biaya Cetak')
+            ->assertDontSee('Perbandingan Legalitas: ISBN vs QRCBN')
+            ->assertDontSee('Simulasi Biaya Cetak')
             ->assertSee('Kata Para Penulis Kami')
             ->assertSee('Pertanyaan yang Sering Diajukan (FAQ)');
+
+        // Unduh Template Surat Pernyataan Keaslian Karya
+        $this->get('/unduh-template-surat')->assertStatus(200);
 
         // Pesan Langsung dari Website (Toko Buku Online)
         $book = Book::where('slug', 'sujud-yang-menuntun')->firstOrFail();
@@ -132,7 +135,7 @@ class FaqihPublishingTest extends TestCase
         $superAdmin = User::where('email', 'superadmin@faqihpublishing.com')->firstOrFail();
         $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
 
-        // Super Admin melihat semua modul termasuk Manajemen User
+        // Super Admin melihat semua modul termasuk Manajemen User (dan Database & Migrasi sudah dihapus dari tab)
         $this->actingAs($superAdmin)->get('/admin')
             ->assertStatus(200)
             ->assertSee('Edit CMS')
@@ -142,10 +145,15 @@ class FaqihPublishingTest extends TestCase
             ->assertSee('Saluran Jual')
             ->assertSee('Artikel & Blog')
             ->assertSee('Manajemen User')
-            ->assertSee('Database & Migrasi')
+            ->assertDontSee('Database & Migrasi')
             ->assertSee('Laba Rugi (P&L)')
             ->assertSee('Pengeluaran (OpEx)')
+            ->assertSee('Kata Para Penulis (Testimoni Beranda)')
             ->assertSee('Impor Data dari Naskah Penulis');
+
+        // Studio Sync Bridge API (terproteksi token)
+        $this->getJson('/api/studio-sync/pending')->assertStatus(401);
+        $this->withToken(config('app.key'))->getJson('/api/studio-sync/pending')->assertStatus(200)->assertJsonStructure(['jobs']);
 
         // Super Admin CRUD Manajemen User (Tambah, Reset Sandi, Hapus)
         $this->actingAs($superAdmin)->post('/admin/akun', [
@@ -296,8 +304,19 @@ class FaqihPublishingTest extends TestCase
         ])->assertSessionHas('success');
 
         $royalty = RoyaltyRecord::where('book_title', 'Metodologi Riset Hukum')->firstOrFail();
-        $this->actingAs($admin)->post("/admin/royalti/{$royalty->id}/paid")->assertSessionHas('success');
+        $this->actingAs($admin)->post("/admin/royalti/{$royalty->id}/update", [
+            'book_title' => 'Metodologi Riset Hukum Edisi 2',
+            'author_name' => 'Dr. Ahmad Fauzi',
+            'channel' => 'Tokopedia',
+            'copies_sold' => 25,
+            'unit_price' => 95000,
+            'royalty_percent' => 15,
+            'payout_status' => 'Paid',
+        ])->assertSessionHas('success');
         $this->assertEquals('Paid', $royalty->fresh()->payout_status);
+        $this->assertEquals('Metodologi Riset Hukum Edisi 2', $royalty->fresh()->book_title);
+        $this->actingAs($admin)->delete("/admin/royalti/{$royalty->id}")->assertSessionHas('success');
+        $this->assertDatabaseMissing('royalty_records', ['id' => $royalty->id]);
     }
 
     public function test_firebase_migration_command_imports_backup_idempotently(): void

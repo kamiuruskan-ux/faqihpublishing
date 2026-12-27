@@ -221,6 +221,42 @@ class PublicController extends Controller
         return view('public.about', compact('booksCount', 'packages'));
     }
 
+    public function downloadStatementTemplate()
+    {
+        $path = \App\Models\SiteSetting::getValue('templateStatementPath');
+        $name = \App\Models\SiteSetting::getValue('templateStatementName', 'Template_Surat_Pernyataan_Keaslian_Karya.docx');
+        if ($path && file_exists($path)) {
+            return response()->download($path, $name);
+        }
+
+        // Fallback otomatis jika admin belum mengunggah file kustom: buat dokumen Word (.doc) resmi siap pakai
+        $html = "<html><head><meta charset='UTF-8'></head><body style='font-family:Times New Roman,serif;line-height:1.6;padding:30px;'>"
+            . "<h2 style='text-align:center;'>SURAT PERNYATAAN KEASLIAN KARYA</h2>"
+            . "<p>Yang bertanda tangan di bawah ini:</p>"
+            . "<p>Nama Lengkap : ............................................................<br>"
+            . "NIK / Identitas : ............................................................<br>"
+            . "Alamat : ............................................................<br>"
+            . "No. WhatsApp / Email : ............................................................</p>"
+            . "<p>Dengan ini menyatakan dengan sesungguhnya bahwa naskah buku berjudul:</p>"
+            . "<p><strong>\"................................................................................\"</strong></p>"
+            . "<p>adalah benar-benar hasil karya asli saya sendiri, bukan merupakan hasil plagiasi, tidak melanggar hak cipta pihak lain, dan tidak sedang dalam proses penerbitan di penerbit lain. Saya memberikan persetujuan kepada <strong>CV. Faqih Karya Publishing</strong> untuk mengurus legalitas ISBN di Perpustakaan Nasional RI dan menerbitkan naskah tersebut.</p>"
+            . "<p>Demikian surat pernyataan ini saya buat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>"
+            . "<br><p style='text-align:right;'>......................, ...................... " . date('Y') . "<br><br><em>(Materai Rp10.000 &amp; Tanda Tangan)</em><br><br><br>( ........................................ )</p>"
+            . "</body></html>";
+
+        return response($html, 200, [
+            'Content-Type' => 'application/msword; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="Template_Surat_Pernyataan_Keaslian_FaqihPublishing.doc"',
+        ]);
+    }
+
+    public function serveBookOrderReceipt(BookOrder $order)
+    {
+        abort_unless(Auth::check() && Auth::user()->isAdmin(), 403);
+        abort_unless($order->receipt_path && file_exists($order->receipt_path), 404);
+        return response()->file($order->receipt_path);
+    }
+
     public function submitForm()
     {
         $packages = PublishingPackage::orderBy('sort_order')->get();

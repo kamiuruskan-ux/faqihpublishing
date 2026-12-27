@@ -201,14 +201,17 @@ class AuthorPortalController extends Controller
     public function storePrintOrder(Request $request, ManuscriptProject $project)
     {
         $this->authorizeProject($project);
+        if (!$project->author_print_price_per_copy || $project->author_print_price_per_copy < 1000) {
+            return back()->with('error', 'Harga cetak khusus penulis untuk buku ini belum ditetapkan oleh Tim Redaksi. Silakan hubungi Redaksi via Chat untuk penetapan harga sesuai ketebalan halaman.');
+        }
+
         $data = $request->validate([
             'copies' => 'required|integer|min:1|max:5000',
             'shipping_address' => 'nullable|string|max:500',
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
         ]);
 
-        $cms = CmsConfigService::all();
-        $unitPrice = $project->author_print_price_per_copy ?: (int) ($cms['defaultAuthorPrintPrice'] ?? 25000);
+        $unitPrice = (int) $project->author_print_price_per_copy;
         $total = $unitPrice * $data['copies'];
         $receiptPath = $project->author_print_order_receipt_path;
 

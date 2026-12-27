@@ -1,9 +1,22 @@
 <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-xs space-y-5">
-    <div>
-        <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Divisi Legalitas & Perpustakaan Nasional RI</span>
-        <h2 class="font-display text-2xl font-bold text-navy-900">Pusat Pengajuan ISBN / QRCBN & Berkas Perpusnas</h2>
-        <p class="text-xs text-slate-500 mt-1">Unduh lampiran preliminaries, dummy lengkap, surat pernyataan keaslian, dan pasang nomor ISBN 1-klik ke naskah & barcode sampul.</p>
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Divisi Legalitas &amp; Perpustakaan Nasional RI</span>
+            <h2 class="font-display text-2xl font-bold text-navy-900">Pusat Pengajuan ISBN / QRCBN &amp; Berkas Perpusnas</h2>
+            <p class="text-xs text-slate-500 mt-1">Unduh lampiran preliminaries, dummy lengkap, surat pernyataan keaslian, dan pasang nomor ISBN 1-klik ke naskah &amp; barcode sampul.</p>
+        </div>
+        <a href="{{ route('template.statement.download') }}" class="px-4 py-2 rounded-xl border border-ivory-200 bg-ivory-50 hover:bg-ivory-100 text-navy-900 text-xs font-bold whitespace-nowrap">⬇ Unduh Template Surat Aktif</a>
     </div>
+
+    <!-- Upload Template Surat Pernyataan Keaslian Karya (Admin & Super Admin) -->
+    <form method="POST" action="{{ route('admin.template.statement.upload') }}" enctype="multipart/form-data" class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end text-xs">
+        @csrf
+        <div class="flex-1">
+            <label class="block font-bold text-navy-900 mb-1">Unggah / Perbarui Template Surat Pernyataan Keaslian Karya (.docx / .pdf)</label>
+            <input type="file" name="template_file" required accept=".docx,.doc,.pdf" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white">
+        </div>
+        <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Unggah Template untuk Penulis</button>
+    </form>
 
     <div class="space-y-4">
         @foreach($projects as $proj)
