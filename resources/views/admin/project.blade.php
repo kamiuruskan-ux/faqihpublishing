@@ -36,6 +36,77 @@
         </div>
     </div>
 
+    @if(!$hasManuscript)
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+                <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+                </span>
+                <div>
+                    <div class="text-xs font-extrabold text-amber-900">Berkas Naskah (.docx) Belum Terlampir pada Proyek Ini</div>
+                    <p class="text-[11px] text-amber-800 mt-0.5">Proyek hasil migrasi atau input cepat membutuhkan file naskah Word (.docx) agar Tim Desain & Pracetak dapat membuat sampul dan tata letak isi.</p>
+                </div>
+            </div>
+            <form method="POST" action="{{ route('admin.project.upload-manuscript', $project) }}" enctype="multipart/form-data" class="flex items-center gap-2 shrink-0">
+                @csrf
+                <input type="file" name="manuscript" accept=".docx" required class="text-xs bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 max-w-[220px]">
+                <button class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold whitespace-nowrap">Unggah .docx</button>
+            </form>
+        </div>
+    @endif
+
+    @if($latestJob && (in_array($latestJob->status, ['queued', 'processing', 'failed']) || ($latestJob->status === 'completed' && $latestJob->completed_at && $latestJob->completed_at->gt(now()->subMinutes(15)))))
+        @php
+            $jobLabel = match ($latestJob->job_type) {
+                'propose_covers' => 'Perancangan 3 Konsep Desain Sampul & Mockup',
+                'revise_cover' => 'Revisi Desain Sampul Versi Baru',
+                'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
+                'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
+                default => 'Produksi Studio Redaksi',
+            };
+        @endphp
+        <div id="live-studio-banner" data-status="{{ $latestJob->status }}" data-job-id="{{ $latestJob->id }}"
+             class="rounded-2xl p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 {{ $latestJob->status === 'processing' ? 'bg-emerald-50 border-emerald-200' : ($latestJob->status === 'queued' ? 'bg-amber-50 border-amber-200' : ($latestJob->status === 'failed' ? 'bg-rose-50 border-rose-200' : 'bg-ivory-50 border-ivory-200')) }}">
+            <div class="flex items-center gap-3.5">
+                <div id="live-studio-icon" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 {{ $latestJob->status === 'processing' ? 'bg-emerald-600 text-white' : ($latestJob->status === 'queued' ? 'bg-amber-500 text-white' : ($latestJob->status === 'failed' ? 'bg-rose-600 text-white' : 'bg-navy-900 text-gold-400')) }}">
+                    @if($latestJob->status === 'processing')
+                        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path></svg>
+                    @elseif($latestJob->status === 'queued')
+                        <span class="w-3 h-3 rounded-full bg-white animate-ping"></span>
+                    @elseif($latestJob->status === 'failed')
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    @else
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+                    @endif
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="live-studio-badge" class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full {{ $latestJob->status === 'processing' ? 'bg-emerald-600 text-white' : ($latestJob->status === 'queued' ? 'bg-amber-500 text-white' : ($latestJob->status === 'failed' ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-800')) }}">
+                            {{ $latestJob->status === 'processing' ? 'Sedang Dikerjakan' : ($latestJob->status === 'queued' ? 'Dalam Antrean Studio' : ($latestJob->status === 'failed' ? 'Perlu Perhatian' : 'Selesai Diproses')) }}
+                        </span>
+                        <span class="text-xs font-extrabold text-navy-900">{{ $jobLabel }}</span>
+                    </div>
+                    <p id="live-studio-desc" class="text-xs text-slate-600 mt-1">
+                        @if($latestJob->status === 'processing')
+                            Tim Desain & Pracetak sedang memproses berkas sejak pukul {{ $latestJob->started_at?->format('H:i:s') ?? '-' }}. Halaman akan memuat ulang otomatis begitu hasil siap.
+                        @elseif($latestJob->status === 'queued')
+                            Masuk antrean pada pukul {{ $latestJob->created_at?->format('H:i:s') ?? '-' }}. Menunggu giliran pengerjaan Tim Desain & Pracetak (otomatis diperbarui setiap 5 detik).
+                        @elseif($latestJob->status === 'failed')
+                            {{ $latestJob->result_message ?: 'Terjadi kendala saat pemrosesan. Pastikan berkas naskah (.docx) tersedia dan coba kembali.' }}
+                        @else
+                            {{ $latestJob->result_message ?: 'Hasil produksi berhasil diperbarui.' }} (Selesai pukul {{ $latestJob->completed_at?->format('H:i:s') ?? '-' }})
+                        @endif
+                    </p>
+                </div>
+            </div>
+            <div class="text-[11px] font-semibold text-slate-500 whitespace-nowrap" id="live-studio-pulse">
+                @if(in_array($latestJob->status, ['queued', 'processing']))
+                    Memantau progres langsung...
+                @endif
+            </div>
+        </div>
+    @endif
+
     <!-- GALERI SAMPUL & PANEL REVISI SAMPUL (KHUSUS ADMIN) -->
     <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-sm space-y-6">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -416,5 +487,38 @@ function switchAdminCover(proposalId, kind, url, btn) {
     btn.classList.remove('bg-ivory-100', 'text-slate-600');
     btn.classList.add('bg-navy-900', 'text-white');
 }
+
+(function initLiveStudioMonitor() {
+    const banner = document.getElementById('live-studio-banner');
+    if (!banner) return;
+    let currentStatus = banner.dataset.status;
+    if (currentStatus !== 'queued' && currentStatus !== 'processing') return;
+
+    const statusUrl = @json(route('admin.project.production-status', $project));
+    const timer = setInterval(async () => {
+        try {
+            const resp = await fetch(statusUrl, { headers: { Accept: 'application/json' } });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data.has_job) return;
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                clearInterval(timer);
+                window.location.reload();
+                return;
+            }
+            if (data.status !== currentStatus) {
+                currentStatus = data.status;
+                window.location.reload();
+            } else {
+                const pulse = document.getElementById('live-studio-pulse');
+                if (pulse) {
+                    const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+                    pulse.textContent = (data.status === 'processing' ? 'Sedang dikerjakan' : 'Menunggu antrean') + ' • dicek ' + now;
+                }
+            }
+        } catch (e) {}
+    }, 5000);
+})();
 </script>
 @endsection

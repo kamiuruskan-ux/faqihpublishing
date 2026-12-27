@@ -98,6 +98,16 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->showProject($project);
         })->name('project.show');
 
+        Route::get('/proyek/{project}/status-produksi', function (ManuscriptProject $project) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->productionStatus($project);
+        })->name('project.production-status');
+
+        Route::post('/proyek/{project}/unggah-naskah', function (Request $req, ManuscriptProject $project) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->uploadManuscript($req, $project);
+        })->name('project.upload-manuscript');
+
         Route::post('/proyek/{project}/propose-covers', function (ManuscriptProject $project, FaqihAgentService $agent) use ($adminOnly) {
             $adminOnly();
             return app(AdminController::class)->runProposeCovers($project, $agent);

@@ -56,6 +56,21 @@ class StudioSyncController extends Controller
     {
         $this->authorizeBridge($request);
         $job->update(['status' => 'processing', 'started_at' => now()]);
+        if ($job->project) {
+            $label = match ($job->job_type) {
+                'propose_covers' => 'perancangan 3 opsi desain sampul & mockup',
+                'revise_cover' => 'revisi desain sampul versi terbaru',
+                'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
+                'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
+                default => 'tahap produksi pracetak',
+            };
+            ProjectLog::create([
+                'project_id' => $job->project->id,
+                'actor' => 'Tim Desain & Pracetak',
+                'action' => 'SEDANG_DIPROSES',
+                'message' => "Tim sedang mengerjakan {$label}.",
+            ]);
+        }
         return response()->json(['ok' => true, 'job_id' => $job->id]);
     }
 
@@ -161,9 +176,21 @@ class StudioSyncController extends Controller
             ]);
         }
 
+        $finalStatus = $request->input('status', 'completed');
+        $summaryMsg = $request->input('summary_message', 'Selesai diproses.');
+
+        if ($finalStatus === 'failed') {
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Desain & Pracetak',
+                'action' => 'PROSES_TERKENDALA',
+                'message' => 'Proses belum dapat diselesaikan: ' . $summaryMsg,
+            ]);
+        }
+
         $job->update([
-            'status' => $request->input('status', 'completed'),
-            'result_message' => $request->input('summary_message', 'Selesai diproses.'),
+            'status' => $finalStatus,
+            'result_message' => $summaryMsg,
             'completed_at' => now(),
         ]);
 

@@ -149,15 +149,63 @@ class AdminController extends Controller
         $project->load(['proposals', 'logs', 'messages', 'package']);
         $proposalsByVersion = $project->proposals->groupBy('version');
         $readFile = fn (?string $p) => ($p && file_exists($p)) ? file_get_contents($p) : null;
+        $latestJob = ProductionJob::where('project_id', $project->id)->latest('id')->first();
+        $hasManuscript = (bool) ($project->manuscript_docx_path && file_exists($project->manuscript_docx_path));
 
         return view('admin.project', [
             'project' => $project,
             'proposalsByVersion' => $proposalsByVersion,
+            'latestJob' => $latestJob,
+            'hasManuscript' => $hasManuscript,
             'perpusnasAudit' => $readFile($project->perpusnas_audit_md),
             'perpusnasMetadata' => $readFile($project->perpusnas_metadata_md),
             'qcReport' => $readFile($project->qc_report_md),
             'proofreadingReport' => $readFile($project->proofreading_report_md),
         ]);
+    }
+
+    public function productionStatus(ManuscriptProject $project)
+    {
+        $job = ProductionJob::where('project_id', $project->id)->latest('id')->first();
+        $label = match ($job?->job_type) {
+            'propose_covers' => 'Perancangan 3 Konsep Desain Sampul & Mockup',
+            'revise_cover' => 'Revisi Desain Sampul Versi Baru',
+            'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
+            'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
+            default => 'Produksi Studio Redaksi',
+        };
+
+        return response()->json([
+            'has_job' => (bool) $job,
+            'job_id' => $job?->id,
+            'status' => $job?->status,
+            'job_label' => $label,
+            'result_message' => $job?->result_message,
+            'started_at' => $job?->started_at?->format('H:i:s'),
+            'completed_at' => $job?->completed_at?->format('H:i:s'),
+            'created_at' => $job?->created_at?->format('H:i:s'),
+            'project_status' => $project->statusLabel(),
+            'proposals_count' => $project->proposals()->count(),
+        ]);
+    }
+
+    public function uploadManuscript(Request $request, ManuscriptProject $project)
+    {
+        $request->validate(['manuscript' => 'required|file|mimes:docx|max:25600']);
+        $dir = storage_path('app/manuscripts');
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $fileName = $project->slug . '_' . time() . '.docx';
+        $request->file('manuscript')->move($dir, $fileName);
+        $project->update(['manuscript_docx_path' => $dir . DIRECTORY_SEPARATOR . $fileName]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'UNGGAH_NASKAH',
+            'message' => 'Berkas naskah (.docx) berhasil diunggah ke proyek redaksi dan siap diproses.',
+        ]);
+
+        return back()->with('success', 'Berkas naskah (.docx) berhasil diunggah! Anda kini dapat memulai perancangan sampul & tata letak.');
     }
 
     // === MODUL 1: EDIT CMS (KHUSUS SUPER ADMIN) ===

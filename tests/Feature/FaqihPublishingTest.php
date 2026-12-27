@@ -349,5 +349,20 @@ class FaqihPublishingTest extends TestCase
             ->getJson('/api/studio-sync/pending')
             ->assertOk()
             ->assertJsonStructure(['jobs']);
+
+        $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
+        $project = ManuscriptProject::firstOrFail();
+        \App\Models\ProductionJob::create([
+            'project_id' => $project->id,
+            'job_type' => 'propose_covers',
+            'status' => 'processing',
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson("/admin/proyek/{$project->id}/status-produksi")
+            ->assertOk()
+            ->assertJsonPath('status', 'processing')
+            ->assertJsonPath('has_job', true);
     }
 }
