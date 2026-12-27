@@ -13,6 +13,7 @@ class ManuscriptProject extends Model
         'statement_uploaded_at' => 'datetime',
         'stage_deadlines' => 'array',
         'current_stage_deadline' => 'date',
+        'google_drive_files' => 'array',
     ];
 
     public function package()

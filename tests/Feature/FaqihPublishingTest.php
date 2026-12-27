@@ -374,4 +374,54 @@ class FaqihPublishingTest extends TestCase
             ->assertJsonPath('status', 'processing')
             ->assertJsonPath('has_job', true);
     }
+
+    public function test_finance_audit_and_monthly_mutation_running_balance(): void
+    {
+        $superAdmin = User::where('email', 'superadmin@faqihpublishing.com')->firstOrFail();
+        $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
+
+        // Buat royalti berstatus migrasi "Lunas Ditransfer" + OpEx bulan ini
+        RoyaltyRecord::create([
+            'book_title' => 'Buku Uji Mutasi',
+            'author_name' => 'Penulis Uji',
+            'channel' => 'shopee',
+            'copies_sold' => 10,
+            'unit_price' => 100000,
+            'gross_revenue' => 1000000,
+            'author_royalty_amount' => 200000,
+            'publisher_net_profit' => 800000,
+            'payout_status' => 'Lunas Ditransfer',
+            'payout_date' => now()->format('Y-m-d'),
+        ]);
+
+        \App\Models\FinancialExpense::create([
+            'expense_date' => now()->format('Y-m-d'),
+            'category' => 'Operasional',
+            'description' => 'Biaya Uji Mutasi',
+            'amount' => 150000,
+            'reference_number' => 'EXP-TEST-01',
+            'recorded_by' => $superAdmin->name,
+        ]);
+
+        $summary = \App\Services\FinanceLedgerService::build(
+            ManuscriptProject::with('package')->get(),
+            RoyaltyRecord::all(),
+            ManualInvoice::all(),
+            \App\Models\BookOrder::all(),
+            \App\Models\FinancialExpense::all()
+        );
+
+        // Pastikan status "Lunas Ditransfer" terhitung di royalty_paid & saldo akhir bulan === net_cash
+        $this->assertGreaterThanOrEqual(200000, $summary['royalty_paid']);
+        $latestMonth = reset($summary['monthly_mutations']);
+        $this->assertEquals($summary['net_cash'], $latestMonth['closing_balance']);
+        $this->assertEquals(
+            $latestMonth['opening_balance'] + $latestMonth['total_in'] - $latestMonth['total_out'],
+            $latestMonth['closing_balance']
+        );
+
+        // Ekspor CSV Mutasi Bulanan hanya boleh diakses Super Admin
+        $this->actingAs($admin)->get('/admin/ekspor-mutasi-csv')->assertStatus(403);
+        $this->actingAs($superAdmin)->get('/admin/ekspor-mutasi-csv')->assertOk();
+    }
 }

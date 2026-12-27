@@ -120,6 +120,11 @@
                     <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
                     Arus Kas
                 </button>
+                <button type="button" onclick="switchFinTab('mutations', this)" data-fintab="mutations" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    Mutasi Bulanan
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-gold-500/20 text-gold-600">{{ count($finance['monthly_mutations'] ?? []) }} bln</span>
+                </button>
             @endif
             <button type="button" onclick="switchFinTab('invoices', this)" data-fintab="invoices" class="fin-tab-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-ivory-100 transition">
                 <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -285,6 +290,80 @@
             </div>
         </div>
     </div>
+
+    <!-- SUB-TAB 3B: MUTASI KEUANGAN PER BULAN (SALDO AWAL, TRANSAKSI DETAIL & SALDO AKHIR) -->
+    @php
+        $monthlyMutations = $finance['monthly_mutations'] ?? [];
+        $defaultMonthKey = isset($monthlyMutations[$finance['default_month'] ?? ''])
+            ? $finance['default_month']
+            : array_key_first($monthlyMutations);
+    @endphp
+    <div id="fintab-mutations" class="fin-tab-panel hidden space-y-6">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs space-y-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Rekening Koran Internal Penerbit</span>
+                    <h3 class="font-display text-2xl sm:text-3xl font-bold text-navy-900 mt-0.5">Mutasi Keuangan Per Bulan</h3>
+                    <p class="text-xs text-slate-500 mt-1">Pantau Saldo Awal Bulan, seluruh arus kas masuk &amp; keluar secara kronologis, hingga Saldo Akhir Bulan.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 print:hidden">
+                    <select id="mutation-month-select" onchange="renderMonthlyMutation(this.value)" class="px-4 py-2.5 rounded-xl border border-ivory-200 bg-ivory-50 text-xs font-bold text-navy-900">
+                        @foreach($monthlyMutations as $ym => $mData)
+                            <option value="{{ $ym }}" @selected($ym === $defaultMonthKey)>{{ $mData['month_label'] }} ({{ $mData['tx_count'] }} transaksi)</option>
+                        @endforeach
+                    </select>
+                    <a id="mutation-csv-link" href="{{ route('admin.export.mutations.csv', ['month' => $defaultMonthKey]) }}" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">
+                        ⬇ Ekspor CSV Bulan Ini
+                    </a>
+                </div>
+            </div>
+
+            <!-- 4 Kartu Saldo Bulanan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-5 rounded-2xl bg-ivory-50 border border-ivory-200">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Saldo Awal Bulan</span>
+                    <div id="mut-opening" class="font-display text-2xl font-bold text-navy-900 mt-1.5">Rp 0</div>
+                    <p class="text-[11px] text-slate-500 mt-1">Akumulasi kas s.d. akhir bulan lalu</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total Pemasukan (+)</span>
+                    <div id="mut-in" class="font-display text-2xl font-bold text-emerald-800 mt-1.5">Rp 0</div>
+                    <p class="text-[11px] text-emerald-700/80 mt-1">Paket, Cetak, Invoice &amp; Retail</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-rose-50 border border-rose-200">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Total Pengeluaran (−)</span>
+                    <div id="mut-out" class="font-display text-2xl font-bold text-rose-800 mt-1.5">Rp 0</div>
+                    <p class="text-[11px] text-rose-700/80 mt-1">OpEx &amp; Pencairan Royalti Lunas</p>
+                </div>
+                <div class="p-5 rounded-2xl bg-navy-900 text-white">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gold-400">Saldo Akhir Bulan</span>
+                        <span id="mut-net-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">+Rp 0</span>
+                    </div>
+                    <div id="mut-closing" class="font-display text-2xl font-bold text-white mt-1.5">Rp 0</div>
+                    <p id="mut-period-label" class="text-[11px] text-slate-300 mt-1">Posisi kas akhir periode</p>
+                </div>
+            </div>
+
+            <!-- Tabel Detail Transaksi Mutasi -->
+            <div class="overflow-x-auto rounded-2xl border border-ivory-200">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr>
+                            <th class="px-4 py-3.5">Tanggal</th>
+                            <th class="px-4 py-3.5">Referensi</th>
+                            <th class="px-4 py-3.5">Sumber / Kategori</th>
+                            <th class="px-4 py-3.5">Keterangan &amp; Pihak</th>
+                            <th class="px-4 py-3.5 text-right">Masuk (+)</th>
+                            <th class="px-4 py-3.5 text-right">Keluar (−)</th>
+                            <th class="px-4 py-3.5 text-right">Saldo Berjalan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mut-tbody" class="divide-y divide-ivory-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
     @endif
 
     <!-- SUB-TAB 4: RIWAYAT INVOICE MANUAL -->
@@ -315,9 +394,10 @@
                             <td class="px-4 py-3.5"><div class="font-bold text-navy-900">{{ $inv->customer_name }}</div><div class="text-slate-500">{{ $inv->customer_phone ?: $inv->customer_email }}</div></td>
                             <td class="px-4 py-3.5"><div class="font-semibold">{{ $inv->book_title ?: ($inv->items[0]['description'] ?? '-') }}</div><div class="text-slate-400">{{ count($inv->items ?? []) }} item • {{ $inv->payment_method }}</div></td>
                             <td class="px-4 py-3.5 font-bold text-navy-900">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ in_array($inv->payment_status, ['LUNAS','VERIFIED'], true) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $inv->payment_status }}</span></td>
+                            @php $invPaid = \App\Services\FinanceLedgerService::isInvoicePaid($inv->payment_status); @endphp
+                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $invPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $inv->payment_status }}</span></td>
                             <td class="px-6 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                                @if(!in_array($inv->payment_status, ['LUNAS','VERIFIED'], true))
+                                @if(!$invPaid)
                                     <form method="POST" action="{{ route('admin.invoices.paid', $inv) }}" class="inline">
                                         @csrf <button class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Lunas</button>
                                     </form>
@@ -523,9 +603,10 @@
                             <td class="px-4 py-3.5 font-bold">{{ $r->copies_sold }} eks</td>
                             <td class="px-4 py-3.5">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
                             <td class="px-4 py-3.5 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
-                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status }}</span></td>
+                            @php $royPaid = \App\Services\FinanceLedgerService::isRoyaltyPaid($r->payout_status); @endphp
+                            <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $royPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status }}</span></td>
                             <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                                @if($r->payout_status !== 'Paid')
+                                @if(!$royPaid)
                                     <form method="POST" action="{{ route('admin.royalties.paid', $r) }}" class="inline">
                                         @csrf <button class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Lunas</button>
                                     </form>
@@ -1039,4 +1120,79 @@ function calcSalePreview() {
     document.getElementById('sale-gross-preview').textContent = formatRp(gross);
     document.getElementById('sale-royalty-preview').textContent = formatRp(royalty);
 }
+
+const _monthlyMutations = @json($finance['monthly_mutations'] ?? []);
+const _mutCsvBase = @json(route('admin.export.mutations.csv'));
+
+function formatSignedRp(val) {
+    const n = Number(val) || 0;
+    return (n < 0 ? '-Rp ' : 'Rp ') + Math.abs(n).toLocaleString('id-ID');
+}
+
+function renderMonthlyMutation(monthKey) {
+    const m = _monthlyMutations[monthKey];
+    if (!m) return;
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    set('mut-opening', formatSignedRp(m.opening_balance));
+    set('mut-in', formatSignedRp(m.total_in));
+    set('mut-out', formatSignedRp(m.total_out));
+    set('mut-closing', formatSignedRp(m.closing_balance));
+    set('mut-period-label', 'Periode ' + m.month_label + ' (' + m.tx_count + ' transaksi)');
+    const netBadge = document.getElementById('mut-net-badge');
+    if (netBadge) {
+        const diff = Number(m.net_change) || 0;
+        netBadge.textContent = (diff >= 0 ? '+' : '-') + 'Rp ' + Math.abs(diff).toLocaleString('id-ID');
+        netBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold ' + (diff >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/25 text-rose-200');
+    }
+    const csvLink = document.getElementById('mutation-csv-link');
+    if (csvLink) csvLink.href = _mutCsvBase + '?month=' + encodeURIComponent(monthKey);
+
+    const tbody = document.getElementById('mut-tbody');
+    if (!tbody) return;
+    let rowsHtml = `
+        <tr class="bg-ivory-50/90 font-bold text-navy-900">
+            <td class="px-4 py-3">${m.month_key}-01</td>
+            <td class="px-4 py-3 font-mono text-slate-500">OPENING</td>
+            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full bg-navy-900/10 text-navy-900">Saldo Awal Bulan</span></td>
+            <td class="px-4 py-3">Saldo kas bawaan dari periode sebelumnya</td>
+            <td class="px-4 py-3 text-right text-slate-400">—</td>
+            <td class="px-4 py-3 text-right text-slate-400">—</td>
+            <td class="px-4 py-3 text-right font-extrabold">${formatSignedRp(m.opening_balance)}</td>
+        </tr>`;
+
+    if (!m.entries || m.entries.length === 0) {
+        rowsHtml += `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi kas pada bulan ${m.month_label}.</td></tr>`;
+    } else {
+        rowsHtml += m.entries.map(e => `
+            <tr class="hover:bg-ivory-50/50">
+                <td class="px-4 py-3 whitespace-nowrap font-semibold text-navy-900">${e.date_display}</td>
+                <td class="px-4 py-3 font-mono text-[11px] font-bold text-navy-900 whitespace-nowrap">${e.ref}</td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                    <span class="px-2.5 py-0.5 rounded-full font-bold ${e.cash_in > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${e.source}</span>
+                </td>
+                <td class="px-4 py-3">
+                    <div class="font-bold text-navy-900">${e.party || '-'}</div>
+                    <div class="text-slate-500">${e.description || '-'}</div>
+                </td>
+                <td class="px-4 py-3 text-right font-bold text-emerald-700 whitespace-nowrap">${e.cash_in > 0 ? '+Rp ' + Number(e.cash_in).toLocaleString('id-ID') : '—'}</td>
+                <td class="px-4 py-3 text-right font-bold text-rose-700 whitespace-nowrap">${e.cash_out > 0 ? '-Rp ' + Number(e.cash_out).toLocaleString('id-ID') : '—'}</td>
+                <td class="px-4 py-3 text-right font-bold text-navy-900 whitespace-nowrap">${formatSignedRp(e.running_balance)}</td>
+            </tr>
+        `).join('');
+    }
+
+    rowsHtml += `
+        <tr class="bg-navy-900 text-white font-extrabold">
+            <td colspan="4" class="px-4 py-3.5 uppercase tracking-wider text-[11px]">Saldo Akhir Bulan — ${m.month_label}</td>
+            <td class="px-4 py-3.5 text-right text-emerald-300 whitespace-nowrap">+Rp ${Number(m.total_in).toLocaleString('id-ID')}</td>
+            <td class="px-4 py-3.5 text-right text-rose-300 whitespace-nowrap">-Rp ${Number(m.total_out).toLocaleString('id-ID')}</td>
+            <td class="px-4 py-3.5 text-right text-gold-400 whitespace-nowrap">${formatSignedRp(m.closing_balance)}</td>
+        </tr>`;
+    tbody.innerHTML = rowsHtml;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const sel = document.getElementById('mutation-month-select');
+    if (sel && sel.value) renderMonthlyMutation(sel.value);
+});
 </script>

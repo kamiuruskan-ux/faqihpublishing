@@ -166,9 +166,15 @@ class StudioSyncController extends Controller
                 $projUpdates[$cfg['col']] = $saved;
             }
         }
-        foreach (['actual_pages', 'kolasi', 'spine_mm', 'qc_verdict', 'perpusnas_verdict', 'isbn_code'] as $meta) {
+        foreach (['actual_pages', 'kolasi', 'spine_mm', 'qc_verdict', 'perpusnas_verdict', 'isbn_code', 'google_drive_folder_url'] as $meta) {
             if ($request->filled($meta)) {
                 $projUpdates[$meta] = $request->input($meta);
+            }
+        }
+        if ($request->filled('google_drive_files_json')) {
+            $gdFiles = json_decode((string) $request->input('google_drive_files_json'), true);
+            if (is_array($gdFiles)) {
+                $projUpdates['google_drive_files'] = array_merge($project->google_drive_files ?? [], $gdFiles);
             }
         }
         if ($request->filled('next_status')) {

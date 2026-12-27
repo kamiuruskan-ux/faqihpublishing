@@ -279,6 +279,11 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->exportRoyaltiesCsv();
         })->name('export.royalties.csv');
 
+        Route::get('/ekspor-mutasi-csv', function (Request $req) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->exportMonthlyMutationCsv($req);
+        })->name('export.mutations.csv');
+
         Route::post('/akun', function (Request $req) use ($superAdminOnly) {
             $superAdminOnly();
             return app(AdminController::class)->storeUser($req);

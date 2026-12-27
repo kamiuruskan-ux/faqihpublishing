@@ -158,9 +158,10 @@
                                         <button type="button" onclick="switchCoverView({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-ivory-100 text-slate-600 hover:bg-ivory-200 transition">Mockup 3D</button>
                                         <button type="button" onclick="switchCoverView({{ $prop->id }}, 'front', '{{ $urlFront }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-ivory-100 text-slate-600 hover:bg-ivory-200 transition">Desain Datar</button>
                                     </div>
-                                    <div class="bg-ivory-100 relative overflow-hidden aspect-[4/3] flex items-center justify-center">
-                                        <img id="cover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-cover transition duration-300">
+                                    <div class="bg-ivory-100 relative overflow-hidden aspect-[3/4] flex items-center justify-center cursor-zoom-in group" onclick="openCoverLightbox(document.getElementById('cover-img-{{ $prop->id }}').src, @js($prop->name))">
+                                        <img id="cover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]">
                                         <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-navy-900/85 text-gold-400 text-[11px] font-extrabold">{{ $prop->design_language ?: strtoupper($prop->option_id) }}</span>
+                                        <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-navy-900/75 text-white text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition">Klik untuk perbesar</span>
                                         @if($prop->is_approved)
                                             <span class="absolute top-3 right-3 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow">✓ Pilihan Anda</span>
                                         @endif
@@ -496,9 +497,7 @@ function switchCoverView(proposalId, kind, url, btn) {
     const img = document.getElementById('cover-img-' + proposalId);
     if (img) {
         img.src = url;
-        img.className = kind === 'front'
-            ? 'w-full h-full object-contain bg-slate-900/5 p-2 transition duration-300'
-            : 'w-full h-full object-cover transition duration-300';
+        img.className = 'w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]';
     }
     document.querySelectorAll('.cover-tab-' + proposalId).forEach(el => {
         el.classList.remove('bg-navy-900', 'text-white');
@@ -506,6 +505,24 @@ function switchCoverView(proposalId, kind, url, btn) {
     });
     btn.classList.remove('bg-ivory-100', 'text-slate-600');
     btn.classList.add('bg-navy-900', 'text-white');
+}
+function openCoverLightbox(url, title) {
+    let lb = document.getElementById('modal-cover-lightbox');
+    if (!lb) {
+        lb = document.createElement('div');
+        lb.id = 'modal-cover-lightbox';
+        lb.className = 'fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-sm hidden items-center justify-center p-4';
+        lb.innerHTML = '<div class="relative max-w-4xl w-full flex flex-col items-center" onclick="event.stopPropagation()"><div class="w-full flex items-center justify-between text-white mb-3"><span id="lb-cover-title" class="text-sm font-bold"></span><button type="button" onclick="closeCoverLightbox()" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold">Tutup ✕</button></div><img id="lb-cover-img" src="" class="max-h-[85vh] w-auto rounded-2xl shadow-2xl object-contain bg-ivory-100"></div>';
+        lb.addEventListener('click', closeCoverLightbox);
+        document.body.appendChild(lb);
+    }
+    document.getElementById('lb-cover-img').src = url;
+    document.getElementById('lb-cover-title').textContent = title || 'Pratinjau Sampul';
+    lb.classList.remove('hidden'); lb.classList.add('flex');
+}
+function closeCoverLightbox() {
+    const lb = document.getElementById('modal-cover-lightbox');
+    if (lb) { lb.classList.add('hidden'); lb.classList.remove('flex'); }
 }
 
 window.addEventListener('DOMContentLoaded', () => {

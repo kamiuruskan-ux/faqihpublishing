@@ -141,9 +141,10 @@
                                     <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Mockup 3D</button>
                                     <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'front', '{{ $urlFront }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Desain Datar</button>
                                 </div>
-                                <div class="aspect-[4/3] bg-ivory-100 relative overflow-hidden">
-                                    <img id="acover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-cover">
+                                <div class="aspect-[3/4] bg-ivory-100 relative overflow-hidden flex items-center justify-center cursor-zoom-in group" onclick="openAdminCoverLightbox(document.getElementById('acover-img-{{ $prop->id }}').src, @js($prop->name))">
+                                    <img id="acover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]">
                                     <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-navy-900/85 text-gold-400 text-[10px] font-bold">{{ $prop->design_language ?: strtoupper($prop->option_id) }}</span>
+                                    <span class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-navy-900/75 text-white text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition">Perbesar</span>
                                     @if($prop->is_approved)
                                         <span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">✓ Dipilih Penulis</span>
                                     @endif
@@ -370,9 +371,17 @@
 
     <!-- PAKET BERKAS PRACETAK & PERPUSNAS RI -->
     <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-sm space-y-5">
-        <div>
-            <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Berkas Master & Legalitas</span>
-            <h2 class="font-display text-2xl font-bold text-navy-900">Paket Berkas Cetak & Pengajuan ISBN Perpusnas RI</h2>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Berkas Master & Legalitas</span>
+                <h2 class="font-display text-2xl font-bold text-navy-900">Paket Berkas Cetak & Pengajuan ISBN Perpusnas RI</h2>
+            </div>
+            @if($project->google_drive_folder_url)
+                <a href="{{ $project->google_drive_folder_url }}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                    Buka Folder Google Drive ↗
+                </a>
+            @endif
         </div>
 
         <div class="flex flex-wrap gap-2.5 text-xs">
@@ -476,9 +485,7 @@ function switchAdminCover(proposalId, kind, url, btn) {
     const img = document.getElementById('acover-img-' + proposalId);
     if (img) {
         img.src = url;
-        img.className = kind === 'front'
-            ? 'w-full h-full object-contain bg-slate-900/5 p-2'
-            : 'w-full h-full object-cover';
+        img.className = 'w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]';
     }
     document.querySelectorAll('.acover-tab-' + proposalId).forEach(el => {
         el.classList.remove('bg-navy-900', 'text-white');
@@ -486,6 +493,24 @@ function switchAdminCover(proposalId, kind, url, btn) {
     });
     btn.classList.remove('bg-ivory-100', 'text-slate-600');
     btn.classList.add('bg-navy-900', 'text-white');
+}
+function openAdminCoverLightbox(url, title) {
+    let lb = document.getElementById('modal-acover-lightbox');
+    if (!lb) {
+        lb = document.createElement('div');
+        lb.id = 'modal-acover-lightbox';
+        lb.className = 'fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-sm hidden items-center justify-center p-4';
+        lb.innerHTML = '<div class="relative max-w-4xl w-full flex flex-col items-center" onclick="event.stopPropagation()"><div class="w-full flex items-center justify-between text-white mb-3"><span id="lb-acover-title" class="text-sm font-bold"></span><button type="button" onclick="closeAdminCoverLightbox()" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold">Tutup ✕</button></div><img id="lb-acover-img" src="" class="max-h-[85vh] w-auto rounded-2xl shadow-2xl object-contain bg-ivory-100"></div>';
+        lb.addEventListener('click', closeAdminCoverLightbox);
+        document.body.appendChild(lb);
+    }
+    document.getElementById('lb-acover-img').src = url;
+    document.getElementById('lb-acover-title').textContent = title || 'Pratinjau Sampul';
+    lb.classList.remove('hidden'); lb.classList.add('flex');
+}
+function closeAdminCoverLightbox() {
+    const lb = document.getElementById('modal-acover-lightbox');
+    if (lb) { lb.classList.add('hidden'); lb.classList.remove('flex'); }
 }
 
 (function initLiveStudioMonitor() {

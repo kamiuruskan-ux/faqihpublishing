@@ -18,6 +18,7 @@ use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\CmsConfigService;
 use App\Services\FaqihAgentService;
+use App\Services\FinanceLedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -45,82 +46,7 @@ class AdminController extends Controller
             + $projects->where('author_print_order_status', 'PendingVerification')->count()
             + $bookOrders->where('payment_status', 'Pending')->count();
 
-        // Multi-Stream Akuntansi Terintegrasi (3 Major Streams)
-        $paidInvoices = $invoices->filter(fn ($i) => in_array(strtoupper((string) $i->payment_status), ['LUNAS', 'VERIFIED', 'PAID'], true));
-        $streamPublishing = (int) $projects->where('publishing_fee_status', 'Verified')
-            ->sum(fn ($p) => $p->publishing_fee_amount ?: ($p->package?->price ?? 0))
-            + (int) $paidInvoices->whereIn('payment_type', ['PUBLISHING_FEE', 'COMBINED', 'CUSTOM_SERVICE'])->sum('total_amount');
-
-        $streamRetail = (int) $royalties->sum('gross_revenue')
-            + (int) $paidInvoices->where('payment_type', 'STORE_ORDER')->sum('total_amount');
-
-        $streamPrint = (int) $projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped'])->sum('author_print_order_total')
-            + (int) $paidInvoices->where('payment_type', 'AUTHOR_PRINT_ORDER')->sum('total_amount');
-
-        $totalGrossAll = $streamPublishing + $streamRetail + $streamPrint;
-        $royaltyPaid = (int) $royalties->where('payout_status', 'Paid')->sum('author_royalty_amount');
-        $royaltyPending = (int) $royalties->where('payout_status', 'Pending')->sum('author_royalty_amount');
-        $royaltyPool = $royaltyPaid + $royaltyPending;
-        $totalOpex = (int) $expenses->sum('amount');
-        $netOperatingProfit = $totalGrossAll - $royaltyPool - $totalOpex;
-        $netMargin = $totalGrossAll > 0 ? round(($netOperatingProfit / $totalGrossAll) * 100, 1) : 0.0;
-
-        $ordersByInv = $bookOrders->keyBy('invoice_number');
-        $verifiedPayments = collect();
-        foreach ($projects->where('publishing_fee_status', 'Verified') as $p) {
-            $verifiedPayments->push([
-                'date' => $p->updated_at->format('d M Y'),
-                'ref' => $p->displayProjectNumber(),
-                'source' => 'Biaya Terbit Paket',
-                'customer' => $p->author_name,
-                'title' => $p->title,
-                'amount' => (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 0)),
-                'receipt_url' => $p->publishing_fee_receipt_path ? route('asset.project', [$p, 'fee_receipt']) : null,
-                'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'package']),
-            ]);
-        }
-        foreach ($projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped']) as $p) {
-            $verifiedPayments->push([
-                'date' => $p->updated_at->format('d M Y'),
-                'ref' => $p->displayProjectNumber() . '-CETAK',
-                'source' => 'Order Cetak Penulis',
-                'customer' => $p->author_name,
-                'title' => $p->title . " ({$p->author_print_order_copies} eks)",
-                'amount' => (int) $p->author_print_order_total,
-                'receipt_url' => $p->author_print_order_receipt_path ? route('asset.project', [$p, 'print_receipt']) : null,
-                'invoice_url' => route('portal.invoice', [$p->slug, 'type' => 'print']),
-            ]);
-        }
-        foreach ($paidInvoices as $inv) {
-            $linkedOrder = $ordersByInv->get($inv->invoice_number);
-            $verifiedPayments->push([
-                'date' => $inv->invoice_date,
-                'ref' => $inv->invoice_number,
-                'source' => $linkedOrder ? 'Pesanan Website' : 'Invoice Manual',
-                'customer' => $inv->customer_name,
-                'title' => $inv->book_title ?: $inv->payment_type,
-                'amount' => (int) $inv->total_amount,
-                'receipt_url' => ($linkedOrder && $linkedOrder->receipt_path) ? route('admin.orders.receipt', $linkedOrder) : null,
-                'invoice_url' => route('admin.invoices.print', $inv),
-            ]);
-        }
-
-        $finance = [
-            'stream_publishing' => $streamPublishing,
-            'stream_retail' => $streamRetail,
-            'stream_print' => $streamPrint,
-            'total_gross' => $totalGrossAll,
-            'royalty_pool' => $royaltyPool,
-            'royalty_paid' => $royaltyPaid,
-            'royalty_pending' => $royaltyPending,
-            'total_opex' => $totalOpex,
-            'net_profit' => $netOperatingProfit,
-            'net_margin' => $netMargin,
-            'verified_payments' => $verifiedPayments,
-            'cash_inflow' => $totalGrossAll,
-            'cash_outflow' => $royaltyPaid + $totalOpex,
-            'net_cash' => $totalGrossAll - ($royaltyPaid + $totalOpex),
-        ];
+        $finance = FinanceLedgerService::build($projects, $royalties, $invoices, $bookOrders, $expenses);
 
         $stats = [
             'total_projects' => $projects->count(),
@@ -133,10 +59,10 @@ class AdminController extends Controller
             'sla_overdue' => $slaOverdue,
             'sla_warning' => $slaWarning,
             'pending_payments' => $pendingPayments,
-            'total_royalty_pending' => $royaltyPending,
-            'total_royalty_paid' => $royaltyPaid,
-            'total_gross_revenue' => $totalGrossAll,
-            'total_net_profit' => $netOperatingProfit,
+            'total_royalty_pending' => $finance['royalty_pending'],
+            'total_royalty_paid' => $finance['royalty_paid'],
+            'total_gross_revenue' => $finance['total_gross'],
+            'total_net_profit' => $finance['net_profit'],
         ];
 
         return view('admin.dashboard', compact(
@@ -1043,6 +969,11 @@ class AdminController extends Controller
             'notes' => $data['notes'] ?? null,
         ]);
 
+        // Sinkronkan status BookOrder bila invoice ini berasal dari pesanan website
+        BookOrder::where('invoice_number', $invoice->invoice_number)->update([
+            'payment_status' => FinanceLedgerService::isInvoicePaid($data['payment_status']) ? 'Paid' : 'Pending',
+        ]);
+
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} berhasil diperbarui!");
     }
 
@@ -1098,6 +1029,7 @@ class AdminController extends Controller
     public function markManualInvoicePaid(ManualInvoice $invoice)
     {
         $invoice->update(['payment_status' => 'LUNAS']);
+        BookOrder::where('invoice_number', $invoice->invoice_number)->update(['payment_status' => 'Paid']);
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} ditandai LUNAS.");
     }
 
@@ -1232,6 +1164,38 @@ class AdminController extends Controller
                     $r->id, $r->book_title, $r->author_name, $r->author_email, $r->channel,
                     $r->copies_sold, $r->unit_price, $r->gross_revenue, $r->author_royalty_amount,
                     $r->publisher_net_profit, $r->payout_status, $r->payout_date,
+                ]);
+            }
+            fclose($out);
+        }, $fileName, ['Content-Type' => 'text/csv']);
+    }
+
+    public function exportMonthlyMutationCsv(Request $request)
+    {
+        $finance = FinanceLedgerService::build(
+            ManuscriptProject::with('package')->get(),
+            RoyaltyRecord::all(),
+            ManualInvoice::all(),
+            BookOrder::all(),
+            FinancialExpense::all()
+        );
+        $month = (string) $request->query('month', $finance['default_month']);
+        $mut = $finance['monthly_mutations'][$month] ?? reset($finance['monthly_mutations']);
+        $fileName = 'mutasi_keuangan_' . ($mut['month_key'] ?? date('Y-m')) . '.csv';
+
+        return response()->streamDownload(function () use ($mut) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Periode', $mut['month_label'] ?? '-']);
+            fputcsv($out, ['Saldo Awal Bulan', $mut['opening_balance'] ?? 0]);
+            fputcsv($out, ['Total Pemasukan', $mut['total_in'] ?? 0]);
+            fputcsv($out, ['Total Pengeluaran', $mut['total_out'] ?? 0]);
+            fputcsv($out, ['Saldo Akhir Bulan', $mut['closing_balance'] ?? 0]);
+            fputcsv($out, []);
+            fputcsv($out, ['Tanggal', 'Referensi', 'Sumber / Kategori', 'Pihak / Klien', 'Keterangan', 'Masuk (Rp)', 'Keluar (Rp)', 'Saldo Berjalan (Rp)']);
+            foreach (($mut['entries'] ?? []) as $e) {
+                fputcsv($out, [
+                    $e['date'], $e['ref'], $e['source'], $e['party'], $e['description'],
+                    $e['cash_in'], $e['cash_out'], $e['running_balance'],
                 ]);
             }
             fclose($out);
