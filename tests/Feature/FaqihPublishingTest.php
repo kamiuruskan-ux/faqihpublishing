@@ -352,12 +352,21 @@ class FaqihPublishingTest extends TestCase
 
         $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
         $project = ManuscriptProject::firstOrFail();
-        \App\Models\ProductionJob::create([
+        $job = \App\Models\ProductionJob::create([
             'project_id' => $project->id,
             'job_type' => 'propose_covers',
-            'status' => 'processing',
-            'started_at' => now(),
+            'status' => 'queued',
         ]);
+
+        // Pastikan route POST api/studio-sync bebas middleware CSRF/PreventRequestForgery
+        $uploadRoute = app('router')->getRoutes()->getByName('studio.sync.upload');
+        $this->assertNotNull($uploadRoute);
+        $this->assertNotContains('web', $uploadRoute->gatherMiddleware());
+
+        $this->withHeader('X-Studio-Token', 'FaqihStudioTestToken2026!')
+            ->postJson("/api/studio-sync/jobs/{$job->id}/claim")
+            ->assertOk()
+            ->assertJsonPath('ok', true);
 
         $this->actingAs($admin)
             ->getJson("/admin/proyek/{$project->id}/status-produksi")

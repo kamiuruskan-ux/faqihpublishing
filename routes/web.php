@@ -4,7 +4,6 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuthorPortalController;
 use App\Http\Controllers\PublicController;
-use App\Http\Controllers\StudioSyncController;
 use App\Models\Article;
 use App\Models\Book;
 use App\Models\BookOrder;
@@ -16,7 +15,6 @@ use App\Models\PublishingPackage;
 use App\Models\RoyaltyRecord;
 use App\Models\User;
 use App\Services\FaqihAgentService;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -34,14 +32,6 @@ Route::get('/artikel/{slug}', [PublicController::class, 'articleDetail'])->name(
 Route::get('/kirim-naskah', [PublicController::class, 'submitForm'])->name('kirim-naskah');
 Route::post('/kirim-naskah', [PublicController::class, 'storeSubmission'])->name('kirim-naskah.store');
 Route::get('/unduh-template-surat', [PublicController::class, 'downloadStatementTemplate'])->name('template.statement.download');
-
-// Studio Sync Bridge API (Token-Protected, bebas CSRF)
-Route::prefix('api/studio-sync')->withoutMiddleware([VerifyCsrfToken::class])->group(function () {
-    Route::get('/pending', [StudioSyncController::class, 'pendingJobs'])->name('studio.sync.pending');
-    Route::post('/jobs/{job}/claim', [StudioSyncController::class, 'claimJob'])->name('studio.sync.claim');
-    Route::get('/manuscript/{project}', [StudioSyncController::class, 'downloadManuscript'])->name('studio.sync.manuscript');
-    Route::post('/jobs/{job}/upload', [StudioSyncController::class, 'uploadJobResult'])->name('studio.sync.upload');
-});
 
 // Autentikasi (Super Admin, Admin Redaksi, Penulis)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
