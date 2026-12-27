@@ -142,7 +142,7 @@ class FaqihAgentService
                 'project_id' => $project->id,
                 'actor' => 'Tim Redaksi',
                 'action' => 'ANTREAN_DESAIN_COVER',
-                'message' => 'Permintaan perancangan 3 konsep desain sampul beserta Mockup 3D & Foto Studio telah diteruskan ke Studio Desain.',
+                'message' => 'Permintaan perancangan 2 konsep desain sampul beserta Foto Studio & Mockup 3D telah diteruskan ke Studio Desain.',
             ]);
             return 'QUEUED';
         }
@@ -178,7 +178,7 @@ class FaqihAgentService
             'project_id' => $project->id,
             'actor' => 'Tim Desain Redaksi',
             'action' => 'DESAIN_COVER',
-            'message' => '3 opsi desain sampul (Abstrak, Berkarakter, Tipografi) lengkap dengan Mockup 3D & Foto Studio telah disiapkan untuk ditinjau penulis.',
+            'message' => '2 konsep desain sampul lengkap dengan Foto Studio & Mockup 3D telah disiapkan untuk ditinjau penulis.',
         ]);
 
         return $log;

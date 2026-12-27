@@ -126,7 +126,7 @@
                 <div>
                     <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Pilihan Sampul Buku</span>
                     <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-900">Opsi Desain Sampul & Mockup Profesional</h2>
-                    <p class="text-sm text-slate-600 mt-1">Bandingkan 3 bahasa desain sampul yang disiapkan Tim Desain Redaksi. Klik tab di atas gambar untuk melihat <strong>Mockup 3D</strong>, <strong>Foto Studio</strong>, atau <strong>Desain Datar</strong>.</p>
+                    <p class="text-sm text-slate-600 mt-1">Bandingkan konsep desain sampul eksklusif yang disiapkan Tim Desain Redaksi. Klik tab di atas gambar untuk melihat <strong>Foto Studio</strong>, <strong>Mockup 3D</strong>, atau <strong>Desain Datar</strong>.</p>
                 </div>
                 @if($project->approved_cover_option)
                     <div class="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
@@ -144,7 +144,7 @@
                         @endif
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="grid grid-cols-1 {{ $items->count() <= 2 ? 'md:grid-cols-2 max-w-5xl' : 'md:grid-cols-3' }} gap-6">
                         @foreach($items->sortBy('option_id') as $prop)
                             @php
                                 $urlMockup = route('asset.cover', [$prop, 'mockup']);
@@ -154,12 +154,12 @@
                             <div class="rounded-3xl border-2 {{ $prop->is_approved ? 'border-emerald-500 bg-emerald-50/30' : 'border-ivory-200 bg-ivory-50/40' }} overflow-hidden flex flex-col justify-between shadow-xs">
                                 <div>
                                     <div class="p-2.5 bg-white border-b border-ivory-200 flex items-center justify-center gap-1.5 text-[11px] font-bold">
-                                        <button type="button" onclick="switchCoverView({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-navy-900 text-white transition">Mockup 3D</button>
-                                        <button type="button" onclick="switchCoverView({{ $prop->id }}, 'photo', '{{ $urlPhoto }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-ivory-100 text-slate-600 hover:bg-ivory-200 transition">Foto Studio</button>
+                                        <button type="button" onclick="switchCoverView({{ $prop->id }}, 'photo', '{{ $urlPhoto }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-navy-900 text-white transition">Foto Studio</button>
+                                        <button type="button" onclick="switchCoverView({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-ivory-100 text-slate-600 hover:bg-ivory-200 transition">Mockup 3D</button>
                                         <button type="button" onclick="switchCoverView({{ $prop->id }}, 'front', '{{ $urlFront }}', this)" class="cover-tab-{{ $prop->id }} px-2.5 py-1.5 rounded-lg bg-ivory-100 text-slate-600 hover:bg-ivory-200 transition">Desain Datar</button>
                                     </div>
                                     <div class="bg-ivory-100 relative overflow-hidden aspect-[4/3] flex items-center justify-center">
-                                        <img id="cover-img-{{ $prop->id }}" src="{{ $urlMockup }}" alt="{{ $prop->name }}" class="w-full h-full object-cover transition duration-300">
+                                        <img id="cover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-cover transition duration-300">
                                         <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-navy-900/85 text-gold-400 text-[11px] font-extrabold">{{ $prop->design_language ?: strtoupper($prop->option_id) }}</span>
                                         @if($prop->is_approved)
                                             <span class="absolute top-3 right-3 px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow">✓ Pilihan Anda</span>

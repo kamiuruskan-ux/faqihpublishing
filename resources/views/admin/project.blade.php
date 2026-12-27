@@ -21,10 +21,10 @@
         </div>
         <div class="flex flex-wrap gap-2.5">
             <a href="{{ route('portal.project', $project->slug) }}" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Pratinjau Tampilan Penulis</a>
-            <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 3 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
+            <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 2 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
                 @csrf
                 <button class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition shadow">
-                    🎨 Buat 3 Opsi Desain Sampul
+                    🎨 Buat 2 Opsi Desain Sampul
                 </button>
             </form>
             <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Proses tata letak isi buku, penyuntingan EYD V, PDF ber-watermark, Cover Full Wrap, dan Berkas Perpusnas sekarang?')">
@@ -58,7 +58,7 @@
     @if($latestJob && (in_array($latestJob->status, ['queued', 'processing', 'failed']) || ($latestJob->status === 'completed' && $latestJob->completed_at && $latestJob->completed_at->gt(now()->subMinutes(15)))))
         @php
             $jobLabel = match ($latestJob->job_type) {
-                'propose_covers' => 'Perancangan 3 Konsep Desain Sampul & Mockup',
+                'propose_covers' => 'Perancangan 2 Konsep Desain Sampul & Mockup',
                 'revise_cover' => 'Revisi Desain Sampul Versi Baru',
                 'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
                 'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
@@ -127,7 +127,7 @@
                         <span class="text-xs text-slate-500 italic">"{{ $items->first()->revision_notes }}"</span>
                     @endif
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="grid grid-cols-1 {{ $items->count() <= 2 ? 'md:grid-cols-2 max-w-5xl' : 'md:grid-cols-3' }} gap-6">
                     @foreach($items->sortBy('option_id') as $prop)
                         @php
                             $urlMockup = route('asset.cover', [$prop, 'mockup']);
@@ -137,12 +137,12 @@
                         <div class="rounded-2xl border-2 {{ $prop->is_approved ? 'border-emerald-500 bg-emerald-50/30' : 'border-ivory-200 bg-ivory-50/40' }} overflow-hidden flex flex-col justify-between">
                             <div>
                                 <div class="p-2 bg-white border-b border-ivory-200 flex justify-center gap-1 text-[11px] font-bold">
-                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-navy-900 text-white">Mockup 3D</button>
-                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'photo', '{{ $urlPhoto }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Foto Studio</button>
+                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'photo', '{{ $urlPhoto }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-navy-900 text-white">Foto Studio</button>
+                                    <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'mockup', '{{ $urlMockup }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Mockup 3D</button>
                                     <button type="button" onclick="switchAdminCover({{ $prop->id }}, 'front', '{{ $urlFront }}', this)" class="acover-tab-{{ $prop->id }} px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-600">Desain Datar</button>
                                 </div>
                                 <div class="aspect-[4/3] bg-ivory-100 relative overflow-hidden">
-                                    <img id="acover-img-{{ $prop->id }}" src="{{ $urlMockup }}" alt="{{ $prop->name }}" class="w-full h-full object-cover">
+                                    <img id="acover-img-{{ $prop->id }}" src="{{ $urlPhoto }}" alt="{{ $prop->name }}" class="w-full h-full object-cover">
                                     <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-navy-900/85 text-gold-400 text-[10px] font-bold">{{ $prop->design_language ?: strtoupper($prop->option_id) }}</span>
                                     @if($prop->is_approved)
                                         <span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">✓ Dipilih Penulis</span>
@@ -150,7 +150,7 @@
                                 </div>
                                 <div class="p-4">
                                     <h3 class="font-bold text-navy-900 text-sm">{{ $prop->name }}</h3>
-                                    <p class="text-[11px] text-slate-500 mt-1">{{ $prop->concept }}</p>
+                                    <p class="text-[11px] text-slate-500 mt-1">{{ $prop->mood }}</p>
                                 </div>
                             </div>
                             <div class="p-4 pt-0">
@@ -168,7 +168,7 @@
             </div>
         @empty
             <div class="p-8 rounded-2xl bg-ivory-50 border border-dashed border-ivory-200 text-center text-sm text-slate-500">
-                Belum ada opsi sampul. Klik tombol <strong>"Buat 3 Opsi Desain Sampul"</strong> di kanan atas untuk menghasilkan 3 bahasa desain beserta Mockup 3D Katalog & Foto Studio.
+                Belum ada opsi sampul. Klik tombol <strong>"Buat 2 Opsi Desain Sampul"</strong> di kanan atas untuk menghasilkan 2 konsep desain eksklusif beserta Foto Studio & Mockup 3D Katalog.
             </div>
         @endforelse
 

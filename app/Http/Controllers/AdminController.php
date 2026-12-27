@@ -168,7 +168,7 @@ class AdminController extends Controller
     {
         $job = ProductionJob::where('project_id', $project->id)->latest('id')->first();
         $label = match ($job?->job_type) {
-            'propose_covers' => 'Perancangan 3 Konsep Desain Sampul & Mockup',
+            'propose_covers' => 'Perancangan 2 Konsep Desain Sampul & Mockup',
             'revise_cover' => 'Revisi Desain Sampul Versi Baru',
             'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
             'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
@@ -393,8 +393,8 @@ class AdminController extends Controller
         try {
             $res = $agent->proposeCovers($project);
             $msg = $res === 'QUEUED'
-                ? 'Permintaan 3 konsep desain sampul telah masuk antrean Studio Desain Redaksi. Hasil akan otomatis tampil setelah selesai.'
-                : '3 Opsi Desain Sampul (Abstrak, Berkarakter, Tipografi) beserta Mockup 3D Katalog & Foto Studio berhasil dibuat!';
+                ? 'Permintaan 2 konsep desain sampul telah masuk antrean Studio Desain Redaksi. Hasil akan otomatis tampil setelah selesai.'
+                : '2 Konsep Desain Sampul beserta Foto Studio & Mockup 3D Katalog berhasil dibuat!';
             return back()->with('success', $msg);
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
@@ -431,7 +431,7 @@ class AdminController extends Controller
             : ($project->proposals()->where('is_approved', true)->first() ?? $project->proposals()->first());
 
         if (!$proposal) {
-            return back()->with('error', 'Belum ada opsi sampul pada proyek ini. Buat 3 Opsi Desain Sampul terlebih dahulu.');
+            return back()->with('error', 'Belum ada opsi sampul pada proyek ini. Buat 2 Opsi Desain Sampul terlebih dahulu.');
         }
 
         try {

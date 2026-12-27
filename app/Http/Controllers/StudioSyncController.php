@@ -58,7 +58,7 @@ class StudioSyncController extends Controller
         $job->update(['status' => 'processing', 'started_at' => now()]);
         if ($job->project) {
             $label = match ($job->job_type) {
-                'propose_covers' => 'perancangan 3 opsi desain sampul & mockup',
+                'propose_covers' => 'perancangan 2 konsep desain sampul & mockup',
                 'revise_cover' => 'revisi desain sampul versi terbaru',
                 'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
                 'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
@@ -102,9 +102,11 @@ class StudioSyncController extends Controller
         // 1. Terima Opsi Desain Sampul (propose_covers / revise_cover)
         if ($request->filled('proposals_json')) {
             $proposals = json_decode((string) $request->input('proposals_json'), true) ?: [];
+            $keptByVersion = [];
             foreach ($proposals as $idx => $prop) {
                 $ver = $prop['version'] ?? 'v1';
                 $opt = $prop['option_id'] ?? ('option-' . ($idx + 1));
+                $keptByVersion[$ver][] = $opt;
                 $frontPath = $saveUploaded("front_{$idx}", "covers/{$ver}/{$opt}/front_cover.png");
                 $mockupPath = $saveUploaded("mockup_{$idx}", "covers/{$ver}/{$opt}/mockup_3d.png");
                 $photoPath = $saveUploaded("photo_{$idx}", "covers/{$ver}/{$opt}/mockup_photo.png");
@@ -121,6 +123,14 @@ class StudioSyncController extends Controller
                         'mockup_photo_path' => $photoPath ?: null,
                     ]
                 );
+            }
+            if ($job->job_type === 'propose_covers') {
+                foreach ($keptByVersion as $ver => $keptOpts) {
+                    CoverProposal::where('project_id', $project->id)
+                        ->where('version', $ver)
+                        ->whereNotIn('option_id', $keptOpts)
+                        ->delete();
+                }
             }
             $project->update([
                 'status' => 'MENUNGGU_PILIHAN_PENULIS',
