@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\BookOrder;
 use App\Models\CoverProposal;
 use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
@@ -33,6 +34,31 @@ class FaqihPublishingTest extends TestCase
             $resp->assertDontSee('AI Production', false);
             $resp->assertDontSee('Agent 0', false);
         }
+
+        // Beranda lengkap: ISBN vs QRCBN, Simulasi Cetak, Testimoni, FAQ
+        $this->get('/')
+            ->assertSee('Perbandingan Legalitas: ISBN vs QRCBN')
+            ->assertSee('Simulasi Biaya Cetak')
+            ->assertSee('Kata Para Penulis Kami')
+            ->assertSee('Pertanyaan yang Sering Diajukan (FAQ)');
+
+        // Pesan Langsung dari Website (Toko Buku Online)
+        $book = Book::where('slug', 'sujud-yang-menuntun')->firstOrFail();
+        $this->get('/buku/sujud-yang-menuntun')->assertSee('Pesan Langsung dari Website');
+        $orderResp = $this->post("/buku/{$book->id}/pesan", [
+            'quantity' => 2,
+            'customer_name' => 'Rina Kartika',
+            'customer_phone' => '081234567890',
+            'shipping_address' => 'Jl. Sudirman No. 12',
+            'city' => 'Makassar',
+            'courier' => 'JNE Reguler',
+            'payment_method' => 'Transfer Bank BCA',
+        ]);
+        $orderResp->assertRedirect();
+        $order = BookOrder::where('customer_name', 'Rina Kartika')->firstOrFail();
+        $this->assertEquals(($book->discount_price * 2) + 22000, $order->total_amount);
+        $this->assertDatabaseHas('manual_invoices', ['invoice_number' => $order->invoice_number, 'payment_type' => 'STORE_ORDER']);
+        $this->get('/pesanan/' . urlencode($order->invoice_number))->assertStatus(200)->assertSee('Rina Kartika');
     }
 
     public function test_author_login_by_project_number_and_6_tab_portal_features(): void
@@ -172,9 +198,52 @@ class FaqihPublishingTest extends TestCase
         $inv = ManualInvoice::where('invoice_number', 'INV-MANUAL/FKP/2026/8888')->firstOrFail();
         $this->assertEquals(2000000, $inv->total_amount);
         $this->assertCount(2, $inv->items);
-        $this->actingAs($admin)->get("/admin/invoice-manual/{$inv->id}/cetak")->assertStatus(200)->assertSee('Dr. Andi Pratama');
-        $this->actingAs($admin)->post("/admin/invoice-manual/{$inv->id}/paid")->assertSessionHas('success');
+
+        // Admin Edit Invoice Manual
+        $this->actingAs($admin)->post("/admin/invoice-manual/{$inv->id}/update", [
+            'invoice_number' => 'INV-MANUAL/FKP/2026/8888',
+            'invoice_date' => '2026-12-27',
+            'customer_name' => 'Prof. Dr. Andi Pratama',
+            'payment_type' => 'COMBINED',
+            'payment_status' => 'LUNAS',
+            'payment_method' => 'Transfer Bank Mandiri',
+            'items_json' => json_encode([
+                ['description' => 'Biaya Paket Penerbitan Buku (Revisi)', 'quantity' => 1, 'unit_price' => 1950000],
+            ]),
+            'discount' => 50000,
+        ])->assertSessionHas('success');
+        $this->assertEquals('Prof. Dr. Andi Pratama', $inv->fresh()->customer_name);
+        $this->assertEquals(1900000, $inv->fresh()->total_amount);
         $this->assertEquals('LUNAS', $inv->fresh()->payment_status);
+
+        // Admin Tambah & Edit Buku lengkap beserta Saluran Jual
+        $this->actingAs($admin)->post('/admin/katalog', [
+            'title' => 'Hukum Kontrak Bisnis',
+            'author_name' => 'Dr. Fajar Santoso',
+            'category' => 'Hukum',
+            'book_size' => '15,5 x 23 cm (UNESCO)',
+            'page_count' => 220,
+            'price' => 98000,
+            'synopsis' => 'Referensi hukum kontrak modern.',
+            'direct_buy_available' => '1',
+            'shopee_url' => 'https://shopee.co.id/faqih-kontrak',
+            'tokopedia_url' => 'https://tokopedia.com/faqih-kontrak',
+        ])->assertSessionHas('success');
+        $createdBook = Book::where('title', 'Hukum Kontrak Bisnis')->firstOrFail();
+        $this->assertEquals('https://shopee.co.id/faqih-kontrak', $createdBook->shopee_url);
+
+        $this->actingAs($admin)->post("/admin/katalog/{$createdBook->id}/update", [
+            'title' => 'Hukum Kontrak Bisnis Edisi Revisi',
+            'author_name' => 'Dr. Fajar Santoso',
+            'category' => 'Hukum',
+            'price' => 105000,
+            'google_play_url' => 'https://play.google.com/store/books/kontrak',
+            'direct_buy_available' => '1',
+        ])->assertSessionHas('success');
+        $this->assertEquals('Hukum Kontrak Bisnis Edisi Revisi', $createdBook->fresh()->title);
+        $this->assertEquals('https://play.google.com/store/books/kontrak', $createdBook->fresh()->google_play_url);
+
+        $this->actingAs($admin)->get("/admin/invoice-manual/{$inv->id}/cetak")->assertStatus(200)->assertSee('Prof. Dr. Andi Pratama');
 
         // Terbitkan Artikel Edukasi
         $this->actingAs($admin)->post('/admin/artikel', [

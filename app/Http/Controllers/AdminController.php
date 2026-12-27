@@ -570,7 +570,7 @@ class AdminController extends Controller
         return redirect()->to(route('admin.dashboard') . '#marketplace')->with('success', "Tautan saluran penjualan untuk \"{$book->title}\" berhasil diperbarui.");
     }
 
-    // === MODUL 8: MANAJEMEN KATALOG BUKU ===
+    // === MODUL 8: MANAJEMEN KATALOG BUKU (LENGKAP + SALURAN JUAL) ===
     public function storeBook(Request $request)
     {
         $data = $request->validate([
@@ -580,13 +580,15 @@ class AdminController extends Controller
             'isbn' => 'nullable|string|max:60',
             'book_size' => 'required|string|max:60',
             'page_count' => 'required|integer|min:20',
+            'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
             'discount_price' => 'nullable|integer|min:10000',
             'stock_count' => 'nullable|integer|min:0',
             'synopsis' => 'required|string',
-            'shopee_url' => 'nullable|url|max:300',
-            'tokopedia_url' => 'nullable|url|max:300',
-            'google_play_url' => 'nullable|url|max:300',
+            'whatsapp_buy_url' => 'nullable|url|max:350',
+            'shopee_url' => 'nullable|url|max:350',
+            'tokopedia_url' => 'nullable|url|max:350',
+            'google_play_url' => 'nullable|url|max:350',
             'cover_file' => 'nullable|image|max:8192',
         ]);
 
@@ -599,28 +601,33 @@ class AdminController extends Controller
             $coverUrl = '/covers/' . $name;
         }
 
+        $cms = CmsConfigService::all();
+        $defaultWa = 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp')) . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$data['title']}\"");
+
         Book::create([
             'slug' => $slug,
             'title' => $data['title'],
             'author_name' => $data['author_name'],
             'category' => $data['category'],
-            'isbn' => $data['isbn'] ?: 'Sementara Proses',
+            'isbn' => ($data['isbn'] ?? null) ?: 'Sementara Proses',
             'book_size' => $data['book_size'],
             'page_count' => $data['page_count'],
+            'publish_year' => $data['publish_year'] ?? (int) date('Y'),
             'price' => $data['price'],
             'discount_price' => $data['discount_price'] ?? null,
             'stock_count' => $data['stock_count'] ?? 25,
             'is_best_seller' => $request->boolean('is_best_seller'),
             'is_new_release' => $request->boolean('is_new_release', true),
+            'direct_buy_available' => $request->boolean('direct_buy_available', true),
             'synopsis' => $data['synopsis'],
             'shopee_url' => $data['shopee_url'] ?? null,
             'tokopedia_url' => $data['tokopedia_url'] ?? null,
             'google_play_url' => $data['google_play_url'] ?? null,
             'cover_image' => $coverUrl,
-            'whatsapp_buy_url' => 'https://wa.me/' . config('faqih.whatsapp') . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$data['title']}\""),
+            'whatsapp_buy_url' => ($data['whatsapp_buy_url'] ?? null) ?: $defaultWa,
         ]);
 
-        return redirect()->to(route('admin.dashboard') . '#books')->with('success', 'Buku baru berhasil ditambahkan ke Katalog Publik.');
+        return redirect()->to(route('admin.dashboard') . '#books')->with('success', 'Buku baru beserta saluran jualnya berhasil ditambahkan ke Katalog Publik.');
     }
 
     public function updateBook(Request $request, Book $book)
@@ -630,9 +637,17 @@ class AdminController extends Controller
             'author_name' => 'required|string|max:200',
             'category' => 'required|string|max:80',
             'isbn' => 'nullable|string|max:60',
+            'book_size' => 'nullable|string|max:60',
+            'page_count' => 'nullable|integer|min:1',
+            'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
             'discount_price' => 'nullable|integer|min:10000',
             'stock_count' => 'nullable|integer|min:0',
+            'synopsis' => 'nullable|string',
+            'whatsapp_buy_url' => 'nullable|url|max:350',
+            'shopee_url' => 'nullable|url|max:350',
+            'tokopedia_url' => 'nullable|url|max:350',
+            'google_play_url' => 'nullable|url|max:350',
             'cover_file' => 'nullable|image|max:8192',
         ]);
 
@@ -640,11 +655,20 @@ class AdminController extends Controller
             'title' => $data['title'],
             'author_name' => $data['author_name'],
             'category' => $data['category'],
-            'isbn' => $data['isbn'] ?: $book->isbn,
+            'isbn' => ($data['isbn'] ?? null) ?: $book->isbn,
+            'book_size' => ($data['book_size'] ?? null) ?: $book->book_size,
+            'page_count' => $data['page_count'] ?? $book->page_count,
+            'publish_year' => $data['publish_year'] ?? $book->publish_year,
             'price' => $data['price'],
             'discount_price' => $data['discount_price'] ?? null,
             'stock_count' => $data['stock_count'] ?? $book->stock_count,
+            'synopsis' => array_key_exists('synopsis', $data) && $data['synopsis'] !== null ? $data['synopsis'] : $book->synopsis,
+            'whatsapp_buy_url' => $data['whatsapp_buy_url'] ?? $book->whatsapp_buy_url,
+            'shopee_url' => $data['shopee_url'] ?? $book->shopee_url,
+            'tokopedia_url' => $data['tokopedia_url'] ?? $book->tokopedia_url,
+            'google_play_url' => $data['google_play_url'] ?? $book->google_play_url,
             'is_best_seller' => $request->boolean('is_best_seller'),
+            'direct_buy_available' => $request->boolean('direct_buy_available', true),
         ];
         if ($request->hasFile('cover_file')) {
             $name = $book->slug . '_' . time() . '.' . $request->file('cover_file')->getClientOriginalExtension();
@@ -652,7 +676,7 @@ class AdminController extends Controller
             $update['cover_image'] = '/covers/' . $name;
         }
         $book->update($update);
-        return redirect()->to(route('admin.dashboard') . '#books')->with('success', "Data buku \"{$book->title}\" berhasil diperbarui.");
+        return redirect()->to(route('admin.dashboard') . '#books')->with('success', "Data buku \"{$book->title}\" & saluran jual berhasil diperbarui.");
     }
 
     public function deleteBook(Book $book)
@@ -791,6 +815,78 @@ class AdminController extends Controller
         ]);
 
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice resmi {$invNum} berhasil diterbitkan!");
+    }
+
+    public function updateManualInvoice(Request $request, ManualInvoice $invoice)
+    {
+        $data = $request->validate([
+            'invoice_number' => 'required|string|max:80|unique:manual_invoices,invoice_number,' . $invoice->id,
+            'invoice_date' => 'required|string|max:40',
+            'customer_name' => 'required|string|max:160',
+            'customer_email' => 'nullable|email|max:160',
+            'customer_phone' => 'nullable|string|max:40',
+            'customer_address' => 'nullable|string|max:500',
+            'book_title' => 'nullable|string|max:200',
+            'payment_type' => 'required|string|max:60',
+            'payment_status' => 'required|in:PENDING,LUNAS,VERIFIED',
+            'payment_method' => 'nullable|string|max:120',
+            'items_json' => 'nullable|string',
+            'discount' => 'nullable|integer|min:0',
+            'notes' => 'nullable|string|max:800',
+        ]);
+
+        $items = $invoice->items ?? [];
+        if (!empty($data['items_json'])) {
+            $parsed = json_decode($data['items_json'], true);
+            if (is_array($parsed) && count($parsed) > 0) {
+                $clean = [];
+                foreach ($parsed as $row) {
+                    $desc = trim((string) ($row['description'] ?? ''));
+                    $qty = max(1, (int) ($row['quantity'] ?? 1));
+                    $price = max(0, (int) ($row['unit_price'] ?? 0));
+                    if ($desc !== '') {
+                        $clean[] = [
+                            'description' => $desc,
+                            'quantity' => $qty,
+                            'unit_price' => $price,
+                            'total' => $qty * $price,
+                        ];
+                    }
+                }
+                if (!empty($clean)) {
+                    $items = $clean;
+                }
+            }
+        }
+
+        $subtotal = array_sum(array_column($items, 'total'));
+        $discount = (int) ($data['discount'] ?? 0);
+        $total = max(0, $subtotal - $discount);
+
+        $invDate = $data['invoice_date'];
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $invDate)) {
+            $invDate = \Carbon\Carbon::parse($invDate)->format('d F Y');
+        }
+
+        $invoice->update([
+            'invoice_number' => trim($data['invoice_number']),
+            'invoice_date' => $invDate,
+            'customer_name' => $data['customer_name'],
+            'customer_email' => $data['customer_email'] ?? null,
+            'customer_phone' => $data['customer_phone'] ?? null,
+            'customer_address' => $data['customer_address'] ?? null,
+            'payment_method' => ($data['payment_method'] ?? null) ?: $invoice->payment_method,
+            'payment_status' => $data['payment_status'],
+            'payment_type' => $data['payment_type'],
+            'book_title' => $data['book_title'] ?? null,
+            'items' => $items,
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'total_amount' => $total,
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} berhasil diperbarui!");
     }
 
     public function deleteManualInvoice(ManualInvoice $invoice)

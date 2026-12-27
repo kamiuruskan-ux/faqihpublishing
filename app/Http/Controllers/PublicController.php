@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Article;
 use App\Models\Book;
+use App\Models\BookOrder;
+use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\PublishingPackage;
@@ -52,6 +54,116 @@ class PublicController extends Controller
         $related = Book::where('id', '!=', $book->id)->take(3)->get();
 
         return view('public.book-detail', compact('book', 'related'));
+    }
+
+    public function storeBookOrder(Request $request, Book $book)
+    {
+        abort_unless($book->direct_buy_available ?? true, 403, 'Pemesanan langsung website tidak aktif untuk buku ini.');
+
+        $data = $request->validate([
+            'quantity' => 'required|integer|min:1|max:500',
+            'customer_name' => 'required|string|max:160',
+            'customer_email' => 'nullable|email|max:160',
+            'customer_phone' => 'required|string|max:40',
+            'shipping_address' => 'required|string|max:500',
+            'city' => 'required|string|max:120',
+            'postal_code' => 'nullable|string|max:20',
+            'courier' => 'required|string|max:80',
+            'payment_method' => 'required|string|max:100',
+            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $shippingRates = [
+            'JNE Reguler' => 22000,
+            'J&T Express' => 20000,
+            'SiCepat REG' => 21000,
+            'Pos Kilat Khusus' => 18000,
+            'Ambil di Kantor Redaksi Palu' => 0,
+        ];
+        $shippingCost = $shippingRates[$data['courier']] ?? 22000;
+        $unitPrice = (int) ($book->discount_price ?: $book->price);
+        $subtotal = $unitPrice * $data['quantity'];
+        $totalAmount = $subtotal + $shippingCost;
+
+        $receiptPath = null;
+        if ($request->hasFile('receipt')) {
+            $dir = storage_path('app/order_receipts');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $fileName = 'order_' . time() . '_' . rand(100, 999) . '.' . $request->file('receipt')->getClientOriginalExtension();
+            $request->file('receipt')->move($dir, $fileName);
+            $receiptPath = $dir . DIRECTORY_SEPARATOR . $fileName;
+        }
+
+        $invNum = 'INV-WEB/FKP/' . date('Y') . '/' . str_pad((string) (BookOrder::count() + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+
+        $order = BookOrder::create([
+            'invoice_number' => $invNum,
+            'book_id' => $book->id,
+            'book_title' => $book->title,
+            'quantity' => $data['quantity'],
+            'unit_price' => $unitPrice,
+            'subtotal' => $subtotal,
+            'shipping_cost' => $shippingCost,
+            'total_amount' => $totalAmount,
+            'courier' => $data['courier'],
+            'customer_name' => $data['customer_name'],
+            'customer_email' => $data['customer_email'] ?? null,
+            'customer_phone' => $data['customer_phone'],
+            'shipping_address' => $data['shipping_address'],
+            'city' => $data['city'],
+            'postal_code' => $data['postal_code'] ?? null,
+            'payment_method' => $data['payment_method'],
+            'payment_status' => 'Pending',
+            'receipt_path' => $receiptPath,
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        // Sinkronkan otomatis ke Riwayat Invoice di Modul Keuangan
+        $items = [
+            [
+                'description' => "Buku: {$book->title} ({$book->author_name})",
+                'quantity' => $data['quantity'],
+                'unit_price' => $unitPrice,
+                'total' => $subtotal,
+            ],
+        ];
+        if ($shippingCost > 0) {
+            $items[] = [
+                'description' => "Ongkos Kirim ({$data['courier']} — {$data['city']})",
+                'quantity' => 1,
+                'unit_price' => $shippingCost,
+                'total' => $shippingCost,
+            ];
+        }
+
+        ManualInvoice::create([
+            'invoice_number' => $invNum,
+            'invoice_date' => now()->format('d F Y'),
+            'customer_name' => $data['customer_name'],
+            'customer_email' => $data['customer_email'] ?? null,
+            'customer_phone' => $data['customer_phone'],
+            'customer_address' => trim($data['shipping_address'] . ', ' . $data['city'] . ' ' . ($data['postal_code'] ?? '')),
+            'payment_method' => $data['payment_method'],
+            'payment_status' => 'PENDING',
+            'payment_type' => 'STORE_ORDER',
+            'book_title' => $book->title,
+            'items' => $items,
+            'subtotal' => $totalAmount,
+            'discount' => 0,
+            'total_amount' => $totalAmount,
+            'notes' => ($data['notes'] ?? null) ?: 'Pesanan langsung dari Katalog Website Resmi Faqih Publishing.',
+        ]);
+
+        return redirect()->route('book.order.show', ['invoiceNumber' => urlencode($invNum)])
+            ->with('success', "Pesanan buku Anda ({$invNum}) berhasil tercatat! Silakan selesaikan pembayaran dan konfirmasi ke Redaksi.");
+    }
+
+    public function showBookOrder(string $invoiceNumber)
+    {
+        $decoded = urldecode($invoiceNumber);
+        $order = BookOrder::where('invoice_number', $decoded)->firstOrFail();
+        return view('public.order-confirmation', compact('order'));
     }
 
     public function packages()

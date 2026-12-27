@@ -18,6 +18,23 @@
         'author' => $b->author_name,
         'price' => (int) ($b->discount_price ?: $b->price),
     ])->values();
+    $invoicesForEdit = $invoices->map(fn ($inv) => [
+        'id' => $inv->id,
+        'update_url' => route('admin.invoices.update', $inv),
+        'invoice_number' => $inv->invoice_number,
+        'invoice_date' => $inv->invoice_date,
+        'customer_name' => $inv->customer_name,
+        'customer_email' => $inv->customer_email ?? '',
+        'customer_phone' => $inv->customer_phone ?? '',
+        'customer_address' => $inv->customer_address ?? '',
+        'book_title' => $inv->book_title ?? '',
+        'payment_type' => $inv->payment_type ?: 'COMBINED',
+        'payment_status' => in_array($inv->payment_status, ['LUNAS','VERIFIED'], true) ? 'LUNAS' : 'PENDING',
+        'payment_method' => $inv->payment_method ?: 'Transfer Bank BCA',
+        'items' => $inv->items ?? [['description' => 'Biaya Layanan', 'quantity' => 1, 'unit_price' => $inv->total_amount]],
+        'discount' => (int) $inv->discount,
+        'notes' => $inv->notes ?? '',
+    ])->values();
     $defaultInvNo = 'INV-MANUAL/FKP/' . date('Y') . '/' . rand(1000, 9999);
 @endphp
 
@@ -283,6 +300,7 @@
                                         @csrf <button class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Lunas</button>
                                     </form>
                                 @endif
+                                <button type="button" onclick="openEditInvoiceModal({{ $inv->id }})" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-600 font-bold transition">Edit</button>
                                 <a href="{{ route('admin.invoices.print', $inv) }}" target="_blank" class="inline-block px-3 py-1.5 rounded-lg bg-navy-900 text-white font-bold">Cetak</a>
                                 <form method="POST" action="{{ route('admin.invoices.delete', $inv) }}" onsubmit="return confirm('Hapus invoice ini?')" class="inline">
                                     @csrf @method('DELETE')
@@ -463,8 +481,8 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 </div>
                 <div>
-                    <h3 class="font-display text-xl font-bold text-navy-900">Buat Invoice / Tagihan Manual</h3>
-                    <p class="text-xs text-slate-500">Terbitkan invoice resmi kustom untuk Penulis atau Pembeli Toko Buku</p>
+                    <h3 id="inv-modal-heading" class="font-display text-xl font-bold text-navy-900">Buat Invoice / Tagihan Manual</h3>
+                    <p class="text-xs text-slate-500">Terbitkan atau perbarui invoice resmi kustom untuk Penulis atau Pembeli Toko Buku</p>
                 </div>
             </div>
             <button type="button" onclick="document.getElementById('modal-manual-invoice').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 text-slate-500 font-bold">✕</button>
@@ -573,13 +591,13 @@
 
                 <div>
                     <label class="block font-bold text-navy-900 mb-1">Catatan Tambahan Invoice (Opsional)</label>
-                    <textarea name="notes" rows="2" placeholder="Contoh: Harap lampirkan bukti transfer melalui WhatsApp Redaksi." class="w-full px-3 py-2 rounded-xl border border-ivory-200"></textarea>
+                    <textarea name="notes" id="inv-notes" rows="2" placeholder="Contoh: Harap lampirkan bukti transfer melalui WhatsApp Redaksi." class="w-full px-3 py-2 rounded-xl border border-ivory-200"></textarea>
                 </div>
             </div>
 
             <div class="flex justify-end gap-2 pt-3 border-t border-ivory-100">
                 <button type="button" onclick="document.getElementById('modal-manual-invoice').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
-                <button type="submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold shadow transition">Terbitkan Invoice Resmi</button>
+                <button type="submit" id="inv-modal-submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold shadow transition">Terbitkan Invoice Resmi</button>
             </div>
         </form>
     </div>
@@ -688,6 +706,8 @@
 <script>
 const _finProjects = @json($projectsForInvoice);
 const _finBooks = @json($booksForSales);
+const _finInvoices = @json($invoicesForEdit);
+const _invStoreUrl = "{{ route('admin.invoices.store') }}";
 let _invItems = [{ description: 'Biaya Paket Penerbitan Buku', quantity: 1, unit_price: 1850000 }];
 
 function formatRp(n) {
@@ -714,6 +734,47 @@ function switchFinTab(name, btn) {
 }
 
 function openManualInvoiceModal() {
+    const form = document.getElementById('manual-invoice-form');
+    form.action = _invStoreUrl;
+    form.reset();
+    document.getElementById('inv-modal-heading').textContent = 'Buat Invoice / Tagihan Manual';
+    document.getElementById('inv-modal-submit').textContent = 'Terbitkan Invoice Resmi';
+    document.getElementById('inv-number').value = 'INV-MANUAL/FKP/{{ date("Y") }}/' + Math.floor(1000 + Math.random() * 9000);
+    document.getElementById('inv-date').value = '{{ date("Y-m-d") }}';
+    document.getElementById('inv-discount').value = 0;
+    _invItems = [{ description: 'Biaya Paket Penerbitan Buku', quantity: 1, unit_price: 1850000 }];
+    document.getElementById('modal-manual-invoice').classList.remove('hidden');
+    renderInvoiceItems();
+}
+
+function openEditInvoiceModal(invId) {
+    const inv = _finInvoices.find(x => String(x.id) === String(invId));
+    if (!inv) return;
+    const form = document.getElementById('manual-invoice-form');
+    form.action = inv.update_url;
+    document.getElementById('inv-modal-heading').textContent = 'Edit Invoice: ' + inv.invoice_number;
+    document.getElementById('inv-modal-submit').textContent = 'Simpan Perubahan Invoice';
+    document.getElementById('inv-number').value = inv.invoice_number || '';
+    const parsedDate = Date.parse(inv.invoice_date);
+    if (!isNaN(parsedDate)) {
+        document.getElementById('inv-date').value = new Date(parsedDate).toISOString().slice(0, 10);
+    }
+    document.getElementById('inv-type').value = inv.payment_type || 'COMBINED';
+    document.getElementById('inv-name').value = inv.customer_name || '';
+    document.getElementById('inv-email').value = inv.customer_email || '';
+    document.getElementById('inv-phone').value = inv.customer_phone || '';
+    document.getElementById('inv-title').value = inv.book_title || '';
+    document.getElementById('inv-address').value = inv.customer_address || '';
+    document.getElementById('inv-status').value = inv.payment_status || 'PENDING';
+    const methodSel = document.getElementById('inv-method');
+    if (methodSel && [...methodSel.options].some(o => o.value === inv.payment_method)) {
+        methodSel.value = inv.payment_method;
+    }
+    document.getElementById('inv-discount').value = inv.discount || 0;
+    document.getElementById('inv-notes').value = inv.notes || '';
+    _invItems = (Array.isArray(inv.items) && inv.items.length > 0)
+        ? inv.items.map(i => ({ description: i.description || '', quantity: Number(i.quantity) || 1, unit_price: Number(i.unit_price) || 0 }))
+        : [{ description: 'Biaya Layanan', quantity: 1, unit_price: 0 }];
     document.getElementById('modal-manual-invoice').classList.remove('hidden');
     renderInvoiceItems();
 }

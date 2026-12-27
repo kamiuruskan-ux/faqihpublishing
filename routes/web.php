@@ -22,6 +22,8 @@ Route::get('/', [PublicController::class, 'home'])->name('home');
 Route::get('/tentang-kami', [PublicController::class, 'about'])->name('about');
 Route::get('/katalog', [PublicController::class, 'catalog'])->name('catalog');
 Route::get('/buku/{slug}', [PublicController::class, 'bookDetail'])->name('book.detail');
+Route::post('/buku/{book}/pesan', [PublicController::class, 'storeBookOrder'])->name('book.order.store');
+Route::get('/pesanan/{invoiceNumber}', [PublicController::class, 'showBookOrder'])->where('invoiceNumber', '.*')->name('book.order.show');
 Route::get('/paket', [PublicController::class, 'packages'])->name('packages');
 Route::get('/artikel', [PublicController::class, 'articles'])->name('articles');
 Route::get('/artikel/{slug}', [PublicController::class, 'articleDetail'])->name('article.detail');
@@ -170,6 +172,11 @@ Route::middleware('auth')->group(function () {
             $adminOnly();
             return app(AdminController::class)->storeManualInvoice($req);
         })->name('invoices.store');
+
+        Route::post('/invoice-manual/{invoice}/update', function (Request $req, ManualInvoice $invoice) use ($adminOnly) {
+            $adminOnly();
+            return app(AdminController::class)->updateManualInvoice($req, $invoice);
+        })->name('invoices.update');
 
         Route::post('/invoice-manual/{invoice}/paid', function (ManualInvoice $invoice) use ($adminOnly) {
             $adminOnly();
