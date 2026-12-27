@@ -18,6 +18,32 @@
 @endphp
 
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+    @if(session('new_author_credentials'))
+        @php
+            $nc = session('new_author_credentials');
+            $credCopy = "Kredensial Portal Penulis Faqih Publishing\nJudul: {$nc['title']}\nNo. Proyek: {$nc['project_number']}\nEmail Login: {$nc['email']}\n" . ($nc['password'] ? "Kata Sandi: {$nc['password']}\n" : "Kata Sandi: (Gunakan kata sandi akun Anda sebelumnya)\n") . "Link Login: {$nc['login_url']}";
+        @endphp
+        <div class="bg-gradient-to-r from-navy-950 via-navy-900 to-navy-800 text-white rounded-3xl p-6 sm:p-7 border-2 border-gold-500/50 shadow-2xl space-y-4 reveal-up">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <span class="px-3 py-1 rounded-full bg-gold-500 text-navy-950 text-[11px] font-extrabold uppercase tracking-wider">Simpan Kredensial Login Anda</span>
+                    <h2 class="font-display text-2xl sm:text-3xl font-bold mt-2">Akses Portal Penulis Anda Telah Aktif!</h2>
+                    <p class="text-xs text-slate-300 mt-1">Gunakan Email atau Nomor Proyek beserta Kata Sandi di bawah ini untuk memantau progres buku Anda kapan saja.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="navigator.clipboard?.writeText(`{{ $credCopy }}`).then(() => { this.textContent = '✓ Kredensial Tersalin!'; })" class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition">Salin Kredensial</button>
+                    <a href="https://wa.me/?text={{ urlencode($credCopy) }}" target="_blank" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">Simpan ke WhatsApp ↗</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs bg-white/10 p-4 rounded-2xl border border-white/15">
+                <div><span class="text-slate-400 block">Nomor Proyek</span><strong class="font-mono text-sm text-gold-400">{{ $nc['project_number'] }}</strong></div>
+                <div><span class="text-slate-400 block">Email Login</span><strong class="font-mono text-sm">{{ $nc['email'] }}</strong></div>
+                <div><span class="text-slate-400 block">Kata Sandi</span><strong class="font-mono text-sm text-emerald-300">{{ $nc['password'] ?: 'Sandi akun Anda sebelumnya' }}</strong></div>
+                <div><span class="text-slate-400 block">Link Portal</span><strong class="font-mono text-xs break-all">{{ $nc['login_url'] }}</strong></div>
+            </div>
+        </div>
+    @endif
+
     <!-- Header Proyek Penulis -->
     <div class="bg-navy-900 text-white rounded-3xl p-7 sm:p-8 shadow-xl">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -426,9 +452,13 @@
 
 <script>
 function switchPortalTab(tabName, btn) {
-    document.querySelectorAll('.ptab-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.ptab-panel').forEach(p => { p.classList.add('hidden'); p.classList.remove('tab-enter'); });
     const target = document.getElementById('ptab-' + tabName);
-    if (target) target.classList.remove('hidden');
+    if (target) {
+        target.classList.remove('hidden');
+        void target.offsetWidth;
+        target.classList.add('tab-enter');
+    }
     document.querySelectorAll('.ptab-btn').forEach(b => {
         b.classList.remove('bg-navy-900', 'text-white', 'shadow-xs');
         b.classList.add('text-slate-600', 'hover:bg-ivory-100', 'hover:text-navy-900');

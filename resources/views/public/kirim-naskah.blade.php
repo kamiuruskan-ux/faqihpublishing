@@ -32,6 +32,14 @@
                 <input type="email" name="author_email" value="{{ old('author_email', auth()->user()->email ?? '') }}" required placeholder="penulis@email.com" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
             </div>
 
+            @guest
+            <div>
+                <label class="block text-sm font-bold text-navy-900 mb-1.5">Buat Kata Sandi Portal Penulis (Opsional)</label>
+                <input type="password" name="author_password" minlength="6" placeholder="Min. 6 karakter (kosongkan = otomatis)" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                <p class="text-[11px] text-slate-500 mt-1">Kredensial login (Nomor Proyek, Email &amp; Kata Sandi) akan langsung ditampilkan setelah naskah terkirim.</p>
+            </div>
+            @endguest
+
             <div>
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Pilih Paket Penerbitan *</label>
                 <select name="package_id" required class="w-full px-4 py-3 rounded-xl border border-ivory-200 bg-white">

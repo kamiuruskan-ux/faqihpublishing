@@ -32,9 +32,80 @@
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #FDFBF7; color: #0F1C36; }
         .font-display { font-family: 'Playfair Display', Georgia, serif; }
         [x-cloak] { display: none !important; }
+
+        /* Efek Scroll Progress Gold Hairline */
+        #scroll-progress {
+            position: fixed; top: 0; left: 0; height: 2.5px; width: 0%; z-index: 60;
+            background: linear-gradient(90deg, #C99A45, #DFB662, #3EB8E0);
+            transition: width 80ms linear;
+            pointer-events: none;
+        }
+
+        /* Header Elevation saat Scroll */
+        header.site-header { transition: box-shadow 300ms ease, background-color 300ms ease; }
+        header.site-header.is-scrolled { box-shadow: 0 10px 30px -12px rgba(9, 18, 36, 0.12); background-color: rgba(255, 255, 255, 0.97); }
+
+        /* Scroll Reveal Elegan */
+        .reveal-up {
+            opacity: 0;
+            transform: translateY(26px);
+            transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1), transform 720ms cubic-bezier(0.16, 1, 0.3, 1);
+            will-change: opacity, transform;
+        }
+        .reveal-up.is-visible { opacity: 1; transform: translateY(0); }
+        .reveal-delay-1 { transition-delay: 80ms; }
+        .reveal-delay-2 { transition-delay: 160ms; }
+        .reveal-delay-3 { transition-delay: 240ms; }
+        .reveal-delay-4 { transition-delay: 320ms; }
+
+        /* Transisi Pindah Tab Halus */
+        @keyframes tabPanelEnter {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .tab-enter { animation: tabPanelEnter 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Transisi Popup Modal Elegan */
+        @keyframes modalReveal {
+            from { opacity: 0; transform: translateY(14px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .modal-reveal { animation: modalReveal 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* Luxury Card Hover Micro-Interaction */
+        .luxury-card {
+            transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 360ms cubic-bezier(0.16, 1, 0.3, 1), border-color 300ms ease;
+        }
+        .luxury-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -18px rgba(15, 28, 54, 0.14);
+            border-color: rgba(201, 154, 69, 0.45);
+        }
+
+        /* Hero Showcase Slide Transition */
+        .hero-slide-enter {
+            animation: heroBookSwap 580ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes heroBookSwap {
+            from { opacity: 0; transform: translateX(18px) scale(0.97); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        /* Ambient Gold Glow di Hero */
+        @keyframes slowFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .float-ambient { animation: slowFloat 6s ease-in-out infinite; }
+
+        @media (prefers-reduced-motion: reduce) {
+            .reveal-up { opacity: 1 !important; transform: none !important; transition: none !important; }
+            .tab-enter, .modal-reveal, .hero-slide-enter, .float-ambient { animation: none !important; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-gold-500 selection:text-white">
+    <div id="scroll-progress" class="print:hidden"></div>
     @php
         $navItems = $cms['navMenuItems'] ?? [
             ['id' => 'home', 'label' => 'Beranda', 'route' => 'home', 'enabled' => true],
@@ -44,7 +115,7 @@
             ['id' => 'about', 'label' => 'Tentang Kami', 'route' => 'about', 'enabled' => true],
         ];
     @endphp
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-ivory-200/80 shadow-xs" x-data="{ open: false }">
+    <header id="site-header" class="site-header sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-ivory-200/80 shadow-xs" x-data="{ open: false }">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-20 gap-4">
                 <a href="{{ route('home') }}" class="flex items-center gap-3 group shrink-0">
@@ -174,5 +245,37 @@
             {{ $cms['footerCopyright'] ?? ('© ' . date('Y') . ' ' . config('faqih.company_name') . '. Seluruh Hak Cipta Dilindungi Undang-Undang.') }}
         </div>
     </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. Scroll Progress Bar & Sticky Header Elevation
+            const bar = document.getElementById('scroll-progress');
+            const header = document.getElementById('site-header');
+            const onScroll = () => {
+                const top = window.scrollY || document.documentElement.scrollTop;
+                const docH = document.documentElement.scrollHeight - window.innerHeight;
+                if (bar && docH > 0) bar.style.width = Math.min(100, (top / docH) * 100) + '%';
+                if (header) header.classList.toggle('is-scrolled', top > 16);
+            };
+            window.addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+
+            // 2. IntersectionObserver Scroll Reveal Elegan
+            const reveals = document.querySelectorAll('.reveal-up');
+            if ('IntersectionObserver' in window && reveals.length) {
+                const io = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            io.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+                reveals.forEach(el => io.observe(el));
+            } else {
+                reveals.forEach(el => el.classList.add('is-visible'));
+            }
+        });
+    </script>
 </body>
 </html>

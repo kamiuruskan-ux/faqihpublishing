@@ -1036,17 +1036,97 @@ class AdminController extends Controller
         }, $fileName, ['Content-Type' => 'text/csv']);
     }
 
+    public function storeUser(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:160',
+            'email' => 'required|email|max:160|unique:users,email',
+            'phone' => 'nullable|string|max:40',
+            'address' => 'nullable|string|max:500',
+            'role' => 'required|in:superadmin,admin,author',
+            'password' => 'required|string|min:6|max:64',
+        ]);
+
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => strtolower(trim($data['email'])),
+            'phone' => $data['phone'] ?? null,
+            'address' => $data['address'] ?? null,
+            'role' => $data['role'],
+            'password' => Hash::make($data['password']),
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#users')
+            ->with('success', "Akun {$user->name} ({$user->email}) berhasil dibuat dengan peran {$user->roleLabel()}.")
+            ->with('generated_user_credential', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'password' => $data['password'],
+                'role' => $user->roleLabel(),
+            ]);
+    }
+
     public function updateUserAccount(Request $request, User $user)
     {
         $data = $request->validate([
+            'name' => 'nullable|string|max:160',
+            'email' => 'nullable|email|max:160|unique:users,email,' . $user->id,
+            'phone' => 'nullable|string|max:40',
             'role' => 'required|in:superadmin,admin,author',
-            'new_password' => 'nullable|string|min:6',
+            'new_password' => 'nullable|string|min:6|max:64',
         ]);
+
         $update = ['role' => $data['role']];
+        if (!empty($data['name'])) $update['name'] = $data['name'];
+        if (!empty($data['email'])) $update['email'] = strtolower(trim($data['email']));
+        if (array_key_exists('phone', $data) && $data['phone'] !== null) $update['phone'] = $data['phone'];
         if (!empty($data['new_password'])) {
             $update['password'] = Hash::make($data['new_password']);
         }
         $user->update($update);
-        return redirect()->to(route('admin.dashboard') . '#settings')->with('success', "Akun {$user->email} diperbarui ke peran {$user->roleLabel()}.");
+
+        $redirect = redirect()->to(route('admin.dashboard') . '#users')
+            ->with('success', "Akun {$user->email} diperbarui ke peran {$user->roleLabel()}.");
+
+        if (!empty($data['new_password'])) {
+            $redirect->with('generated_user_credential', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'password' => $data['new_password'],
+                'role' => $user->roleLabel(),
+            ]);
+        }
+
+        return $redirect;
+    }
+
+    public function resetUserPassword(User $user)
+    {
+        $newPass = 'FKP-' . rand(100000, 999999);
+        $user->update(['password' => Hash::make($newPass)]);
+
+        return redirect()->to(route('admin.dashboard') . '#users')
+            ->with('success', "Kata sandi {$user->name} ({$user->email}) berhasil direset.")
+            ->with('generated_user_credential', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'password' => $newPass,
+                'role' => $user->roleLabel(),
+            ]);
+    }
+
+    public function deleteUser(User $user)
+    {
+        if ($user->id === Auth::id()) {
+            return redirect()->to(route('admin.dashboard') . '#users')
+                ->with('error', 'Anda tidak dapat menghapus akun Super Admin yang sedang aktif digunakan.');
+        }
+        $email = $user->email;
+        $user->delete();
+        return redirect()->to(route('admin.dashboard') . '#users')
+            ->with('success', "Akun {$email} berhasil dihapus dari sistem.");
     }
 }

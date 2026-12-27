@@ -230,9 +230,24 @@ Route::middleware('auth')->group(function () {
             return app(AdminController::class)->exportRoyaltiesCsv();
         })->name('export.royalties.csv');
 
+        Route::post('/akun', function (Request $req) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->storeUser($req);
+        })->name('users.store');
+
         Route::post('/akun/{user}', function (Request $req, User $user) use ($superAdminOnly) {
             $superAdminOnly();
             return app(AdminController::class)->updateUserAccount($req, $user);
         })->name('users.update');
+
+        Route::post('/akun/{user}/reset-password', function (User $user) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->resetUserPassword($user);
+        })->name('users.reset-password');
+
+        Route::delete('/akun/{user}', function (User $user) use ($superAdminOnly) {
+            $superAdminOnly();
+            return app(AdminController::class)->deleteUser($user);
+        })->name('users.delete');
     });
 });

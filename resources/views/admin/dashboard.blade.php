@@ -47,6 +47,10 @@
             'svg' => '<path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>'
         ],
         [
+            'id' => 'users', 'label' => 'Manajemen User', 'badge' => $users->count(), 'superOnly' => true,
+            'svg' => '<path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>'
+        ],
+        [
             'id' => 'settings', 'label' => 'Database & Migrasi', 'superOnly' => true,
             'svg' => '<path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>'
         ],
@@ -143,6 +147,9 @@
     </div>
 
     @if($isSuperAdmin)
+        <div id="tab-users" class="admin-tab-panel hidden">
+            @include('admin.modules.users')
+        </div>
         <div id="tab-settings" class="admin-tab-panel hidden">
             @include('admin.modules.settings')
         </div>
@@ -205,8 +212,10 @@
 function switchAdminTab(tabName, btn) {
     const target = document.getElementById('tab-' + tabName);
     if (!target) return;
-    document.querySelectorAll('.admin-tab-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.admin-tab-panel').forEach(p => { p.classList.add('hidden'); p.classList.remove('tab-enter'); });
     target.classList.remove('hidden');
+    void target.offsetWidth;
+    target.classList.add('tab-enter');
 
     document.querySelectorAll('.admin-tab-btn').forEach(b => {
         b.classList.remove('bg-navy-900', 'text-white', 'shadow-xs');

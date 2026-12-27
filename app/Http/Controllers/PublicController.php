@@ -9,6 +9,7 @@ use App\Models\ManualInvoice;
 use App\Models\ManuscriptProject;
 use App\Models\ProjectLog;
 use App\Models\PublishingPackage;
+use App\Models\RoyaltyRecord;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,16 +21,45 @@ class PublicController extends Controller
     public function home()
     {
         $packages = PublishingPackage::orderBy('sort_order')->get();
-        $books = Book::orderByDesc('is_best_seller')->take(4)->get();
+        $allBooks = Book::latest()->get();
         $articles = Article::latest('published_at')->take(3)->get();
+
+        // Hitung penjualan REAL per buku dari Buku Besar Penjualan (RoyaltyRecord) + Pesanan Website (BookOrder) + sold_count
+        $royaltyByTitle = RoyaltyRecord::selectRaw('LOWER(book_title) as t, SUM(copies_sold) as total')
+            ->groupBy('t')->pluck('total', 't');
+        $ordersByBookId = BookOrder::selectRaw('book_id, SUM(quantity) as total')
+            ->whereNotNull('book_id')->groupBy('book_id')->pluck('total', 'book_id');
+
+        $enrichedBooks = $allBooks->map(function ($b) use ($royaltyByTitle, $ordersByBookId) {
+            $realSold = (int) ($b->sold_count ?? 0)
+                + (int) ($royaltyByTitle[strtolower($b->title)] ?? 0)
+                + (int) ($ordersByBookId[$b->id] ?? 0);
+            $b->real_sold_count = $realSold;
+            return $b;
+        });
+
+        $bestSellerBooks = $enrichedBooks
+            ->sortByDesc(fn ($b) => ($b->real_sold_count * 1000) + ($b->is_best_seller ? 1 : 0))
+            ->take(5)
+            ->values();
+
+        $thisMonthBooks = $enrichedBooks
+            ->filter(fn ($b) => $b->created_at && $b->created_at->year === now()->year && $b->created_at->month === now()->month)
+            ->take(5)
+            ->values();
+        if ($thisMonthBooks->isEmpty()) {
+            $thisMonthBooks = $enrichedBooks->take(5)->values();
+        }
+
+        $books = $bestSellerBooks->take(4);
         $stats = [
-            'books' => max(250, Book::count() + 242),
+            'books' => max(250, $allBooks->count() + 242),
             'projects' => ManuscriptProject::count(),
             'isbn' => '240+',
             'rating' => '4.9/5',
         ];
 
-        return view('public.home', compact('packages', 'books', 'articles', 'stats'));
+        return view('public.home', compact('packages', 'books', 'bestSellerBooks', 'thisMonthBooks', 'articles', 'stats'));
     }
 
     public function catalog(Request $request)
@@ -204,6 +234,7 @@ class PublicController extends Controller
             'author_name' => 'required|string|max:200',
             'author_email' => 'required|email|max:160',
             'author_phone' => 'required|string|max:40',
+            'author_password' => 'nullable|string|min:6|max:64',
             'genre' => 'required|in:auto,novel,academic',
             'book_size' => 'required|in:a5,unesco',
             'publishing_type' => 'required|in:ISBN,QRCBN',
@@ -212,17 +243,27 @@ class PublicController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
+        $plainPasswordForDisplay = null;
+        $isNewAccount = false;
         $user = Auth::user();
         if (!$user) {
-            $user = User::firstOrCreate(
-                ['email' => $data['author_email']],
-                [
+            $existing = User::where('email', $data['author_email'])->first();
+            if ($existing) {
+                $user = $existing;
+            } else {
+                $isNewAccount = true;
+                $plainPasswordForDisplay = trim((string) ($data['author_password'] ?? ''));
+                if ($plainPasswordForDisplay === '') {
+                    $plainPasswordForDisplay = 'FKP-' . rand(100000, 999999);
+                }
+                $user = User::create([
                     'name' => $data['author_name'],
+                    'email' => $data['author_email'],
                     'role' => 'author',
                     'phone' => $data['author_phone'],
-                    'password' => Hash::make('penulis123'),
-                ]
-            );
+                    'password' => Hash::make($plainPasswordForDisplay),
+                ]);
+            }
             Auth::login($user);
         }
 
@@ -278,6 +319,14 @@ class PublicController extends Controller
         ]);
 
         return redirect()->route('portal.project', $project->slug)
-            ->with('success', "Naskah berhasil dikirim dengan nomor proyek {$projNum}! Tim Redaksi kami akan segera memverifikasi naskah dan menyiapkan konsep desain sampul Anda.");
+            ->with('success', "Naskah berhasil dikirim dengan nomor proyek {$projNum}! Tim Redaksi kami akan segera memverifikasi naskah dan menyiapkan konsep desain sampul Anda.")
+            ->with('new_author_credentials', [
+                'project_number' => $projNum,
+                'email' => $user->email,
+                'password' => $plainPasswordForDisplay,
+                'is_new' => $isNewAccount,
+                'login_url' => route('login'),
+                'title' => $project->title,
+            ]);
     }
 }

@@ -56,35 +56,12 @@
         </div>
     </div>
 
-    <!-- 2. Manajemen Akun & Hak Akses 3 Peran (Super Admin, Admin Redaksi, Penulis) -->
-    <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-xs space-y-4">
+    <!-- Pintasan Manajemen User -->
+    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h3 class="font-display text-2xl font-bold text-navy-900">Manajemen Akun & Hak Akses Pengguna</h3>
-            <p class="text-xs text-slate-500">Kelola peran <strong>Super Admin CMS</strong>, <strong>Admin Redaksi</strong>, dan <strong>Penulis</strong> serta reset kata sandi bila diperlukan.</p>
+            <h3 class="font-display text-xl font-bold text-navy-900">Manajemen Akun &amp; Kredensial Pengguna</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Kelola akun Super Admin, Admin Redaksi, Penulis, dan reset kata sandi kini tersedia di modul khusus <strong>Manajemen User</strong>.</p>
         </div>
-        <div class="divide-y divide-ivory-100">
-            @foreach($users as $u)
-                <form method="POST" action="{{ route('admin.users.update', $u) }}" class="py-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs">
-                    @csrf
-                    <div class="sm:col-span-4">
-                        <div class="font-bold text-navy-900">{{ $u->name }}</div>
-                        <div class="text-slate-500">{{ $u->email }}</div>
-                    </div>
-                    <div class="sm:col-span-3">
-                        <select name="role" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-bold">
-                            <option value="superadmin" @selected($u->role === 'superadmin')>Super Admin CMS</option>
-                            <option value="admin" @selected($u->role === 'admin')>Admin Redaksi</option>
-                            <option value="author" @selected($u->role === 'author')>Penulis</option>
-                        </select>
-                    </div>
-                    <div class="sm:col-span-3">
-                        <input type="password" name="new_password" placeholder="Password baru (kosongkan jika tetap)" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <button class="w-full py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Simpan Akun</button>
-                    </div>
-                </form>
-            @endforeach
-        </div>
+        <button type="button" onclick="switchAdminTab('users')" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-extrabold whitespace-nowrap transition">Buka Manajemen User →</button>
     </div>
 </div>

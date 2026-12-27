@@ -715,9 +715,13 @@ function formatRp(n) {
 }
 
 function switchFinTab(name, btn) {
-    document.querySelectorAll('.fin-tab-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.fin-tab-panel').forEach(p => { p.classList.add('hidden'); p.classList.remove('tab-enter'); });
     const target = document.getElementById('fintab-' + name);
-    if (target) target.classList.remove('hidden');
+    if (target) {
+        target.classList.remove('hidden');
+        void target.offsetWidth;
+        target.classList.add('tab-enter');
+    }
 
     document.querySelectorAll('.fin-tab-btn').forEach(b => {
         b.classList.remove('bg-navy-900', 'text-white', 'font-bold');

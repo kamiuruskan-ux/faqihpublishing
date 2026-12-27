@@ -35,8 +35,16 @@ class FaqihPublishingTest extends TestCase
             $resp->assertDontSee('Agent 0', false);
         }
 
-        // Beranda lengkap: ISBN vs QRCBN, Simulasi Cetak, Testimoni, FAQ
+        // Pastikan kotak pengujian / kredensial demo TIDAK tampil di halaman login publik!
+        $this->get('/login')
+            ->assertDontSee('Akses 3 Peran Pengujian')
+            ->assertDontSee('FaqihSuper2026!');
+
+        // Beranda lengkap: Showcase Best Seller & Terbaru Bulan Ini + ISBN vs QRCBN, Simulasi Cetak, Testimoni, FAQ
         $this->get('/')
+            ->assertSee('Best Seller')
+            ->assertSee('Transisi Otomatis')
+            ->assertDontSee('Alur Penerbitan Terpadu')
             ->assertSee('Perbandingan Legalitas: ISBN vs QRCBN')
             ->assertSee('Simulasi Biaya Cetak')
             ->assertSee('Kata Para Penulis Kami')
@@ -124,7 +132,7 @@ class FaqihPublishingTest extends TestCase
         $superAdmin = User::where('email', 'superadmin@faqihpublishing.com')->firstOrFail();
         $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
 
-        // Super Admin melihat semua modul elegan (tanpa angka 1,2,3) termasuk Edit CMS, Laba Rugi (P&L), OpEx, Database & Migrasi
+        // Super Admin melihat semua modul termasuk Manajemen User
         $this->actingAs($superAdmin)->get('/admin')
             ->assertStatus(200)
             ->assertSee('Edit CMS')
@@ -133,10 +141,32 @@ class FaqihPublishingTest extends TestCase
             ->assertSee('ISBN & Legalitas')
             ->assertSee('Saluran Jual')
             ->assertSee('Artikel & Blog')
+            ->assertSee('Manajemen User')
             ->assertSee('Database & Migrasi')
             ->assertSee('Laba Rugi (P&L)')
             ->assertSee('Pengeluaran (OpEx)')
             ->assertSee('Impor Data dari Naskah Penulis');
+
+        // Super Admin CRUD Manajemen User (Tambah, Reset Sandi, Hapus)
+        $this->actingAs($superAdmin)->post('/admin/akun', [
+            'name' => 'Editor Baru Redaksi',
+            'email' => 'editor.baru@faqihpublishing.com',
+            'phone' => '08123450000',
+            'role' => 'admin',
+            'password' => 'Rahasia2026!',
+        ])->assertSessionHas('generated_user_credential');
+        $newUser = User::where('email', 'editor.baru@faqihpublishing.com')->firstOrFail();
+
+        $this->actingAs($superAdmin)->post("/admin/akun/{$newUser->id}/reset-password")
+            ->assertSessionHas('generated_user_credential');
+
+        // Admin biasa DILARANG akses Manajemen User
+        $this->actingAs($admin)->post('/admin/akun', [
+            'name' => 'Unauthorized', 'email' => 'unauth@test.com', 'role' => 'admin', 'password' => '123456',
+        ])->assertStatus(403);
+
+        $this->actingAs($superAdmin)->delete("/admin/akun/{$newUser->id}")->assertSessionHas('success');
+        $this->assertDatabaseMissing('users', ['email' => 'editor.baru@faqihpublishing.com']);
 
         // Super Admin catat pengeluaran OpEx
         $this->actingAs($superAdmin)->post('/admin/pengeluaran', [
