@@ -236,40 +236,76 @@ class MigrateFromFirebase extends Command
         return $count;
     }
 
+    protected function saveDataUriImage(?string $value, string $subFolder, string $fileSlug): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        $trimmed = trim($value);
+        if (preg_match('/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/s', $trimmed, $m)) {
+            $ext = strtolower($m[1]);
+            if ($ext === 'jpeg') $ext = 'jpg';
+            if (!in_array($ext, ['jpg', 'png', 'webp', 'gif'], true)) $ext = 'jpg';
+            $binary = base64_decode($m[2], true);
+            if ($binary !== false && strlen($binary) > 64) {
+                $dir = public_path($subFolder);
+                if (!is_dir($dir)) {
+                    @mkdir($dir, 0755, true);
+                }
+                $safeName = Str::slug(Str::limit($fileSlug, 80, '')) . '.' . $ext;
+                @file_put_contents($dir . DIRECTORY_SEPARATOR . $safeName, $binary);
+                return '/' . trim($subFolder, '/') . '/' . $safeName;
+            }
+            return null;
+        }
+        return Str::limit($trimmed, 245, '');
+    }
+
     protected function importBooks(array $rows): int
     {
         $count = 0;
         foreach ($rows as $b) {
             if (empty($b['title'])) continue;
-            $slug = !empty($b['slug']) ? $b['slug'] : Str::slug($b['title']);
+            $slug = Str::limit(!empty($b['slug']) ? (string) $b['slug'] : Str::slug($b['title']), 180, '');
             $cat = is_array($b['categories'] ?? null) ? ($b['categories'][0] ?? 'Umum') : ($b['category'] ?? 'Umum');
-            Book::updateOrCreate(['slug' => $slug], [
-                'title' => $b['title'],
-                'subtitle' => $b['subtitle'] ?? null,
-                'author_name' => $b['authorName'] ?? $b['author_name'] ?? 'Penulis',
-                'author_avatar' => $b['authorAvatar'] ?? $b['authorPhotoUrl'] ?? null,
-                'author_bio' => $b['authorBio'] ?? null,
-                'cover_image' => $b['coverImage'] ?? '/logo.png',
-                'isbn' => $b['isbn'] ?? 'Sementara Proses',
-                'publishing_type' => $b['publishingType'] ?? 'ISBN',
-                'book_size' => $b['bookSize'] ?? '14,8 x 21 cm',
-                'paper_type' => $b['paperType'] ?? 'Bookpaper Premium',
-                'cover_type' => $b['coverType'] ?? 'Softcover Doff',
-                'page_count' => (int) ($b['pageCount'] ?? 120),
-                'publish_year' => (int) ($b['publishYear'] ?? date('Y')),
-                'price' => (int) ($b['price'] ?? 75000),
-                'discount_price' => isset($b['discountPrice']) ? (int) $b['discountPrice'] : null,
-                'category' => $cat,
-                'synopsis' => $b['synopsis'] ?? '',
-                'sample_chapter_text' => $b['sampleChapterText'] ?? null,
-                'shopee_url' => $b['shopeeUrl'] ?? null,
-                'tokopedia_url' => $b['tokopediaUrl'] ?? null,
-                'whatsapp_buy_url' => $b['whatsappBuyUrl'] ?? ('https://wa.me/' . config('faqih.whatsapp')),
-                'is_best_seller' => (bool) ($b['isBestSeller'] ?? false),
-                'is_new_release' => (bool) ($b['isNewRelease'] ?? true),
-                'stock_count' => (int) ($b['stockCount'] ?? 50),
-            ]);
-            $count++;
+
+            $coverUrl = $this->saveDataUriImage($b['coverImage'] ?? null, 'covers', $slug) ?: '/logo.png';
+            $avatarUrl = $this->saveDataUriImage($b['authorAvatar'] ?? $b['authorPhotoUrl'] ?? null, 'authors', $slug . '-author');
+
+            try {
+                Book::updateOrCreate(['slug' => $slug], [
+                    'title' => Str::limit((string) $b['title'], 240, ''),
+                    'subtitle' => !empty($b['subtitle']) ? Str::limit((string) $b['subtitle'], 240, '') : null,
+                    'author_name' => Str::limit((string) ($b['authorName'] ?? $b['author_name'] ?? 'Penulis'), 240, ''),
+                    'author_avatar' => $avatarUrl,
+                    'author_bio' => $b['authorBio'] ?? null,
+                    'cover_image' => $coverUrl,
+                    'isbn' => Str::limit((string) ($b['isbn'] ?? 'Sementara Proses'), 100, ''),
+                    'publishing_type' => Str::limit((string) ($b['publishingType'] ?? 'ISBN'), 40, ''),
+                    'book_size' => Str::limit((string) ($b['bookSize'] ?? '14,8 x 21 cm'), 80, ''),
+                    'paper_type' => Str::limit((string) ($b['paperType'] ?? 'Bookpaper Premium'), 80, ''),
+                    'cover_type' => Str::limit((string) ($b['coverType'] ?? 'Softcover Doff'), 80, ''),
+                    'page_count' => (int) ($b['pageCount'] ?? 120),
+                    'publish_year' => (int) ($b['publishYear'] ?? date('Y')),
+                    'price' => (int) ($b['price'] ?? 75000),
+                    'discount_price' => !empty($b['discountPrice']) ? (int) $b['discountPrice'] : null,
+                    'category' => Str::limit((string) $cat, 100, ''),
+                    'synopsis' => $b['synopsis'] ?? '',
+                    'sample_chapter_text' => $b['sampleChapterText'] ?? null,
+                    'shopee_url' => !empty($b['shopeeUrl']) ? Str::limit((string) $b['shopeeUrl'], 245, '') : null,
+                    'tokopedia_url' => !empty($b['tokopediaUrl']) ? Str::limit((string) $b['tokopediaUrl'], 245, '') : null,
+                    'google_play_url' => !empty($b['googlePlayBooksUrl']) ? Str::limit((string) $b['googlePlayBooksUrl'], 245, '') : null,
+                    'whatsapp_buy_url' => Str::limit((string) ($b['whatsappBuyUrl'] ?? ('https://wa.me/' . config('faqih.whatsapp'))), 245, ''),
+                    'direct_buy_available' => (bool) ($b['directBuyAvailable'] ?? true),
+                    'is_best_seller' => (bool) ($b['isBestSeller'] ?? false),
+                    'is_new_release' => (bool) ($b['isNewRelease'] ?? true),
+                    'stock_count' => (int) ($b['stockCount'] ?? 50),
+                    'sold_count' => (int) ($b['soldCount'] ?? 0),
+                ]);
+                $count++;
+            } catch (\Throwable $e) {
+                $this->warn("    [book:{$slug}] Gagal simpan: " . $e->getMessage());
+            }
         }
         return $count;
     }
