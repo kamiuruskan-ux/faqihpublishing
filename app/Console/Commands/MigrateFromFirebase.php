@@ -25,7 +25,8 @@ class MigrateFromFirebase extends Command
         {--live : Tarik data langsung dari Firebase Firestore REST API}
         {--project-id=sigma-tempest-kg02f : Firebase Project ID}
         {--database-id=ai-studio-faqihpublishingp-eeb33e45-fd95-43ee-8091-ea6819ee80a8 : Firestore Database ID}
-        {--service-account= : Jalur file Firebase Service Account JSON (paling aman, tanpa ubah Firestore Rules)}
+        {--api-key= : Firebase Web API Key}
+        {--service-account= : Jalur file Firebase Service Account JSON (opsional)}
         {--token= : Opsional Bearer/OAuth token jika Firestore Rules mewajibkan autentikasi}';
 
     protected $description = 'Migrasi seluruh database Faqih Publishing dari Firebase Firestore atau backup JSON secara utuh & idempoten (tanpa duplikasi)';
@@ -35,10 +36,10 @@ class MigrateFromFirebase extends Command
         $stats = ['packages' => 0, 'books' => 0, 'projects' => 0, 'articles' => 0, 'royalties' => 0, 'orders_invoices' => 0, 'cms' => 0];
 
         if ($this->option('live')) {
-            $this->info('Menghubungkan ke Firebase Firestore REST API...');
+            $this->info('Menghubungkan ke Firebase Firestore REST API (runQuery)...');
             $projectId = $this->option('project-id') ?: env('FIREBASE_PROJECT_ID', 'sigma-tempest-kg02f');
-            $dbId = $this->option('database-id') ?: env('FIREBASE_DATABASE_ID', '(default)');
-            $apiKey = env('FIREBASE_API_KEY', '');
+            $dbId = $this->option('database-id') ?: env('FIREBASE_DATABASE_ID', 'ai-studio-faqihpublishingp-eeb33e45-fd95-43ee-8091-ea6819ee80a8');
+            $apiKey = $this->option('api-key') ?: env('FIREBASE_API_KEY', 'AIzaSyADB5pMHl3BWnHgCvRa71sVQ0elgeegBFM');
             $caBundle = $this->detectCaBundle();
 
             $token = $this->option('token') ?: env('FIREBASE_ACCESS_TOKEN', '');
@@ -52,55 +53,52 @@ class MigrateFromFirebase extends Command
                 }
             }
 
-            $base = "https://firestore.googleapis.com/v1/projects/{$projectId}/databases/{$dbId}/documents";
+            $runQueryUrl = "https://firestore.googleapis.com/v1/projects/{$projectId}/databases/{$dbId}/documents:runQuery"
+                . ($apiKey && !$token ? '?key=' . urlencode($apiKey) : '');
+
             $collections = [
-                'publishing_packages' => fn ($rows) => $stats['packages'] += $this->importPackages($rows),
-                'books' => fn ($rows) => $stats['books'] += $this->importBooks($rows),
-                'book_projects' => fn ($rows) => $stats['projects'] += $this->importProjects($rows),
-                'articles' => fn ($rows) => $stats['articles'] += $this->importArticles($rows),
-                'royalty_records' => fn ($rows) => $stats['royalties'] += $this->importRoyalties($rows),
-                'book_orders' => fn ($rows) => $stats['orders_invoices'] += $this->importOrdersAndInvoices($rows),
-                'site_cms_config' => fn ($rows) => $stats['cms'] += $this->importCms($rows[0] ?? []),
+                'publishing_packages' => ['key' => 'packages', 'fn' => fn ($rows) => $this->importPackages($rows)],
+                'books' => ['key' => 'books', 'fn' => fn ($rows) => $this->importBooks($rows)],
+                'book_projects' => ['key' => 'projects', 'fn' => fn ($rows) => $this->importProjects($rows)],
+                'articles' => ['key' => 'articles', 'fn' => fn ($rows) => $this->importArticles($rows)],
+                'royalty_records' => ['key' => 'royalties', 'fn' => fn ($rows) => $this->importRoyalties($rows)],
+                'book_orders' => ['key' => 'orders_invoices', 'fn' => fn ($rows) => $this->importOrdersAndInvoices($rows)],
+                'site_cms_config' => ['key' => 'cms', 'fn' => fn ($rows) => $this->importCms($rows[0] ?? [])],
             ];
 
-            foreach ($collections as $col => $importer) {
-                $allParsed = [];
-                $pageToken = null;
-                $failed = false;
-
-                do {
-                    $url = $base . '/' . $col . '?pageSize=200'
-                        . ($apiKey && !$token ? '&key=' . urlencode($apiKey) : '')
-                        . ($pageToken ? '&pageToken=' . urlencode($pageToken) : '');
-                    try {
-                        $client = Http::timeout(25);
-                        if ($caBundle) {
-                            $client = $client->withOptions(['verify' => $caBundle]);
-                        }
-                        if ($token) {
-                            $client = $client->withToken($token);
-                        }
-                        $resp = $client->get($url);
-                        if ($resp->failed()) {
-                            $this->warn("  [{$col}] Tidak dapat diakses ({$resp->status()}). Unggah Service Account JSON atau buka sementara read rules di tab Security Firestore.");
-                            $failed = true;
-                            break;
-                        }
-                        $docs = $resp->json('documents', []);
-                        foreach ($docs as $d) {
-                            $allParsed[] = $this->decodeFirestoreDoc($d);
-                        }
-                        $pageToken = $resp->json('nextPageToken');
-                    } catch (\Throwable $e) {
-                        $this->warn("  [{$col}] Gagal: " . $e->getMessage());
-                        $failed = true;
-                        break;
+            foreach ($collections as $col => $cfg) {
+                try {
+                    $client = Http::timeout(30);
+                    if ($caBundle) {
+                        $client = $client->withOptions(['verify' => $caBundle]);
                     }
-                } while ($pageToken);
-
-                if (!$failed) {
-                    $importer($allParsed);
-                    $this->info("  [{$col}] Berhasil menarik " . count($allParsed) . ' dokumen.');
+                    if ($token) {
+                        $client = $client->withToken($token);
+                    }
+                    $resp = $client->post($runQueryUrl, [
+                        'structuredQuery' => [
+                            'from' => [['collectionId' => $col]],
+                            'limit' => 500,
+                        ],
+                    ]);
+                    if ($resp->failed()) {
+                        $this->warn("  [{$col}] Tidak dapat diakses ({$resp->status()}). Pastikan Firestore Rules mengizinkan baca.");
+                        continue;
+                    }
+                    $rows = $resp->json();
+                    $allParsed = [];
+                    if (is_array($rows)) {
+                        foreach ($rows as $row) {
+                            if (!empty($row['document'])) {
+                                $allParsed[] = $this->decodeFirestoreDoc($row['document']);
+                            }
+                        }
+                    }
+                    $imported = ($cfg['fn'])($allParsed);
+                    $stats[$cfg['key']] += $imported;
+                    $this->info("  [{$col}] Berhasil menarik " . count($allParsed) . " dokumen ({$imported} disinkronkan).");
+                } catch (\Throwable $e) {
+                    $this->warn("  [{$col}] Gagal: " . $e->getMessage());
                 }
             }
         }
