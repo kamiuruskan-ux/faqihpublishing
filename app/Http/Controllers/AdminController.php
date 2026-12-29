@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Article;
+use App\Models\AuthorPrintOrder;
 use App\Models\Book;
 use App\Models\BookOrder;
 use App\Models\CoverProposal;
@@ -22,6 +23,7 @@ use App\Services\FinanceLedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -29,24 +31,27 @@ class AdminController extends Controller
 {
     public function dashboard()
     {
-        $projects = ManuscriptProject::with(['proposals', 'package', 'messages', 'logs'])->latest()->get();
+        $projects = ManuscriptProject::with(['proposals', 'package', 'messages', 'logs', 'printOrders'])->latest()->get();
         $books = Book::latest()->get();
         $royalties = RoyaltyRecord::latest()->get();
         $packages = PublishingPackage::orderBy('sort_order')->get();
         $articles = Article::latest('published_at')->get();
         $invoices = ManualInvoice::latest()->get();
         $bookOrders = BookOrder::latest()->get();
+        $printOrders = AuthorPrintOrder::with('project')->latest()->get();
         $expenses = FinancialExpense::latest('expense_date')->get();
         $users = User::orderBy('role')->orderBy('name')->get();
         $cms = CmsConfigService::all();
 
         $slaOverdue = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'overdue')->count();
         $slaWarning = $projects->filter(fn ($p) => $p->slaStatus()['code'] === 'warning')->count();
+        $unreadChats = $projects->sum(fn ($p) => $p->unreadMessagesForAdmin());
         $pendingPayments = $projects->where('publishing_fee_status', 'PendingVerification')->count()
             + $projects->where('author_print_order_status', 'PendingVerification')->count()
+            + $printOrders->where('status', 'PendingVerification')->count()
             + $bookOrders->where('payment_status', 'Pending')->count();
 
-        $finance = FinanceLedgerService::build($projects, $royalties, $invoices, $bookOrders, $expenses);
+        $finance = FinanceLedgerService::build($projects, $royalties, $invoices, $bookOrders, $expenses, $printOrders);
 
         $stats = [
             'total_projects' => $projects->count(),
@@ -58,6 +63,7 @@ class AdminController extends Controller
             'articles' => $articles->count(),
             'sla_overdue' => $slaOverdue,
             'sla_warning' => $slaWarning,
+            'unread_chats' => $unreadChats,
             'pending_payments' => $pendingPayments,
             'total_royalty_pending' => $finance['royalty_pending'],
             'total_royalty_paid' => $finance['royalty_paid'],
@@ -66,13 +72,20 @@ class AdminController extends Controller
         ];
 
         return view('admin.dashboard', compact(
-            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'expenses', 'users', 'cms', 'stats', 'finance'
+            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'printOrders', 'expenses', 'users', 'cms', 'stats', 'finance'
         ));
     }
 
     public function showProject(ManuscriptProject $project)
     {
-        $project->load(['proposals', 'logs', 'messages', 'package']);
+        $project->load(['proposals', 'logs', 'messages', 'package', 'printOrders', 'manualInvoices']);
+
+        // Tandai pesan dari penulis sebagai sudah dibaca oleh Admin
+        ProjectMessage::where('project_id', $project->id)
+            ->where('sender_role', 'author')
+            ->whereNull('read_by_admin_at')
+            ->update(['read_by_admin_at' => now()]);
+
         $proposalsByVersion = $project->proposals->groupBy('version');
         $readFile = fn (?string $p) => ($p && file_exists($p)) ? file_get_contents($p) : null;
         $latestJob = ProductionJob::where('project_id', $project->id)->latest('id')->first();
@@ -132,6 +145,65 @@ class AdminController extends Controller
         ]);
 
         return back()->with('success', 'Berkas naskah (.docx) berhasil diunggah! Anda kini dapat memulai perancangan sampul & tata letak.');
+    }
+
+    public function uploadManualCover(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'front_cover' => 'required|file|mimes:png,jpg,jpeg,webp|max:15360',
+            'mockup_image' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:15360',
+            'photo_image' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:15360',
+            'label' => 'nullable|string|max:120',
+        ]);
+
+        $safeSlug = Str::limit($project->slug, 50, '') . '-' . $project->id;
+        $optId = 'manual-' . time();
+        $dir = storage_path("app/studio_outputs/{$safeSlug}/covers/manual/{$optId}");
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+
+        $frontExt = $request->file('front_cover')->getClientOriginalExtension() ?: 'png';
+        $request->file('front_cover')->move($dir, "front_cover.{$frontExt}");
+        $frontPath = $dir . DIRECTORY_SEPARATOR . "front_cover.{$frontExt}";
+
+        $mockupPath = $frontPath;
+        if ($request->hasFile('mockup_image')) {
+            $mExt = $request->file('mockup_image')->getClientOriginalExtension() ?: 'png';
+            $request->file('mockup_image')->move($dir, "mockup_3d.{$mExt}");
+            $mockupPath = $dir . DIRECTORY_SEPARATOR . "mockup_3d.{$mExt}";
+        }
+
+        $photoPath = $mockupPath;
+        if ($request->hasFile('photo_image')) {
+            $pExt = $request->file('photo_image')->getClientOriginalExtension() ?: 'png';
+            $request->file('photo_image')->move($dir, "mockup_photo.{$pExt}");
+            $photoPath = $dir . DIRECTORY_SEPARATOR . "mockup_photo.{$pExt}";
+        }
+
+        $label = trim((string) ($data['label'] ?? '')) ?: 'Sampul Manual Redaksi';
+        CoverProposal::create([
+            'project_id' => $project->id,
+            'version' => 'manual',
+            'option_id' => $optId,
+            'design_language' => 'UPLOAD MANUAL',
+            'name' => $label,
+            'mood' => 'Desain sampul diunggah secara manual oleh Tim Redaksi.',
+            'front_path' => $frontPath,
+            'mockup_path' => $mockupPath,
+            'mockup_photo_path' => $photoPath,
+        ]);
+
+        if (in_array($project->status, ['NASKAH_MASUK', 'PROSES_COVER'], true)) {
+            $project->update(['status' => 'MENUNGGU_PILIHAN_PENULIS']);
+        }
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'UPLOAD_COVER_MANUAL',
+            'message' => "Tim Redaksi mengunggah sampul manual: {$label}.",
+        ]);
+
+        return back()->with('success', "Sampul manual \"{$label}\" berhasil diunggah dan siap dipilih atau diproses ke tata letak!");
     }
 
     // === MODUL 1: EDIT CMS (KHUSUS SUPER ADMIN) ===
@@ -252,15 +324,19 @@ class AdminController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        $user = User::firstOrCreate(
-            ['email' => $data['author_email']],
-            [
+        $normalizedEmail = strtolower(trim($data['author_email']));
+        $generatedPassword = null;
+        $user = User::where('email', $normalizedEmail)->first();
+        if (!$user) {
+            $generatedPassword = 'FKP-' . rand(100000, 999999);
+            $user = User::create([
                 'name' => $data['author_name'],
+                'email' => $normalizedEmail,
                 'role' => 'author',
                 'phone' => $data['author_phone'],
-                'password' => Hash::make('penulis123'),
-            ]
-        );
+                'password' => Hash::make($generatedPassword),
+            ]);
+        }
 
         $slug = Str::slug($data['title']);
         if (ManuscriptProject::where('slug', $slug)->exists()) {
@@ -277,7 +353,7 @@ class AdminController extends Controller
         }
 
         $pkg = PublishingPackage::findOrFail($data['package_id']);
-        $projNum = 'FKP-' . date('Y') . '-' . str_pad((string) (ManuscriptProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $projNum = ManuscriptProject::generateProjectNumber();
         $cms = CmsConfigService::all();
 
         $project = ManuscriptProject::create([
@@ -289,7 +365,7 @@ class AdminController extends Controller
             'genre' => $data['genre'],
             'book_size' => $data['book_size'],
             'author_name' => $data['author_name'],
-            'author_email' => $data['author_email'],
+            'author_email' => $normalizedEmail,
             'author_phone' => $data['author_phone'],
             'publishing_type' => $data['publishing_type'],
             'publish_year' => date('Y'),
@@ -310,8 +386,10 @@ class AdminController extends Controller
             'message' => "Proyek naskah {$projNum} didaftarkan langsung oleh Tim Redaksi pada {$pkg->name}.",
         ]);
 
-        return redirect()->route('admin.project.show', $project)
-            ->with('success', "Naskah {$projNum} berhasil didaftarkan! Silakan mulai tahap perancangan desain sampul.");
+        $redirect = redirect()->route('admin.project.show', $project)
+            ->with('success', "Naskah {$projNum} berhasil didaftarkan!" . ($generatedPassword ? " Akun penulis baru dibuat — Email: {$user->email} | Sandi sementara: {$generatedPassword}" : ' Silakan mulai tahap perancangan desain sampul.'));
+
+        return $redirect;
     }
 
     public function runProposeCovers(ManuscriptProject $project, FaqihAgentService $agent)
@@ -374,6 +452,18 @@ class AdminController extends Controller
     public function deleteProject(ManuscriptProject $project)
     {
         $title = $project->title;
+        $filesToClean = array_filter([
+            $project->manuscript_docx_path,
+            $project->publishing_fee_receipt_path,
+            $project->author_print_order_receipt_path,
+            $project->statement_file_path,
+            $project->statement_signed_path,
+        ]);
+        foreach ($filesToClean as $filePath) {
+            if (is_string($filePath) && str_starts_with(realpath($filePath) ?: '', realpath(storage_path('app')) ?: '') && file_exists($filePath)) {
+                @unlink($filePath);
+            }
+        }
         $project->delete();
         return redirect()->to(route('admin.dashboard') . '#projects')->with('success', "Proyek naskah \"{$title}\" berhasil dihapus.");
     }
@@ -396,9 +486,54 @@ class AdminController extends Controller
 
     public function verifyBookOrderPayment(BookOrder $order)
     {
-        $order->update(['payment_status' => 'Paid']);
-        ManualInvoice::where('invoice_number', $order->invoice_number)->update(['payment_status' => 'LUNAS']);
-        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran pesanan website {$order->invoice_number} diverifikasi LUNAS.");
+        DB::transaction(function () use ($order) {
+            $wasAlreadyPaid = $order->payment_status === 'Paid';
+            $order->update(['payment_status' => 'Paid']);
+            ManualInvoice::where('invoice_number', $order->invoice_number)->update([
+                'payment_status' => 'LUNAS',
+                'paid_at' => now(),
+            ]);
+
+            $book = $order->book;
+            if ($book && !$wasAlreadyPaid) {
+                $book->update([
+                    'stock_count' => max(0, (int) $book->stock_count - (int) $order->quantity),
+                    'sold_count' => (int) $book->sold_count + (int) $order->quantity,
+                ]);
+            }
+
+            // Otomatis catat Royalti Penulis untuk pesanan website ini (tanpa duplikasi)
+            if ($book && !RoyaltyRecord::where('book_order_id', $order->id)->exists()) {
+                $project = $book->project ?? ManuscriptProject::where('slug', $book->slug)->first();
+                $royaltyPct = 15.0;
+                if ($project?->package?->royalty_percentage && preg_match('/(\d+(?:\.\d+)?)/', (string) $project->package->royalty_percentage, $m)) {
+                    $royaltyPct = max(1.0, min(100.0, (float) $m[1]));
+                }
+                $gross = (int) $order->subtotal;
+                $royaltyAmt = (int) round($gross * ($royaltyPct / 100));
+                $authorEmail = $project?->author_email ?? $book->user?->email;
+                $bankDetails = $project?->user?->bank_account_details ?? $book->user?->bank_account_details;
+
+                RoyaltyRecord::create([
+                    'project_id' => $project?->id,
+                    'book_order_id' => $order->id,
+                    'book_title' => $book->title,
+                    'author_name' => $project?->author_name ?? $book->author_name,
+                    'author_email' => $authorEmail,
+                    'channel' => 'Website Resmi',
+                    'copies_sold' => (int) $order->quantity,
+                    'unit_price' => (int) $order->unit_price,
+                    'gross_revenue' => $gross,
+                    'author_royalty_amount' => $royaltyAmt,
+                    'publisher_net_profit' => max(0, $gross - $royaltyAmt),
+                    'payout_status' => 'Pending',
+                    'bank_account_details' => $bankDetails,
+                    'notes' => "Otomatis dari Pesanan Website {$order->invoice_number} ({$royaltyPct}%)",
+                ]);
+            }
+        });
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran pesanan website {$order->invoice_number} diverifikasi LUNAS, stok diperbarui, dan royalti penulis dicatat otomatis.");
     }
 
     public function updateOperational(Request $request, ManuscriptProject $project)
@@ -418,7 +553,28 @@ class AdminController extends Controller
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        $project->update(array_filter($data, fn ($v) => $v !== null));
+        $updates = array_filter($data, fn ($v) => $v !== null);
+
+        if (($updates['publishing_fee_status'] ?? null) === 'Verified' && !$project->publishing_fee_verified_at) {
+            $updates['publishing_fee_verified_at'] = now();
+            $updates['publishing_fee_rejection_reason'] = null;
+        }
+        if (in_array($updates['author_print_order_status'] ?? null, ['Paid', 'Printing', 'Shipped'], true) && !$project->author_print_order_paid_at) {
+            $updates['author_print_order_paid_at'] = now();
+            $updates['author_print_order_rejection_reason'] = null;
+        }
+
+        $project->update($updates);
+
+        // Sinkronkan tautan marketplace ke Katalog Buku apabila buku sudah terbit
+        if (array_key_exists('shopee_link', $updates) || array_key_exists('tokopedia_link', $updates)) {
+            Book::where('project_id', $project->id)
+                ->orWhere('slug', $project->slug)
+                ->update(array_filter([
+                    'shopee_url' => $updates['shopee_link'] ?? null,
+                    'tokopedia_url' => $updates['tokopedia_link'] ?? null,
+                ], fn ($v) => $v !== null));
+        }
 
         ProjectLog::create([
             'project_id' => $project->id,
@@ -434,24 +590,148 @@ class AdminController extends Controller
     {
         $kind = $request->input('kind', 'fee');
         if ($kind === 'print') {
-            $project->update(['author_print_order_status' => 'Paid']);
-            ProjectLog::create([
-                'project_id' => $project->id,
-                'actor' => Auth::user()->name,
-                'action' => 'VERIFIKASI_ORDER_CETAK',
-                'message' => 'Pembayaran order cetak eksemplar tambahan penulis diverifikasi LUNAS.',
-            ]);
+            DB::transaction(function () use ($project) {
+                $now = now();
+                $project->update([
+                    'author_print_order_status' => 'Paid',
+                    'author_print_order_paid_at' => $project->author_print_order_paid_at ?: $now,
+                    'author_print_order_rejection_reason' => null,
+                ]);
+                $latestOrder = $project->printOrders()->first();
+                if ($latestOrder && !$latestOrder->isPaid()) {
+                    $latestOrder->update([
+                        'status' => 'Paid',
+                        'paid_at' => $latestOrder->paid_at ?: $now,
+                        'rejection_reason' => null,
+                    ]);
+                }
+                ProjectLog::create([
+                    'project_id' => $project->id,
+                    'actor' => Auth::user()->name,
+                    'action' => 'VERIFIKASI_ORDER_CETAK',
+                    'message' => 'Pembayaran order cetak eksemplar tambahan penulis diverifikasi LUNAS.',
+                ]);
+            });
             return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran order cetak \"{$project->title}\" terverifikasi LUNAS.");
         }
 
-        $project->update(['publishing_fee_status' => 'Verified']);
-        ProjectLog::create([
-            'project_id' => $project->id,
-            'actor' => Auth::user()->name,
-            'action' => 'VERIFIKASI_BIAYA_PAKET',
-            'message' => 'Pembayaran biaya paket penerbitan diverifikasi LUNAS oleh Tim Keuangan.',
-        ]);
+        DB::transaction(function () use ($project) {
+            $project->update([
+                'publishing_fee_status' => 'Verified',
+                'publishing_fee_verified_at' => $project->publishing_fee_verified_at ?: now(),
+                'publishing_fee_rejection_reason' => null,
+            ]);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'VERIFIKASI_BIAYA_PAKET',
+                'message' => 'Pembayaran biaya paket penerbitan diverifikasi LUNAS oleh Tim Keuangan.',
+            ]);
+        });
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran paket penerbitan \"{$project->title}\" terverifikasi LUNAS.");
+    }
+
+    public function rejectProjectPayment(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'kind' => 'required|in:fee,print',
+            'reason' => 'required|string|max:500',
+        ]);
+
+        DB::transaction(function () use ($project, $data) {
+            if ($data['kind'] === 'print') {
+                $project->update([
+                    'author_print_order_status' => 'PendingPayment',
+                    'author_print_order_rejection_reason' => $data['reason'],
+                ]);
+                $latestOrder = $project->printOrders()->first();
+                if ($latestOrder) {
+                    $latestOrder->update([
+                        'status' => 'Rejected',
+                        'rejection_reason' => $data['reason'],
+                    ]);
+                }
+                $label = 'Order Cetak Tambahan';
+            } else {
+                $project->update([
+                    'publishing_fee_status' => 'Unpaid',
+                    'publishing_fee_rejection_reason' => $data['reason'],
+                ]);
+                $label = 'Biaya Paket Penerbitan';
+            }
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'TOLAK_BUKTI_BAYAR',
+                'message' => "Bukti transfer {$label} ditolak: \"{$data['reason']}\". Penulis diminta mengunggah ulang bukti yang valid.",
+            ]);
+
+            ProjectMessage::create([
+                'project_id' => $project->id,
+                'user_id' => Auth::id(),
+                'sender_role' => 'admin',
+                'sender_name' => Auth::user()->name,
+                'message' => "[Verifikasi Pembayaran — {$label}] Mohon maaf, bukti transfer belum dapat diverifikasi: {$data['reason']}. Silakan unggah ulang bukti transfer yang sesuai di tab Tagihan & Royalti.",
+                'read_by_admin_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Bukti transfer ditolak beserta alasan dan notifikasi pesan telah dikirim ke penulis.');
+    }
+
+    public function verifyPrintOrder(AuthorPrintOrder $printOrder)
+    {
+        DB::transaction(function () use ($printOrder) {
+            $now = now();
+            $printOrder->update([
+                'status' => 'Paid',
+                'paid_at' => $printOrder->paid_at ?: $now,
+                'rejection_reason' => null,
+            ]);
+            if ($printOrder->project) {
+                $printOrder->project->update([
+                    'author_print_order_status' => 'Paid',
+                    'author_print_order_paid_at' => $now,
+                    'author_print_order_rejection_reason' => null,
+                ]);
+                ProjectLog::create([
+                    'project_id' => $printOrder->project->id,
+                    'actor' => Auth::user()->name,
+                    'action' => 'VERIFIKASI_ORDER_CETAK',
+                    'message' => "Pembayaran order cetak {$printOrder->order_number} ({$printOrder->copies} eks) diverifikasi LUNAS.",
+                ]);
+            }
+        });
+
+        return back()->with('success', "Order cetak {$printOrder->order_number} berhasil diverifikasi LUNAS.");
+    }
+
+    public function rejectPrintOrder(Request $request, AuthorPrintOrder $printOrder)
+    {
+        $data = $request->validate(['reason' => 'required|string|max:500']);
+        DB::transaction(function () use ($printOrder, $data) {
+            $printOrder->update([
+                'status' => 'Rejected',
+                'rejection_reason' => $data['reason'],
+            ]);
+            if ($printOrder->project) {
+                $printOrder->project->update([
+                    'author_print_order_status' => 'PendingPayment',
+                    'author_print_order_rejection_reason' => $data['reason'],
+                ]);
+                ProjectMessage::create([
+                    'project_id' => $printOrder->project->id,
+                    'user_id' => Auth::id(),
+                    'sender_role' => 'admin',
+                    'sender_name' => Auth::user()->name,
+                    'message' => "[Order Cetak {$printOrder->order_number}] Bukti transfer belum dapat diverifikasi: {$data['reason']}.",
+                    'read_by_admin_at' => now(),
+                ]);
+            }
+        });
+
+        return back()->with('success', "Order cetak {$printOrder->order_number} ditolak dan catatan telah dikirim ke penulis.");
     }
 
     public function injectIsbn(Request $request, ManuscriptProject $project, FaqihAgentService $agent)
@@ -483,12 +763,16 @@ class AdminController extends Controller
 
         $coverUrl = '/covers/sujud-yang-menuntun.jpg';
         if ($srcCover && file_exists($srcCover)) {
+            $coversDir = public_path('covers');
+            if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
             $destName = $project->slug . '.png';
-            copy($srcCover, public_path('covers/' . $destName));
+            copy($srcCover, $coversDir . DIRECTORY_SEPARATOR . $destName);
             $coverUrl = '/covers/' . $destName;
         }
 
         Book::updateOrCreate(['slug' => $project->slug], [
+            'project_id' => $project->id,
+            'user_id' => $project->user_id,
             'title' => $project->title,
             'author_name' => $project->author_name,
             'cover_image' => $coverUrl,
@@ -608,6 +892,15 @@ class AdminController extends Controller
             'google_play_url' => 'nullable|url|max:350',
         ]);
         $book->update($data);
+
+        // Sinkronkan balik tautan marketplace ke proyek naskah asal bila terhubung
+        if ($book->project_id) {
+            ManuscriptProject::where('id', $book->project_id)->update([
+                'shopee_link' => $data['shopee_url'] ?? $book->shopee_url,
+                'tokopedia_link' => $data['tokopedia_url'] ?? $book->tokopedia_url,
+            ]);
+        }
+
         return redirect()->to(route('admin.dashboard') . '#marketplace')->with('success', "Tautan saluran penjualan untuk \"{$book->title}\" berhasil diperbarui.");
     }
 
@@ -730,6 +1023,7 @@ class AdminController extends Controller
     public function storeRoyalty(Request $request)
     {
         $data = $request->validate([
+            'project_id' => 'nullable|exists:manuscript_projects,id',
             'book_title' => 'required|string|max:200',
             'author_name' => 'required|string|max:200',
             'author_email' => 'nullable|email|max:160',
@@ -740,14 +1034,25 @@ class AdminController extends Controller
             'bank_account_details' => 'nullable|string|max:200',
         ]);
 
+        // Otomatis tautkan ke proyek & email penulis apabila belum diisi
+        $linkedProject = !empty($data['project_id'])
+            ? ManuscriptProject::with('user')->find($data['project_id'])
+            : ManuscriptProject::with('user')
+                ->whereRaw('LOWER(title) = ?', [strtolower(trim($data['book_title']))])
+                ->first();
+
+        $authorEmail = $data['author_email'] ?? $linkedProject?->author_email;
+        $bankDetails = $data['bank_account_details'] ?? $linkedProject?->user?->bank_account_details;
+
         $gross = $data['copies_sold'] * $data['unit_price'];
         $royalty = (int) round($gross * ($data['royalty_percent'] / 100));
         $net = max(0, $gross - $royalty);
 
         RoyaltyRecord::create([
+            'project_id' => $linkedProject?->id,
             'book_title' => $data['book_title'],
             'author_name' => $data['author_name'],
-            'author_email' => $data['author_email'] ?? null,
+            'author_email' => $authorEmail,
             'channel' => $data['channel'],
             'copies_sold' => $data['copies_sold'],
             'unit_price' => $data['unit_price'],
@@ -755,7 +1060,7 @@ class AdminController extends Controller
             'author_royalty_amount' => $royalty,
             'publisher_net_profit' => $net,
             'payout_status' => 'Pending',
-            'bank_account_details' => $data['bank_account_details'] ?? null,
+            'bank_account_details' => $bankDetails,
         ]);
 
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', 'Catatan penjualan & royalti penulis berhasil disimpan.');
@@ -815,6 +1120,7 @@ class AdminController extends Controller
     public function storeManualInvoice(Request $request)
     {
         $data = $request->validate([
+            'project_id' => 'nullable|exists:manuscript_projects,id',
             'invoice_number' => 'nullable|string|max:80',
             'invoice_date' => 'nullable|string|max:40',
             'customer_name' => 'required|string|max:160',
@@ -879,25 +1185,43 @@ class AdminController extends Controller
             $invDate = \Carbon\Carbon::parse($invDate)->format('d F Y');
         }
 
-        ManualInvoice::create([
-            'invoice_number' => $invNum,
-            'invoice_date' => $invDate,
-            'customer_name' => $data['customer_name'],
-            'customer_email' => $data['customer_email'] ?? null,
-            'customer_phone' => $data['customer_phone'] ?? null,
-            'customer_address' => $data['customer_address'] ?? null,
-            'payment_method' => ($data['payment_method'] ?? null) ?: 'Transfer Bank BCA',
-            'payment_status' => $data['payment_status'],
-            'payment_type' => $data['payment_type'],
-            'book_title' => $data['book_title'] ?? null,
-            'items' => $items,
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'total_amount' => $total,
-            'notes' => $data['notes'] ?? null,
-        ]);
+        $linkedProject = !empty($data['project_id']) ? ManuscriptProject::find($data['project_id']) : null;
+        $linkedUserId = $linkedProject?->user_id;
+        if (!$linkedUserId && !empty($data['customer_email'])) {
+            $linkedUserId = User::where('email', strtolower(trim($data['customer_email'])))->value('id');
+        }
+        $isPaidNow = FinanceLedgerService::isInvoicePaid($data['payment_status']);
 
-        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice resmi {$invNum} berhasil diterbitkan!");
+        $invoice = DB::transaction(function () use ($linkedProject, $linkedUserId, $invNum, $invDate, $data, $items, $subtotal, $discount, $total, $isPaidNow) {
+            $invoice = ManualInvoice::create([
+                'project_id' => $linkedProject?->id,
+                'user_id' => $linkedUserId,
+                'invoice_number' => $invNum,
+                'invoice_date' => $invDate,
+                'customer_name' => $data['customer_name'],
+                'customer_email' => $data['customer_email'] ?? $linkedProject?->author_email,
+                'customer_phone' => $data['customer_phone'] ?? $linkedProject?->author_phone,
+                'customer_address' => $data['customer_address'] ?? null,
+                'payment_method' => ($data['payment_method'] ?? null) ?: 'Transfer Bank BCA',
+                'payment_status' => $data['payment_status'],
+                'paid_at' => $isPaidNow ? now() : null,
+                'payment_type' => $data['payment_type'],
+                'book_title' => $data['book_title'] ?? $linkedProject?->title,
+                'items' => $items,
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'total_amount' => $total,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            if ($isPaidNow) {
+                $this->syncManualInvoiceToProject($invoice);
+            }
+
+            return $invoice;
+        });
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice resmi {$invoice->invoice_number} berhasil diterbitkan!");
     }
 
     public function updateManualInvoice(Request $request, ManualInvoice $invoice)
@@ -951,28 +1275,37 @@ class AdminController extends Controller
             $invDate = \Carbon\Carbon::parse($invDate)->format('d F Y');
         }
 
-        $invoice->update([
-            'invoice_number' => trim($data['invoice_number']),
-            'invoice_date' => $invDate,
-            'customer_name' => $data['customer_name'],
-            'customer_email' => $data['customer_email'] ?? null,
-            'customer_phone' => $data['customer_phone'] ?? null,
-            'customer_address' => $data['customer_address'] ?? null,
-            'payment_method' => ($data['payment_method'] ?? null) ?: $invoice->payment_method,
-            'payment_status' => $data['payment_status'],
-            'payment_type' => $data['payment_type'],
-            'book_title' => $data['book_title'] ?? null,
-            'items' => $items,
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'total_amount' => $total,
-            'notes' => $data['notes'] ?? null,
-        ]);
+        $isPaidNow = FinanceLedgerService::isInvoicePaid($data['payment_status']);
 
-        // Sinkronkan status BookOrder bila invoice ini berasal dari pesanan website
-        BookOrder::where('invoice_number', $invoice->invoice_number)->update([
-            'payment_status' => FinanceLedgerService::isInvoicePaid($data['payment_status']) ? 'Paid' : 'Pending',
-        ]);
+        DB::transaction(function () use ($invoice, $data, $invDate, $items, $subtotal, $discount, $total, $isPaidNow) {
+            $invoice->update([
+                'invoice_number' => trim($data['invoice_number']),
+                'invoice_date' => $invDate,
+                'customer_name' => $data['customer_name'],
+                'customer_email' => $data['customer_email'] ?? null,
+                'customer_phone' => $data['customer_phone'] ?? null,
+                'customer_address' => $data['customer_address'] ?? null,
+                'payment_method' => ($data['payment_method'] ?? null) ?: $invoice->payment_method,
+                'payment_status' => $data['payment_status'],
+                'paid_at' => $isPaidNow ? ($invoice->paid_at ?: now()) : null,
+                'payment_type' => $data['payment_type'],
+                'book_title' => $data['book_title'] ?? null,
+                'items' => $items,
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'total_amount' => $total,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            // Sinkronkan status BookOrder bila invoice ini berasal dari pesanan website
+            BookOrder::where('invoice_number', $invoice->invoice_number)->update([
+                'payment_status' => $isPaidNow ? 'Paid' : 'Pending',
+            ]);
+
+            if ($isPaidNow) {
+                $this->syncManualInvoiceToProject($invoice);
+            }
+        });
 
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} berhasil diperbarui!");
     }
@@ -1028,14 +1361,76 @@ class AdminController extends Controller
 
     public function markManualInvoicePaid(ManualInvoice $invoice)
     {
-        $invoice->update(['payment_status' => 'LUNAS']);
-        BookOrder::where('invoice_number', $invoice->invoice_number)->update(['payment_status' => 'Paid']);
-        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} ditandai LUNAS.");
+        DB::transaction(function () use ($invoice) {
+            $invoice->update([
+                'payment_status' => 'LUNAS',
+                'paid_at' => $invoice->paid_at ?: now(),
+            ]);
+
+            $linkedOrder = BookOrder::where('invoice_number', $invoice->invoice_number)->first();
+            if ($linkedOrder && $linkedOrder->payment_status !== 'Paid') {
+                $this->verifyBookOrderPayment($linkedOrder);
+            }
+
+            $this->syncManualInvoiceToProject($invoice);
+        });
+
+        return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Invoice {$invoice->invoice_number} ditandai LUNAS dan disinkronkan.");
     }
 
-    public function showManualInvoice(ManualInvoice $invoice)
+    protected function syncManualInvoiceToProject(ManualInvoice $invoice): void
     {
-        return view('admin.invoice-print', compact('invoice'));
+        if (!$invoice->project_id) {
+            return;
+        }
+        $project = ManuscriptProject::find($invoice->project_id);
+        if (!$project) {
+            return;
+        }
+
+        $type = strtoupper(trim((string) $invoice->payment_type));
+        $now = $invoice->paid_at ?: now();
+        $updates = [];
+
+        if (in_array($type, ['PUBLISHING_FEE', 'COMBINED'], true) && $project->publishing_fee_status !== 'Verified') {
+            $updates['publishing_fee_status'] = 'Verified';
+            $updates['publishing_fee_verified_at'] = $project->publishing_fee_verified_at ?: $now;
+            $updates['publishing_fee_rejection_reason'] = null;
+        }
+        if (in_array($type, ['AUTHOR_PRINT_ORDER', 'COMBINED'], true) && !in_array($project->author_print_order_status, ['Paid', 'Printing', 'Shipped'], true)) {
+            $updates['author_print_order_status'] = 'Paid';
+            $updates['author_print_order_paid_at'] = $project->author_print_order_paid_at ?: $now;
+            $updates['author_print_order_rejection_reason'] = null;
+        }
+
+        if (!empty($updates)) {
+            $project->update($updates);
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'SINKRON_INVOICE_LUNAS',
+                'message' => "Invoice {$invoice->invoice_number} dilunasi — status pembayaran proyek otomatis diperbarui.",
+            ]);
+        }
+    }
+
+    public function showManualInvoice(Request $request, ManualInvoice $invoice)
+    {
+        $cms = CmsConfigService::all();
+        $isDownload = $request->boolean('download');
+        $isEmbedded = $request->boolean('embed');
+        $backUrl = route('admin.dashboard') . '#royalties';
+
+        if ($isDownload) {
+            $html = view('admin.invoice-print', compact('invoice', 'cms', 'isDownload', 'isEmbedded', 'backUrl'))->render();
+            $safeNum = preg_replace('/[^A-Za-z0-9\-_]/', '_', $invoice->invoice_number);
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Content-Disposition' => "attachment; filename=\"Invoice_{$safeNum}.html\"",
+            ]);
+        }
+
+        return view('admin.invoice-print', compact('invoice', 'cms', 'isDownload', 'isEmbedded', 'backUrl'));
     }
 
     // === MODUL 10: ARTIKEL & BLOG ===
@@ -1177,7 +1572,8 @@ class AdminController extends Controller
             RoyaltyRecord::all(),
             ManualInvoice::all(),
             BookOrder::all(),
-            FinancialExpense::all()
+            FinancialExpense::all(),
+            AuthorPrintOrder::with('project')->get()
         );
         $month = (string) $request->query('month', $finance['default_month']);
         $mut = $finance['monthly_mutations'][$month] ?? reset($finance['monthly_mutations']);

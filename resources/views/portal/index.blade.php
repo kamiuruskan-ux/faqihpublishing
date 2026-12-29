@@ -44,6 +44,11 @@
                         <span class="px-2.5 py-1 rounded-lg bg-ivory-100 text-slate-700 font-semibold">
                             Pembayaran Paket: {{ $proj->publishing_fee_status }}
                         </span>
+                        @if($proj->unreadMessagesForAuthor() > 0)
+                            <span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold">
+                                {{ $proj->unreadMessagesForAuthor() }} Pesan Baru dari Redaksi
+                            </span>
+                        @endif
                         @if($proj->package?->allows_cover_revision)
                             <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
                                 Kuota Revisi Sampul: {{ $proj->remainingCoverRevisions() }} tersisa
@@ -59,7 +64,7 @@
                 <div class="mt-6 pt-4 border-t border-ivory-100 flex items-center justify-between">
                     <span class="text-xs text-slate-500">{{ $proj->proposals->count() }} opsi sampul tersedia</span>
                     <div class="flex items-center gap-2">
-                        <a href="{{ route('portal.invoice', $proj->slug) }}" class="px-3.5 py-2.5 rounded-xl border border-ivory-200 text-slate-600 hover:bg-ivory-100 text-xs font-bold transition">Invoice</a>
+                        <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', $proj->slug) }}', 'Invoice {{ addslashes($proj->displayProjectNumber()) }}')" class="px-3.5 py-2.5 rounded-xl border border-ivory-200 text-slate-700 hover:bg-ivory-100 text-xs font-bold transition">👁 Preview Invoice</button>
                         <a href="{{ route('portal.project', $proj->slug) }}" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">
                             Buka Ruang Proyek →
                         </a>
@@ -75,7 +80,54 @@
         @endforelse
     </div>
 
+    @if(($manualInvoices ?? collect())->count() > 0)
+    <!-- Invoice Resmi dari Redaksi -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs">
+        <div class="mb-5">
+            <p class="text-xs font-bold uppercase tracking-widest text-gold-600">Dokumen Tagihan Resmi</p>
+            <h2 class="font-display text-2xl font-bold text-navy-900">Invoice Resmi dari Redaksi</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead>
+                    <tr class="border-b border-ivory-200 text-xs uppercase text-slate-500">
+                        <th class="py-3 pr-4">No. Invoice</th>
+                        <th class="py-3 pr-4">Tanggal</th>
+                        <th class="py-3 pr-4">Keterangan</th>
+                        <th class="py-3 pr-4">Total</th>
+                        <th class="py-3 pr-4">Status</th>
+                        <th class="py-3 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-ivory-100">
+                    @foreach($manualInvoices as $inv)
+                        @php $invPaid = \App\Services\FinanceLedgerService::isInvoicePaid($inv->payment_status); @endphp
+                        <tr>
+                            <td class="py-3 pr-4 font-mono font-bold text-navy-900 text-xs">{{ $inv->invoice_number }}</td>
+                            <td class="py-3 pr-4 text-xs text-slate-600">{{ $inv->invoice_date }}</td>
+                            <td class="py-3 pr-4 text-xs font-semibold text-navy-900">{{ $inv->book_title ?: ($inv->items[0]['description'] ?? $inv->payment_type) }}</td>
+                            <td class="py-3 pr-4 font-bold text-navy-900 text-xs">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
+                            <td class="py-3 pr-4">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $invPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                    {{ $invPaid ? 'Lunas' : $inv->payment_status }}
+                                </span>
+                            </td>
+                            <td class="py-3 text-right">
+                                <button type="button" onclick="openInvoicePreview('{{ route('portal.manual-invoice', $inv) }}', 'Invoice {{ addslashes($inv->invoice_number) }}')" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">👁 Preview</button>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
     <!-- Laporan Royalti Penulis -->
+    @php
+        $royaltyPaidSum = $royalties->filter(fn ($r) => \App\Services\FinanceLedgerService::isRoyaltyPaid($r->payout_status))->sum('author_royalty_amount');
+        $royaltyPendingSum = $royalties->reject(fn ($r) => \App\Services\FinanceLedgerService::isRoyaltyPaid($r->payout_status))->sum('author_royalty_amount');
+    @endphp
     <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-xs">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
@@ -85,11 +137,11 @@
             <div class="flex gap-4 text-right">
                 <div class="px-4 py-2 rounded-2xl bg-ivory-50 border border-ivory-200">
                     <span class="block text-[11px] text-slate-500 font-semibold">Total Royalti Diterima</span>
-                    <span class="font-display text-lg font-bold text-emerald-700">Rp {{ number_format($royalties->where('payout_status', 'Paid')->sum('author_royalty_amount'), 0, ',', '.') }}</span>
+                    <span class="font-display text-lg font-bold text-emerald-700">Rp {{ number_format($royaltyPaidSum, 0, ',', '.') }}</span>
                 </div>
                 <div class="px-4 py-2 rounded-2xl bg-amber-50 border border-amber-200">
                     <span class="block text-[11px] text-amber-700 font-semibold">Menunggu Pencairan</span>
-                    <span class="font-display text-lg font-bold text-amber-800">Rp {{ number_format($royalties->where('payout_status', 'Pending')->sum('author_royalty_amount'), 0, ',', '.') }}</span>
+                    <span class="font-display text-lg font-bold text-amber-800">Rp {{ number_format($royaltyPendingSum, 0, ',', '.') }}</span>
                 </div>
             </div>
         </div>
@@ -108,6 +160,7 @@
                 </thead>
                 <tbody class="divide-y divide-ivory-100">
                     @forelse($royalties as $r)
+                        @php $isRoyPaid = \App\Services\FinanceLedgerService::isRoyaltyPaid($r->payout_status); @endphp
                         <tr>
                             <td class="py-3 pr-4 font-bold text-navy-900">{{ $r->book_title }}</td>
                             <td class="py-3 pr-4 text-slate-600">{{ $r->channel }}</td>
@@ -115,8 +168,8 @@
                             <td class="py-3 pr-4">Rp {{ number_format($r->gross_revenue, 0, ',', '.') }}</td>
                             <td class="py-3 pr-4 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
                             <td class="py-3">
-                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
-                                    {{ $r->payout_status === 'Paid' ? 'Lunas' : 'Menunggu Transfer' }}
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $isRoyPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                    {{ $isRoyPaid ? 'Lunas' : 'Menunggu Transfer' }}
                                 </span>
                             </td>
                         </tr>
@@ -130,4 +183,6 @@
         </div>
     </div>
 </section>
+
+@include('partials.invoice-preview-modal')
 @endsection

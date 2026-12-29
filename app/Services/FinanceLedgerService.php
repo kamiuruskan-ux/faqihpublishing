@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuthorPrintOrder;
 use App\Models\BookOrder;
 use App\Models\FinancialExpense;
 use App\Models\ManualInvoice;
@@ -60,23 +61,58 @@ class FinanceLedgerService
 
     /**
      * Audit & rekapitulasi keuangan multi-stream + mutasi kas bulanan (Saldo Awal -> Detail Transaksi -> Saldo Akhir).
+     * Dilengkapi deduplikasi otomatis antara ManualInvoice <-> ManuscriptProject dan BookOrder <-> RoyaltyRecord.
      */
     public static function build(
         Collection $projects,
         Collection $royalties,
         Collection $invoices,
         Collection $bookOrders,
-        Collection $expenses
+        Collection $expenses,
+        ?Collection $printOrders = null
     ): array {
+        $printOrders = $printOrders ?? collect();
         $paidInvoices = $invoices->filter(fn (ManualInvoice $i) => self::isInvoicePaid($i->payment_status));
         $ordersByInv = $bookOrders->keyBy('invoice_number');
 
-        // 1. Multi-Stream Pendapatan (semua invoice lunas masuk tepat 1 stream — 0 data terlewat, 0 double-counting)
-        $streamPublishing = (int) $projects->where('publishing_fee_status', 'Verified')
+        // Proyek yang sudah ditagihkan & dilunasi via ManualInvoice tidak dihitung ganda dari kolom proyek
+        $invoicedFeeProjectIds = $paidInvoices
+            ->filter(fn (ManualInvoice $i) => $i->project_id && in_array(strtoupper(trim((string) $i->payment_type)), ['PUBLISHING_FEE', 'COMBINED'], true))
+            ->pluck('project_id')
+            ->unique()
+            ->all();
+
+        $invoicedPrintProjectIds = $paidInvoices
+            ->filter(fn (ManualInvoice $i) => $i->project_id && in_array(strtoupper(trim((string) $i->payment_type)), ['AUTHOR_PRINT_ORDER', 'COMBINED'], true))
+            ->pluck('project_id')
+            ->unique()
+            ->all();
+
+        // Proyek yang sudah menggunakan tabel author_print_orders tidak dihitung lagi dari kolom legacy proyek
+        $modernPrintProjectIds = $printOrders->pluck('project_id')->unique()->all();
+
+        // 1. Multi-Stream Pendapatan (0 data terlewat, 0 double-counting)
+        $verifiedFeeProjects = $projects
+            ->where('publishing_fee_status', 'Verified')
+            ->reject(fn (ManuscriptProject $p) => in_array($p->id, $invoicedFeeProjectIds, true));
+
+        $streamPublishing = (int) $verifiedFeeProjects
             ->sum(fn (ManuscriptProject $p) => (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 0)));
-        $streamRetail = (int) $royalties->sum('gross_revenue');
-        $streamPrint = (int) $projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped'])
-            ->sum(fn (ManuscriptProject $p) => (int) $p->author_print_order_total);
+
+        // Penjualan retail dari RoyaltyRecord yang TIDAK berasal dari BookOrder (karena BookOrder sudah dihitung di STORE_ORDER invoice)
+        $standaloneRoyalties = $royalties->filter(fn (RoyaltyRecord $r) => !$r->book_order_id);
+        $streamRetail = (int) $standaloneRoyalties->sum('gross_revenue');
+
+        // Order cetak modern (AuthorPrintOrder) + legacy (kolom proyek)
+        $paidPrintOrders = $printOrders
+            ->filter(fn (AuthorPrintOrder $po) => $po->isPaid() && !in_array($po->project_id, $invoicedPrintProjectIds, true));
+
+        $legacyPrintProjects = $projects
+            ->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped'])
+            ->reject(fn (ManuscriptProject $p) => in_array($p->id, $modernPrintProjectIds, true) || in_array($p->id, $invoicedPrintProjectIds, true));
+
+        $streamPrint = (int) $paidPrintOrders->sum('total_amount')
+            + (int) $legacyPrintProjects->sum(fn (ManuscriptProject $p) => (int) $p->author_print_order_total);
 
         foreach ($paidInvoices as $inv) {
             $type = strtoupper(trim((string) $inv->payment_type));
@@ -92,7 +128,7 @@ class FinanceLedgerService
 
         $totalGrossAll = $streamPublishing + $streamRetail + $streamPrint;
 
-        // 2. Royalti Penulis (mencakup status "Paid" maupun status migrasi "Lunas Ditransfer")
+        // 2. Royalti Penulis (mencakup status "Paid" maupun status migrasi "Lunas Ditransfer", termasuk dari BookOrder)
         $royaltyPaid = (int) $royalties->filter(fn (RoyaltyRecord $r) => self::isRoyaltyPaid($r->payout_status))->sum('author_royalty_amount');
         $royaltyPending = (int) $royalties->filter(fn (RoyaltyRecord $r) => !self::isRoyaltyPaid($r->payout_status))->sum('author_royalty_amount');
         $royaltyPool = $royaltyPaid + $royaltyPending;
@@ -105,9 +141,9 @@ class FinanceLedgerService
         $verifiedPayments = collect();
         $ledgerEvents = [];
 
-        foreach ($projects->where('publishing_fee_status', 'Verified') as $p) {
+        foreach ($verifiedFeeProjects as $p) {
             $amt = (int) ($p->publishing_fee_amount ?: ($p->package?->price ?? 0));
-            $dt = ($p->updated_at ?: $p->created_at ?: now())->copy()->startOfDay();
+            $dt = ($p->publishing_fee_verified_at ?: $p->updated_at ?: $p->created_at ?: now())->copy()->startOfDay();
             $receiptUrl = $p->publishing_fee_receipt_path ? route('asset.project', [$p, 'fee_receipt']) : null;
             $invoiceUrl = route('portal.invoice', [$p->slug, 'type' => 'package']);
 
@@ -139,9 +175,48 @@ class FinanceLedgerService
             }
         }
 
-        foreach ($projects->whereIn('author_print_order_status', ['Paid', 'Printing', 'Shipped']) as $p) {
+        // Order cetak modern (AuthorPrintOrder)
+        foreach ($paidPrintOrders as $po) {
+            $p = $po->project ?? $projects->firstWhere('id', $po->project_id);
+            $amt = (int) $po->total_amount;
+            $dt = ($po->paid_at ?: $po->updated_at ?: $po->created_at ?: now())->copy()->startOfDay();
+            $receiptUrl = ($p && $po->receipt_path) ? route('asset.project', [$p, 'print_receipt']) : null;
+            $invoiceUrl = $p ? route('portal.invoice', [$p->slug, 'type' => 'print', 'order' => $po->id]) : null;
+            $customer = $p?->author_name ?? 'Penulis';
+            $title = ($p?->title ?? 'Order Cetak') . " ({$po->copies} eks)";
+
+            $verifiedPayments->push([
+                'date' => $dt->format('d M Y'),
+                'ref' => $po->order_number,
+                'source' => 'Order Cetak Penulis',
+                'customer' => $customer,
+                'title' => $title,
+                'amount' => $amt,
+                'receipt_url' => $receiptUrl,
+                'invoice_url' => $invoiceUrl,
+            ]);
+
+            if ($amt > 0) {
+                $ledgerEvents[] = [
+                    'date_obj' => $dt,
+                    'date' => $dt->format('Y-m-d'),
+                    'date_display' => $dt->format('d M Y'),
+                    'ref' => $po->order_number,
+                    'source' => 'Order Cetak Penulis',
+                    'party' => $customer,
+                    'description' => "Order cetak {$po->copies} eks: " . ($p?->title ?? $po->order_number),
+                    'cash_in' => $amt,
+                    'cash_out' => 0,
+                    'receipt_url' => $receiptUrl,
+                    'invoice_url' => $invoiceUrl,
+                ];
+            }
+        }
+
+        // Order cetak legacy (proyek yang belum memakai tabel author_print_orders)
+        foreach ($legacyPrintProjects as $p) {
             $amt = (int) $p->author_print_order_total;
-            $dt = ($p->updated_at ?: $p->created_at ?: now())->copy()->startOfDay();
+            $dt = ($p->author_print_order_paid_at ?: $p->updated_at ?: $p->created_at ?: now())->copy()->startOfDay();
             $receiptUrl = $p->author_print_order_receipt_path ? route('asset.project', [$p, 'print_receipt']) : null;
             $invoiceUrl = route('portal.invoice', [$p->slug, 'type' => 'print']);
 
@@ -176,7 +251,7 @@ class FinanceLedgerService
         foreach ($paidInvoices as $inv) {
             $linkedOrder = $ordersByInv->get($inv->invoice_number);
             $amt = (int) $inv->total_amount;
-            $dt = self::parseDate($inv->invoice_date, $inv->created_at);
+            $dt = $inv->paid_at ? $inv->paid_at->copy()->startOfDay() : self::parseDate($inv->invoice_date, $inv->created_at);
             $source = $linkedOrder ? 'Pesanan Website' : 'Invoice Manual';
             $receiptUrl = ($linkedOrder && $linkedOrder->receipt_path) ? route('admin.orders.receipt', $linkedOrder) : null;
             $invoiceUrl = route('admin.invoices.print', $inv);
@@ -210,26 +285,29 @@ class FinanceLedgerService
         }
 
         foreach ($royalties as $r) {
-            $saleDt = ($r->created_at ?: now())->copy()->startOfDay();
-            $gross = (int) $r->gross_revenue;
-            if ($gross > 0) {
-                $ledgerEvents[] = [
-                    'date_obj' => $saleDt,
-                    'date' => $saleDt->format('Y-m-d'),
-                    'date_display' => $saleDt->format('d M Y'),
-                    'ref' => 'SLS-' . str_pad((string) $r->id, 4, '0', STR_PAD_LEFT),
-                    'source' => 'Penjualan Retail (' . ucfirst((string) $r->channel) . ')',
-                    'party' => $r->author_name,
-                    'description' => "Penjualan {$r->copies_sold} eks: {$r->book_title}",
-                    'cash_in' => $gross,
-                    'cash_out' => 0,
-                    'receipt_url' => null,
-                    'invoice_url' => null,
-                ];
+            // Hanya catat cash_in retail jika bukan hasil turunan BookOrder (menghindari double-counting dengan STORE_ORDER invoice)
+            if (!$r->book_order_id) {
+                $saleDt = ($r->created_at ?: now())->copy()->startOfDay();
+                $gross = (int) $r->gross_revenue;
+                if ($gross > 0) {
+                    $ledgerEvents[] = [
+                        'date_obj' => $saleDt,
+                        'date' => $saleDt->format('Y-m-d'),
+                        'date_display' => $saleDt->format('d M Y'),
+                        'ref' => 'SLS-' . str_pad((string) $r->id, 4, '0', STR_PAD_LEFT),
+                        'source' => 'Penjualan Retail (' . ucfirst((string) $r->channel) . ')',
+                        'party' => $r->author_name,
+                        'description' => "Penjualan {$r->copies_sold} eks: {$r->book_title}",
+                        'cash_in' => $gross,
+                        'cash_out' => 0,
+                        'receipt_url' => null,
+                        'invoice_url' => null,
+                    ];
+                }
             }
 
             if (self::isRoyaltyPaid($r->payout_status) && (int) $r->author_royalty_amount > 0) {
-                $payDt = self::parseDate($r->payout_date, $r->updated_at ?: $r->created_at);
+                $payDt = self::parseDate($r->payout_date?->format('Y-m-d') ?? (string) $r->payout_date, $r->updated_at ?: $r->created_at);
                 $ledgerEvents[] = [
                     'date_obj' => $payDt,
                     'date' => $payDt->format('Y-m-d'),

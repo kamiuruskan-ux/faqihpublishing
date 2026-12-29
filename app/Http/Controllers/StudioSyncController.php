@@ -7,12 +7,13 @@ use App\Models\ManuscriptProject;
 use App\Models\ProductionJob;
 use App\Models\ProjectLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class StudioSyncController extends Controller
 {
     protected function authorizeBridge(Request $request): void
     {
-        $configured = trim((string) (config('faqih.studio_sync_token') ?: config('app.key', '')));
+        $configured = trim((string) config('faqih.studio_sync_token', ''));
         $provided = trim((string) ($request->header('X-Studio-Token', '') ?: $request->bearerToken() ?: ''));
         abort_unless($configured !== '' && hash_equals($configured, $provided), 401, 'Unauthorized studio bridge.');
     }
@@ -87,7 +88,10 @@ class StudioSyncController extends Controller
         $project = $job->project;
         abort_unless($project, 404);
 
-        $baseDir = storage_path('app/studio_outputs/' . $project->slug);
+        $folderSlug = strlen($project->slug) > 70
+            ? Str::limit($project->slug, 55, '') . '-' . $project->id
+            : $project->slug;
+        $baseDir = storage_path('app/studio_outputs/' . $folderSlug);
         if (!is_dir($baseDir)) mkdir($baseDir, 0755, true);
 
         $saveUploaded = function (string $field, string $subPath) use ($request, $baseDir): ?string {
@@ -134,6 +138,7 @@ class StudioSyncController extends Controller
             }
             $project->update([
                 'status' => 'MENUNGGU_PILIHAN_PENULIS',
+                'pending_revision_base' => null,
                 'pending_revision_notes' => null,
             ]);
             ProjectLog::create([

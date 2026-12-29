@@ -403,7 +403,7 @@
                                     </form>
                                 @endif
                                 <button type="button" onclick="openEditInvoiceModal({{ $inv->id }})" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-600 font-bold transition">Edit</button>
-                                <a href="{{ route('admin.invoices.print', $inv) }}" target="_blank" class="inline-block px-3 py-1.5 rounded-lg bg-navy-900 text-white font-bold">Cetak</a>
+                                <button type="button" onclick="openInvoicePreview('{{ route('admin.invoices.print', $inv) }}', 'Invoice {{ addslashes($inv->invoice_number) }}')" class="inline-block px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold transition">👁 Preview</button>
                                 <form method="POST" action="{{ route('admin.invoices.delete', $inv) }}" onsubmit="return confirm('Hapus invoice ini?')" class="inline">
                                     @csrf @method('DELETE')
                                     <button class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Hapus</button>
@@ -497,12 +497,18 @@
                                             @csrf <input type="hidden" name="kind" value="fee">
                                             <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Verifikasi Paket</button>
                                         </form>
+                                        @if($proj->publishing_fee_receipt_path)
+                                            <button type="button" onclick="openRejectPaymentModal('{{ route('admin.project.reject-payment', $proj) }}', 'fee', '{{ addslashes($proj->title) }}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">Tolak</button>
+                                        @endif
                                     @endif
                                     @if($proj->author_print_order_copies > 0 && !in_array($proj->author_print_order_status, ['Paid','Printing','Shipped'], true))
                                         <form method="POST" action="{{ route('admin.project.verify-payment', $proj) }}" class="inline">
                                             @csrf <input type="hidden" name="kind" value="print">
                                             <button class="px-3 py-1.5 rounded-lg bg-gold-500 text-navy-950 font-bold">Verifikasi Cetak</button>
                                         </form>
+                                        @if($proj->author_print_order_receipt_path)
+                                            <button type="button" onclick="openRejectPaymentModal('{{ route('admin.project.reject-payment', $proj) }}', 'print', '{{ addslashes($proj->title) }}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">Tolak Cetak</button>
+                                        @endif
                                     @endif
                                 </td>
                             </tr>
@@ -570,7 +576,13 @@
                                         <span class="text-slate-400 text-[11px]">Verifikasi Manual</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-right"><a href="{{ $vp['invoice_url'] }}" target="_blank" class="px-3 py-1 rounded-lg bg-navy-900 text-white font-bold">Lihat ↗</a></td>
+                                <td class="px-4 py-3 text-right">
+                                    @if(!empty($vp['invoice_url']))
+                                        <button type="button" onclick="openInvoicePreview('{{ $vp['invoice_url'] }}', 'Invoice {{ addslashes($vp['ref']) }}')" class="px-3 py-1 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-bold transition">👁 Preview</button>
+                                    @else
+                                        <span class="text-slate-400">—</span>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada transaksi terverifikasi.</td></tr>
@@ -647,6 +659,7 @@
 
         <form method="POST" action="{{ route('admin.invoices.store') }}" id="manual-invoice-form" class="p-6 space-y-4 text-xs">
             @csrf
+            <input type="hidden" name="project_id" id="inv-project-id" value="">
             <input type="hidden" name="items_json" id="inv-items-json" value="[]">
 
             <!-- Impor Otomatis dari Naskah Penulis -->
@@ -903,6 +916,30 @@
     </div>
 </div>
 
+<!-- MODAL TOLAK BUKTI TRANSFER -->
+<div id="modal-reject-payment" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-ivory-200 space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 id="reject-pay-title" class="font-display text-xl font-bold text-navy-900">Tolak Bukti Pembayaran</h3>
+            <button type="button" onclick="document.getElementById('modal-reject-payment').classList.add('hidden')" class="w-8 h-8 rounded-full hover:bg-ivory-100 font-bold text-slate-500">✕</button>
+        </div>
+        <form id="reject-pay-form" method="POST" class="space-y-3 text-xs">
+            @csrf
+            <input type="hidden" name="kind" id="reject-pay-kind" value="fee">
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Alasan Penolakan (dikirim ke Penulis) *</label>
+                <textarea name="reason" required rows="3" placeholder="Contoh: Nominal transfer belum sesuai atau foto bukti buram..." class="w-full px-3 py-2 rounded-xl border border-ivory-200"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-reject-payment').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold">Tolak &amp; Kirim Pesan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@include('partials.invoice-preview-modal')
+
 <script>
 const _finProjects = @json($projectsForInvoice);
 const _finBooks = @json($booksForSales);
@@ -912,6 +949,13 @@ const _finExpenses = @json($expensesForEdit);
 const _invStoreUrl = "{{ route('admin.invoices.store') }}";
 const _expStoreUrl = "{{ route('admin.expenses.store') }}";
 let _invItems = [{ description: 'Biaya Paket Penerbitan Buku', quantity: 1, unit_price: 1850000 }];
+
+function openRejectPaymentModal(actionUrl, kind, title) {
+    document.getElementById('reject-pay-form').action = actionUrl;
+    document.getElementById('reject-pay-kind').value = kind || 'fee';
+    document.getElementById('reject-pay-title').textContent = 'Tolak Bukti — ' + (title || 'Proyek');
+    document.getElementById('modal-reject-payment').classList.remove('hidden');
+}
 
 function openReceiptLightbox(url, title) {
     document.getElementById('lb-title').textContent = title || 'Bukti Pembayaran';
@@ -981,6 +1025,7 @@ function openManualInvoiceModal() {
     const form = document.getElementById('manual-invoice-form');
     form.action = _invStoreUrl;
     form.reset();
+    document.getElementById('inv-project-id').value = '';
     document.getElementById('inv-modal-heading').textContent = 'Buat Invoice / Tagihan Manual';
     document.getElementById('inv-modal-submit').textContent = 'Terbitkan Invoice Resmi';
     document.getElementById('inv-number').value = 'INV-MANUAL/FKP/{{ date("Y") }}/' + Math.floor(1000 + Math.random() * 9000);
@@ -1025,6 +1070,7 @@ function openEditInvoiceModal(invId) {
 
 function importProjectToInvoice(projId) {
     const p = _finProjects.find(x => String(x.id) === String(projId));
+    document.getElementById('inv-project-id').value = p ? p.id : '';
     if (!p) return;
     document.getElementById('inv-name').value = p.author_name || '';
     document.getElementById('inv-email').value = p.author_email || '';

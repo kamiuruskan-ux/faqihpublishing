@@ -1,98 +1,190 @@
+@php
+    $cms = $cms ?? \App\Services\CmsConfigService::all();
+    $invoiceType = $invoiceType ?? 'all';
+    $isDownload = $isDownload ?? false;
+    $isEmbedded = $isEmbedded ?? false;
+
+    $fee = (int) ($project->publishing_fee_amount ?: ($project->package?->price ?? 1200000));
+    $activePrintOrder = $printOrder ?? $project->printOrders->first();
+    $printCopies = $activePrintOrder ? (int) $activePrintOrder->copies : (int) $project->author_print_order_copies;
+    $printUnitPrice = $activePrintOrder ? (int) $activePrintOrder->unit_price : (int) ($project->author_print_price_per_copy ?: ($cms['defaultAuthorPrintPrice'] ?? 25000));
+    $printTotal = $activePrintOrder ? (int) $activePrintOrder->total_amount : (int) $project->author_print_order_total;
+    $printStatus = $activePrintOrder ? $activePrintOrder->status : $project->author_print_order_status;
+
+    $showPackage = in_array($invoiceType, ['all', 'package'], true);
+    $showPrint = in_array($invoiceType, ['all', 'print'], true) && $printCopies > 0;
+
+    $grandTotal = ($showPackage ? $fee : 0) + ($showPrint ? $printTotal : 0);
+
+    if ($invoiceType === 'print') {
+        $isPaid = in_array($printStatus, ['Paid', 'Printing', 'Shipped'], true);
+        $statusText = $isPaid ? 'LUNAS' : $printStatus;
+        $invCode = $activePrintOrder ? $activePrintOrder->order_number : ($project->displayProjectNumber() . '-CETAK');
+        $invSubtitle = 'Invoice Order Cetak Eksemplar Penulis';
+    } elseif ($invoiceType === 'package') {
+        $isPaid = $project->publishing_fee_status === 'Verified';
+        $statusText = $isPaid ? 'LUNAS' : $project->publishing_fee_status;
+        $invCode = 'INV-' . $project->displayProjectNumber();
+        $invSubtitle = 'Invoice Paket Penerbitan Buku';
+    } else {
+        $isPaid = $project->publishing_fee_status === 'Verified' && (!$showPrint || in_array($printStatus, ['Paid', 'Printing', 'Shipped'], true));
+        $statusText = $isPaid ? 'LUNAS' : $project->publishing_fee_status;
+        $invCode = 'INV-' . $project->displayProjectNumber();
+        $invSubtitle = 'Invoice Resmi Penerbitan';
+    }
+
+    $downloadUrl = route('portal.invoice', array_filter([
+        'slug' => $project->slug,
+        'type' => $invoiceType,
+        'order' => $activePrintOrder?->id,
+        'download' => 1,
+    ]));
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Invoice Penerbitan — {{ $project->title }}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>{{ $invSubtitle }} — {{ $project->title }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #1e293b; padding: {{ $isEmbedded ? '20px 14px' : '32px 16px' }}; line-height: 1.5; }
+        .wrap { max-width: 780px; margin: 0 auto; }
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 14px; }
+        .toolbar a, .toolbar button { text-decoration: none; font-size: 12px; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-back { background: rgba(255,255,255,0.12); color: #fff; }
+        .btn-print { background: #eab308; color: #0f172a; }
+        .btn-download { background: #059669; color: #fff; }
+        .card { background: #fff; border-radius: 18px; border: 1px solid #e2e8f0; padding: 36px; box-shadow: 0 10px 25px rgba(15,23,42,0.06); }
+        .header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; }
+        .brand { display: flex; align-items: center; gap: 14px; }
+        .brand img { height: 52px; width: auto; }
+        .brand h1 { margin: 0; font-size: 18px; color: #0f172a; letter-spacing: 0.02em; }
+        .muted { color: #64748b; font-size: 12px; margin: 2px 0 0; }
+        .inv-meta { text-align: right; }
+        .tag { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: #d97706; }
+        .inv-no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 17px; font-weight: 800; color: #0f172a; margin-top: 4px; }
+        .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        .label { font-size: 11px; text-transform: uppercase; font-weight: 700; color: #94a3b8; margin-bottom: 4px; }
+        .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+        .badge-paid { background: #d1fae5; color: #065f46; }
+        .badge-pending { background: #fef3c7; color: #92400e; }
+        table { width: 100%; border-collapse: collapse; margin: 22px 0; font-size: 13px; }
+        th { text-align: left; font-size: 11px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #cbd5e1; padding: 10px 6px; }
+        td { padding: 13px 6px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+        .num { text-align: right; white-space: nowrap; }
+        .total-row td { border-top: 2px solid #0f172a; border-bottom: 0; padding-top: 16px; }
+        .grand { font-size: 20px; font-weight: 800; color: #0f172a; }
+        .bank-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 12px; color: #475569; margin-top: 10px; }
+        .footer-note { margin-top: 18px; font-size: 11px; color: #94a3b8; text-align: center; }
+        @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } .inv-meta { text-align: left; } .card { padding: 22px; } }
+        @media print { body { background: #fff; padding: 0; } .no-print { display: none !important; } .card { border: 0; box-shadow: none; padding: 10px; } }
+    </style>
 </head>
-<body class="bg-slate-100 text-slate-800 py-10 px-4">
-    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-8 sm:p-10 border border-slate-200">
-        <div class="flex flex-col sm:flex-row justify-between gap-6 border-b border-slate-200 pb-6">
-            <div class="flex items-center gap-4">
-                <img src="/logo.png" alt="Faqih Publishing" class="h-14 w-auto">
+<body>
+    <div class="wrap">
+        @if(!$isEmbedded && !$isDownload)
+            <div class="toolbar no-print">
+                <a href="{{ route('portal.project', $project->slug) }}" class="btn-back">← Kembali ke Ruang Proyek</a>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" onclick="window.print()" class="btn-print">🖨️ Cetak Invoice</button>
+                    <a href="{{ $downloadUrl }}" class="btn-download">⬇ Download Invoice</a>
+                </div>
+            </div>
+        @endif
+
+        <div class="card">
+            <div class="header">
+                <div class="brand">
+                    @if(!$isDownload)
+                        <img src="{{ asset('logo.png') }}" alt="{{ $cms['brandName'] ?? 'Faqih Publishing' }}">
+                    @endif
+                    <div>
+                        <h1>{{ strtoupper($cms['companyLegalName'] ?? 'CV. FAQIH KARYA PUBLISHING') }}</h1>
+                        <p class="muted">{{ $cms['address'] ?? 'Kota Palu, Sulawesi Tengah' }}</p>
+                        <p class="muted">WhatsApp: {{ $cms['phone'] ?? '+62 851-5531-7760' }} • {{ $cms['email'] ?? 'faqihpublishing@gmail.com' }}</p>
+                    </div>
+                </div>
+                <div class="inv-meta">
+                    <div class="tag">{{ $invSubtitle }}</div>
+                    <div class="inv-no">{{ $invCode }}</div>
+                    <div class="muted">Tanggal: {{ ($activePrintOrder && $invoiceType === 'print' ? $activePrintOrder->created_at : $project->created_at)->format('d F Y') }}</div>
+                </div>
+            </div>
+
+            <div class="grid2">
                 <div>
-                    <h1 class="text-xl font-bold text-slate-900">CV. FAQIH KARYA PUBLISHING</h1>
-                    <p class="text-xs text-slate-500">Anggota Resmi IKAPI • Kota Palu, Sulawesi Tengah</p>
-                    <p class="text-xs text-slate-500">WhatsApp: +62 823-9311-5790 • redaksi@faqihpublishing.com</p>
+                    <div class="label">Ditagihkan Kepada</div>
+                    <div style="font-weight:700;color:#0f172a;">{{ $project->author_name }}</div>
+                    <div class="muted">{{ $project->author_email }}</div>
+                    <div class="muted">{{ $project->author_phone }}</div>
+                    @if($project->author_address)
+                        <div class="muted">{{ $project->author_address }}</div>
+                    @endif
+                </div>
+                <div style="text-align:right;">
+                    <div class="label">Informasi Naskah</div>
+                    <div style="font-weight:700;color:#0f172a;">{{ $project->title }}</div>
+                    <div class="muted">{{ $project->package?->name ?? 'Paket Penerbitan' }} • {{ $project->book_size === 'unesco' ? 'UNESCO 15,5×23 cm' : 'A5 14,8×21 cm' }}</div>
+                    <div style="margin-top:8px;">
+                        <span class="badge {{ $isPaid ? 'badge-paid' : 'badge-pending' }}">
+                            Status: {{ $statusText }}
+                        </span>
+                    </div>
                 </div>
             </div>
-            <div class="sm:text-right">
-                <div class="text-xs font-bold uppercase tracking-widest text-amber-600">Invoice Resmi</div>
-                <div class="text-lg font-mono font-bold text-slate-900 mt-1">INV-{{ strtoupper(substr($project->slug, 0, 8)) }}-{{ $project->id }}</div>
-                <div class="text-xs text-slate-500">Tanggal: {{ $project->created_at->format('d F Y') }}</div>
-            </div>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6 border-b border-slate-200 text-sm">
-            <div>
-                <div class="text-xs uppercase font-bold text-slate-400 mb-1">Ditagihkan Kepada</div>
-                <div class="font-bold text-slate-900">{{ $project->author_name }}</div>
-                <div class="text-slate-600 text-xs">{{ $project->author_email }}</div>
-                <div class="text-slate-600 text-xs">{{ $project->author_phone }}</div>
-            </div>
-            <div class="sm:text-right">
-                <div class="text-xs uppercase font-bold text-slate-400 mb-1">Informasi Naskah</div>
-                <div class="font-bold text-slate-900">{{ $project->title }}</div>
-                <div class="text-xs text-slate-600">{{ $project->package?->name ?? 'Paket Penerbitan' }} • {{ $project->book_size === 'unesco' ? 'UNESCO' : 'A5' }}</div>
-                <div class="mt-2">
-                    <span class="px-3 py-1 rounded-full text-xs font-bold {{ $project->publishing_fee_status === 'Verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
-                        Status: {{ $project->publishing_fee_status === 'Verified' ? 'LUNAS' : $project->publishing_fee_status }}
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        @php
-            $fee = $project->publishing_fee_amount ?: ($project->package?->price ?? 1200000);
-            $printTotal = (int) $project->author_print_order_total;
-            $grandTotal = $fee + $printTotal;
-        @endphp
-
-        <table class="w-full text-sm my-6">
-            <thead>
-                <tr class="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
-                    <th class="py-3">Deskripsi Layanan</th>
-                    <th class="py-3 text-right">Qty</th>
-                    <th class="py-3 text-right">Subtotal</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                <tr>
-                    <td class="py-3.5">
-                        <div class="font-bold text-slate-900">{{ $project->package?->name ?? 'Paket Penerbitan Buku Ber-ISBN' }}</div>
-                        <div class="text-xs text-slate-500">Penyuntingan, tata letak isi, desain sampul, legalitas {{ $project->publishing_type }} Perpusnas RI.</div>
-                    </td>
-                    <td class="py-3.5 text-right">1 Paket</td>
-                    <td class="py-3.5 text-right font-semibold">Rp {{ number_format($fee, 0, ',', '.') }}</td>
-                </tr>
-                @if($project->author_print_order_copies > 0)
+            <table>
+                <thead>
                     <tr>
-                        <td class="py-3.5">
-                            <div class="font-bold text-slate-900">Order Cetak Tambahan Penulis</div>
-                            <div class="text-xs text-slate-500">Harga penulis Rp {{ number_format($project->author_print_price_per_copy ?: 25000, 0, ',', '.') }} / eksemplar</div>
-                        </td>
-                        <td class="py-3.5 text-right">{{ $project->author_print_order_copies }} eks</td>
-                        <td class="py-3.5 text-right font-semibold">Rp {{ number_format($printTotal, 0, ',', '.') }}</td>
+                        <th>Deskripsi Layanan</th>
+                        <th class="num">Qty</th>
+                        <th class="num">Harga Satuan</th>
+                        <th class="num">Subtotal</th>
                     </tr>
-                @endif
-            </tbody>
-            <tfoot>
-                <tr class="border-t-2 border-slate-900">
-                    <td colspan="2" class="py-4 text-right font-bold uppercase text-xs text-slate-600">Total Tagihan</td>
-                    <td class="py-4 text-right text-xl font-extrabold text-slate-900">Rp {{ number_format($grandTotal, 0, ',', '.') }}</td>
-                </tr>
-            </tfoot>
-        </table>
+                </thead>
+                <tbody>
+                    @if($showPackage)
+                        <tr>
+                            <td>
+                                <div style="font-weight:700;color:#0f172a;">{{ $project->package?->name ?? 'Paket Penerbitan Buku Ber-ISBN' }}</div>
+                                <div class="muted">Penyuntingan, tata letak isi, desain sampul, legalitas {{ $project->publishing_type }} Perpusnas RI.</div>
+                            </td>
+                            <td class="num">1 Paket</td>
+                            <td class="num">Rp {{ number_format($fee, 0, ',', '.') }}</td>
+                            <td class="num" style="font-weight:700;">Rp {{ number_format($fee, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                    @if($showPrint)
+                        <tr>
+                            <td>
+                                <div style="font-weight:700;color:#0f172a;">Order Cetak Tambahan Penulis {{ $activePrintOrder ? '(' . $activePrintOrder->order_number . ')' : '' }}</div>
+                                <div class="muted">Harga khusus penulis Rp {{ number_format($printUnitPrice, 0, ',', '.') }} / eksemplar</div>
+                            </td>
+                            <td class="num">{{ $printCopies }} eks</td>
+                            <td class="num">Rp {{ number_format($printUnitPrice, 0, ',', '.') }}</td>
+                            <td class="num" style="font-weight:700;">Rp {{ number_format($printTotal, 0, ',', '.') }}</td>
+                        </tr>
+                    @endif
+                </tbody>
+                <tfoot>
+                    <tr class="total-row">
+                        <td colspan="3" class="num" style="font-weight:700;text-transform:uppercase;font-size:12px;color:#475569;">Total Tagihan</td>
+                        <td class="num grand">Rp {{ number_format($grandTotal, 0, ',', '.') }}</td>
+                    </tr>
+                </tfoot>
+            </table>
 
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 mb-6">
-            <strong>Pembayaran Resmi Transfer Bank (a.n. CV Faqih Karya Publishing):</strong><br>
-            BCA: 783-091-8899 • Mandiri: 137-00-1928-0012 • BRI: 0112-01-002891-50-3 • BSI: 718-2930-112
-        </div>
+            <div class="bank-box">
+                <strong>Rekening Resmi Pembayaran:</strong><br>
+                @foreach(($cms['officialBankAccounts'] ?? []) as $bank)
+                    {{ $bank['bankName'] }}: <strong>{{ $bank['accountNumber'] }}</strong> (a.n. {{ $bank['accountHolder'] }})@if(!$loop->last) • @endif
+                @endforeach
+            </div>
 
-        <div class="flex items-center justify-between print:hidden">
-            <a href="{{ route('portal.project', $project->slug) }}" class="text-xs font-bold text-slate-500 hover:text-slate-900">← Kembali ke Ruang Proyek</a>
-            <button onclick="window.print()" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">🖨️ Cetak / Simpan PDF</button>
+            <div class="footer-note">
+                Dokumen ini diterbitkan secara resmi oleh {{ $cms['companyLegalName'] ?? 'CV. Faqih Karya Publishing' }} dan sah tanpa tanda tangan basah.
+            </div>
         </div>
     </div>
 </body>

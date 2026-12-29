@@ -69,7 +69,7 @@
             <div class="flex flex-col items-start lg:items-end gap-2">
                 <span class="px-4 py-1.5 rounded-full bg-gold-500 text-navy-950 font-extrabold text-xs uppercase tracking-wider">{{ $project->statusLabel() }}</span>
                 <div class="flex flex-wrap gap-2 mt-1">
-                    <a href="{{ route('portal.invoice', $project->slug) }}" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">🧾 Cetak Invoice</a>
+                    <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', $project->slug) }}', 'Invoice {{ addslashes($project->displayProjectNumber()) }}')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">👁 Preview Invoice</button>
                     @if(auth()->user()->isAdmin())
                         <a href="{{ route('admin.project.show', $project) }}" class="px-4 py-2 rounded-xl bg-faqih-500 text-navy-950 text-xs font-extrabold">Buka Panel Redaksi →</a>
                     @endif
@@ -170,11 +170,9 @@
                                         <h3 class="font-display text-xl font-bold text-navy-900">{{ $prop->name }}</h3>
                                         <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">{{ $prop->mood }}</p>
                                         <div class="mt-3 flex flex-wrap gap-2 text-[11px]">
-                                            <a href="{{ $urlMockup }}" target="_blank" class="text-faqih-700 font-semibold hover:underline">Buka Mockup 3D ↗</a>
-                                            <span class="text-slate-300">•</span>
-                                            <a href="{{ $urlPhoto }}" target="_blank" class="text-faqih-700 font-semibold hover:underline">Foto Studio ↗</a>
-                                            <span class="text-slate-300">•</span>
-                                            <a href="{{ $urlFront }}" target="_blank" class="text-slate-500 hover:underline">Desain Datar ↗</a>
+                                            <a href="{{ $urlPhoto }}?download=1" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-gold-500/20 text-navy-900 font-bold transition">⬇ Foto Studio</a>
+                                            <a href="{{ $urlMockup }}?download=1" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-gold-500/20 text-navy-900 font-bold transition">⬇ Mockup 3D</a>
+                                            <a href="{{ $urlFront }}?download=1" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-gold-500/20 text-navy-900 font-bold transition">⬇ Desain Datar</a>
                                         </div>
                                     </div>
                                 </div>
@@ -275,6 +273,21 @@
             </div>
         @endif
 
+        <!-- Unggah Revisi Naskah (.docx) oleh Penulis -->
+        <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-sm">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Pembaruan Naskah</span>
+                <h3 class="font-display text-xl font-bold text-navy-900">Unggah Revisi Naskah (.docx)</h3>
+                <p class="text-xs text-slate-600 mt-1">Jika ada perbaikan isi naskah dari Anda atau arahan Editor, unggah berkas Word (.docx) terbaru di sini agar langsung diterima Tim Redaksi.</p>
+            </div>
+            <form method="POST" action="{{ route('portal.manuscript.upload', $project) }}" enctype="multipart/form-data" class="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                @csrf
+                <div class="sm:col-span-5"><input type="file" name="manuscript" required accept=".docx" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50 text-xs"></div>
+                <div class="sm:col-span-5"><input type="text" name="revision_note" placeholder="Catatan singkat perbaikan (opsional)..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs"></div>
+                <div class="sm:col-span-2"><button class="w-full px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Unggah</button></div>
+            </form>
+        </div>
+
         <!-- Upload Surat Pernyataan Keaslian Karya Bermaterai (Syarat Perpusnas) -->
         <div class="bg-white rounded-3xl p-6 sm:p-7 border border-ivory-200 shadow-sm">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -326,12 +339,17 @@
                     <h3 class="font-display text-2xl font-bold text-navy-900">Pembayaran Paket</h3>
                     <span class="px-3 py-1 rounded-full text-xs font-bold {{ $project->publishing_fee_status === 'Verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $project->publishing_fee_status }}</span>
                 </div>
+                @if($project->publishing_fee_rejection_reason)
+                    <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                        <strong>Bukti Transfer Sebelumnya Ditolak:</strong> {{ $project->publishing_fee_rejection_reason }}. Silakan unggah ulang bukti transfer yang sesuai.
+                    </div>
+                @endif
                 <div class="p-4 rounded-2xl bg-ivory-50 border border-ivory-200 flex items-center justify-between">
                     <div>
                         <div class="text-xs text-slate-500">{{ $project->package?->name }}</div>
                         <div class="font-display text-2xl font-extrabold text-navy-900">Rp {{ number_format($project->publishing_fee_amount ?: ($project->package?->price ?? 1850000), 0, ',', '.') }}</div>
                     </div>
-                    <a href="{{ route('portal.invoice', [$project->slug, 'type' => 'package']) }}" class="px-4 py-2 rounded-xl bg-navy-900 text-white text-xs font-bold">🧾 Invoice Paket</a>
+                    <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', [$project->slug, 'type' => 'package']) }}', 'Invoice Paket — {{ addslashes($project->displayProjectNumber()) }}')" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">👁 Preview Invoice</button>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     @foreach($bankAccounts as $bank)
@@ -355,10 +373,28 @@
                     <h3 class="font-display text-2xl font-bold text-navy-900">Order Cetak Eksemplar</h3>
                     <span class="px-3 py-1 rounded-full text-xs font-bold bg-ivory-100 text-navy-900">{{ $project->author_print_order_status }}</span>
                 </div>
-                @if($project->author_print_order_copies > 0)
+                @if($project->author_print_order_rejection_reason)
+                    <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                        <strong>Bukti Order Cetak Ditolak:</strong> {{ $project->author_print_order_rejection_reason }}
+                    </div>
+                @endif
+                @if($project->printOrders->count() > 0)
+                    <div class="space-y-2">
+                        @foreach($project->printOrders as $po)
+                            <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs flex items-center justify-between gap-2">
+                                <div>
+                                    <span class="font-mono font-bold text-navy-900">{{ $po->order_number }}</span>
+                                    <span class="text-slate-600">• {{ $po->copies }} eks (Rp {{ number_format($po->total_amount, 0, ',', '.') }})</span>
+                                    <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold {{ $po->isPaid() ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $po->status }}</span>
+                                </div>
+                                <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', [$project->slug, 'type' => 'print', 'order' => $po->id]) }}', 'Invoice {{ addslashes($po->order_number) }}')" class="font-bold text-emerald-800 hover:underline whitespace-nowrap">👁 Preview</button>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif($project->author_print_order_copies > 0)
                     <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between">
                         <span>Pesanan: <strong>{{ $project->author_print_order_copies }} eks</strong> (Rp {{ number_format($project->author_print_order_total, 0, ',', '.') }})</span>
-                        <a href="{{ route('portal.invoice', [$project->slug, 'type' => 'print']) }}" class="font-bold underline text-emerald-800">Invoice Cetak ↗</a>
+                        <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', [$project->slug, 'type' => 'print']) }}', 'Invoice Cetak — {{ addslashes($project->displayProjectNumber()) }}')" class="font-bold underline text-emerald-800">👁 Preview Invoice</button>
                     </div>
                 @endif
                 @if($project->author_print_price_per_copy && $project->author_print_price_per_copy > 0)
@@ -384,6 +420,32 @@
             </div>
         </div>
 
+        @if(($projectInvoices ?? collect())->count() > 0)
+        <!-- Invoice Manual dari Redaksi untuk Proyek Ini -->
+        <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
+            <h3 class="font-display text-2xl font-bold text-navy-900 mb-4">Invoice Resmi dari Redaksi</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr><th class="px-4 py-3">No. Invoice</th><th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Total</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Aksi</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @foreach($projectInvoices as $inv)
+                            @php $invPaid = \App\Services\FinanceLedgerService::isInvoicePaid($inv->payment_status); @endphp
+                            <tr>
+                                <td class="px-4 py-3 font-mono font-bold text-navy-900">{{ $inv->invoice_number }}</td>
+                                <td class="px-4 py-3">{{ $inv->invoice_date }}</td>
+                                <td class="px-4 py-3 font-bold text-navy-900">Rp {{ number_format($inv->total_amount, 0, ',', '.') }}</td>
+                                <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $invPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $invPaid ? 'Lunas' : $inv->payment_status }}</span></td>
+                                <td class="px-4 py-3 text-right"><button type="button" onclick="openInvoicePreview('{{ route('portal.manual-invoice', $inv) }}', 'Invoice {{ addslashes($inv->invoice_number) }}')" class="px-3 py-1 rounded-lg bg-navy-900 text-white font-bold">👁 Preview</button></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
+
         <!-- Royalti Buku Ini -->
         <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
             <h3 class="font-display text-2xl font-bold text-navy-900 mb-4">Laporan Penjualan & Royalti Anda</h3>
@@ -394,12 +456,13 @@
                     </thead>
                     <tbody class="divide-y divide-ivory-100">
                         @forelse($authorRoyalties as $r)
+                            @php $isRoyPaid = \App\Services\FinanceLedgerService::isRoyaltyPaid($r->payout_status); @endphp
                             <tr>
                                 <td class="px-4 py-3 font-bold text-navy-900">{{ $r->book_title }}</td>
                                 <td class="px-4 py-3">{{ $r->channel }}</td>
                                 <td class="px-4 py-3 font-bold">{{ $r->copies_sold }} eks</td>
                                 <td class="px-4 py-3 font-bold text-emerald-700">Rp {{ number_format($r->author_royalty_amount, 0, ',', '.') }}</td>
-                                <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $r->payout_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $r->payout_status === 'Paid' ? 'Lunas' : 'Menunggu Transfer' }}</span></td>
+                                <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full font-bold {{ $isRoyPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $isRoyPaid ? 'Lunas' : 'Menunggu Transfer' }}</span></td>
                             </tr>
                         @empty
                             <tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada catatan penjualan royalti.</td></tr>
@@ -457,12 +520,15 @@
             <div><label class="block font-bold text-navy-900 mb-1">Nama Lengkap Penulis</label><input type="text" name="name" value="{{ auth()->user()->name }}" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div><label class="block font-bold text-navy-900 mb-1">Nomor WhatsApp</label><input type="text" name="phone" value="{{ auth()->user()->phone }}" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div class="md:col-span-2"><label class="block font-bold text-navy-900 mb-1">Alamat Pengiriman Buku Cetak</label><textarea name="address" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200">{{ auth()->user()->address }}</textarea></div>
+            <div class="md:col-span-2"><label class="block font-bold text-navy-900 mb-1">Rekening Penerima Royalti (Bank / No. Rekening / Atas Nama)</label><input type="text" name="bank_account_details" value="{{ auth()->user()->bank_account_details }}" placeholder="Contoh: BCA 1234567890 a.n. Nama Penulis" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div><label class="block font-bold text-navy-900 mb-1">Kata Sandi Baru (Opsional)</label><input type="password" name="new_password" placeholder="Minimal 6 karakter" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div><label class="block font-bold text-navy-900 mb-1">Konfirmasi Kata Sandi Baru</label><input type="password" name="new_password_confirmation" placeholder="Ulangi kata sandi baru" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div class="md:col-span-2"><button class="px-6 py-3 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Simpan Profil Penulis</button></div>
         </form>
     </div>
 </section>
+
+@include('partials.invoice-preview-modal')
 
 <script>
 function switchPortalTab(tabName, btn) {

@@ -11,6 +11,8 @@ class ManuscriptProject extends Model
     protected $casts = [
         'author_approved_manuscript_at' => 'datetime',
         'statement_uploaded_at' => 'datetime',
+        'publishing_fee_verified_at' => 'datetime',
+        'author_print_order_paid_at' => 'datetime',
         'stage_deadlines' => 'array',
         'current_stage_deadline' => 'date',
         'google_drive_files' => 'array',
@@ -44,6 +46,49 @@ class ManuscriptProject extends Model
     public function royalties()
     {
         return $this->hasMany(RoyaltyRecord::class, 'project_id')->latest();
+    }
+
+    public function printOrders()
+    {
+        return $this->hasMany(AuthorPrintOrder::class, 'project_id')->latest();
+    }
+
+    public function manualInvoices()
+    {
+        return $this->hasMany(ManualInvoice::class, 'project_id')->latest();
+    }
+
+    public function book()
+    {
+        return $this->hasOne(Book::class, 'project_id');
+    }
+
+    public static function generateProjectNumber(): string
+    {
+        $year = date('Y');
+        $seq = (int) self::max('id') + 1;
+        do {
+            $num = 'FKP-' . $year . '-' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (self::where('project_number', $num)->exists());
+
+        return $num;
+    }
+
+    public function unreadMessagesForAdmin(): int
+    {
+        return $this->messages
+            ->where('sender_role', 'author')
+            ->whereNull('read_by_admin_at')
+            ->count();
+    }
+
+    public function unreadMessagesForAuthor(): int
+    {
+        return $this->messages
+            ->where('sender_role', 'admin')
+            ->whereNull('read_by_author_at')
+            ->count();
     }
 
     public function displayProjectNumber(): string

@@ -13,6 +13,7 @@ use App\Models\RoyaltyRecord;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -28,6 +29,7 @@ class PublicController extends Controller
         $royaltyByTitle = RoyaltyRecord::selectRaw('LOWER(book_title) as t, SUM(copies_sold) as total')
             ->groupBy('t')->pluck('total', 't');
         $ordersByBookId = BookOrder::selectRaw('book_id, SUM(quantity) as total')
+            ->where('payment_status', 'Paid')
             ->whereNotNull('book_id')->groupBy('book_id')->pluck('total', 'book_id');
 
         $enrichedBooks = $allBooks->map(function ($b) use ($royaltyByTitle, $ordersByBookId) {
@@ -125,65 +127,71 @@ class PublicController extends Controller
             $receiptPath = $dir . DIRECTORY_SEPARATOR . $fileName;
         }
 
-        $invNum = 'INV-WEB/FKP/' . date('Y') . '/' . str_pad((string) (BookOrder::count() + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+        $invNum = 'INV-WEB/FKP/' . date('Y') . '/' . str_pad((string) ((int) BookOrder::max('id') + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
 
-        $order = BookOrder::create([
-            'invoice_number' => $invNum,
-            'book_id' => $book->id,
-            'book_title' => $book->title,
-            'quantity' => $data['quantity'],
-            'unit_price' => $unitPrice,
-            'subtotal' => $subtotal,
-            'shipping_cost' => $shippingCost,
-            'total_amount' => $totalAmount,
-            'courier' => $data['courier'],
-            'customer_name' => $data['customer_name'],
-            'customer_email' => $data['customer_email'] ?? null,
-            'customer_phone' => $data['customer_phone'],
-            'shipping_address' => $data['shipping_address'],
-            'city' => $data['city'],
-            'postal_code' => $data['postal_code'] ?? null,
-            'payment_method' => $data['payment_method'],
-            'payment_status' => 'Pending',
-            'receipt_path' => $receiptPath,
-            'notes' => $data['notes'] ?? null,
-        ]);
-
-        // Sinkronkan otomatis ke Riwayat Invoice di Modul Keuangan
-        $items = [
-            [
-                'description' => "Buku: {$book->title} ({$book->author_name})",
+        $order = DB::transaction(function () use ($invNum, $book, $data, $unitPrice, $subtotal, $shippingCost, $totalAmount, $receiptPath) {
+            $order = BookOrder::create([
+                'invoice_number' => $invNum,
+                'book_id' => $book->id,
+                'book_title' => $book->title,
                 'quantity' => $data['quantity'],
                 'unit_price' => $unitPrice,
-                'total' => $subtotal,
-            ],
-        ];
-        if ($shippingCost > 0) {
-            $items[] = [
-                'description' => "Ongkos Kirim ({$data['courier']} — {$data['city']})",
-                'quantity' => 1,
-                'unit_price' => $shippingCost,
-                'total' => $shippingCost,
-            ];
-        }
+                'subtotal' => $subtotal,
+                'shipping_cost' => $shippingCost,
+                'total_amount' => $totalAmount,
+                'courier' => $data['courier'],
+                'customer_name' => $data['customer_name'],
+                'customer_email' => $data['customer_email'] ?? null,
+                'customer_phone' => $data['customer_phone'],
+                'shipping_address' => $data['shipping_address'],
+                'city' => $data['city'],
+                'postal_code' => $data['postal_code'] ?? null,
+                'payment_method' => $data['payment_method'],
+                'payment_status' => 'Pending',
+                'receipt_path' => $receiptPath,
+                'notes' => $data['notes'] ?? null,
+            ]);
 
-        ManualInvoice::create([
-            'invoice_number' => $invNum,
-            'invoice_date' => now()->format('d F Y'),
-            'customer_name' => $data['customer_name'],
-            'customer_email' => $data['customer_email'] ?? null,
-            'customer_phone' => $data['customer_phone'],
-            'customer_address' => trim($data['shipping_address'] . ', ' . $data['city'] . ' ' . ($data['postal_code'] ?? '')),
-            'payment_method' => $data['payment_method'],
-            'payment_status' => 'PENDING',
-            'payment_type' => 'STORE_ORDER',
-            'book_title' => $book->title,
-            'items' => $items,
-            'subtotal' => $totalAmount,
-            'discount' => 0,
-            'total_amount' => $totalAmount,
-            'notes' => ($data['notes'] ?? null) ?: 'Pesanan langsung dari Katalog Website Resmi Faqih Publishing.',
-        ]);
+            // Sinkronkan otomatis ke Riwayat Invoice di Modul Keuangan
+            $items = [
+                [
+                    'description' => "Buku: {$book->title} ({$book->author_name})",
+                    'quantity' => $data['quantity'],
+                    'unit_price' => $unitPrice,
+                    'total' => $subtotal,
+                ],
+            ];
+            if ($shippingCost > 0) {
+                $items[] = [
+                    'description' => "Ongkos Kirim ({$data['courier']} — {$data['city']})",
+                    'quantity' => 1,
+                    'unit_price' => $shippingCost,
+                    'total' => $shippingCost,
+                ];
+            }
+
+            ManualInvoice::create([
+                'project_id' => $book->project_id,
+                'user_id' => $book->user_id,
+                'invoice_number' => $invNum,
+                'invoice_date' => now()->format('d F Y'),
+                'customer_name' => $data['customer_name'],
+                'customer_email' => $data['customer_email'] ?? null,
+                'customer_phone' => $data['customer_phone'],
+                'customer_address' => trim($data['shipping_address'] . ', ' . $data['city'] . ' ' . ($data['postal_code'] ?? '')),
+                'payment_method' => $data['payment_method'],
+                'payment_status' => 'PENDING',
+                'payment_type' => 'STORE_ORDER',
+                'book_title' => $book->title,
+                'items' => $items,
+                'subtotal' => $totalAmount,
+                'discount' => 0,
+                'total_amount' => $totalAmount,
+                'notes' => ($data['notes'] ?? null) ?: 'Pesanan langsung dari Katalog Website Resmi Faqih Publishing.',
+            ]);
+
+            return $order;
+        });
 
         return redirect()->route('book.order.show', ['invoiceNumber' => urlencode($invNum)])
             ->with('success', "Pesanan buku Anda ({$invNum}) berhasil tercatat! Silakan selesaikan pembayaran dan konfirmasi ke Redaksi.");
@@ -281,11 +289,16 @@ class PublicController extends Controller
 
         $plainPasswordForDisplay = null;
         $isNewAccount = false;
+        $requiresExistingLogin = false;
         $user = Auth::user();
+        $normalizedEmail = strtolower(trim($data['author_email']));
+
         if (!$user) {
-            $existing = User::where('email', $data['author_email'])->first();
+            $existing = User::where('email', $normalizedEmail)->first();
             if ($existing) {
+                // Keamanan: JANGAN pernah auto-login ke akun yang sudah terdaftar tanpa verifikasi kata sandi!
                 $user = $existing;
+                $requiresExistingLogin = true;
             } else {
                 $isNewAccount = true;
                 $plainPasswordForDisplay = trim((string) ($data['author_password'] ?? ''));
@@ -294,13 +307,13 @@ class PublicController extends Controller
                 }
                 $user = User::create([
                     'name' => $data['author_name'],
-                    'email' => $data['author_email'],
+                    'email' => $normalizedEmail,
                     'role' => 'author',
                     'phone' => $data['author_phone'],
                     'password' => Hash::make($plainPasswordForDisplay),
                 ]);
+                Auth::login($user);
             }
-            Auth::login($user);
         }
 
         $baseSlug = Str::slug($data['title']);
@@ -320,7 +333,7 @@ class PublicController extends Controller
         $docxFullPath = $uploadDir . DIRECTORY_SEPARATOR . $fileName;
 
         $package = PublishingPackage::findOrFail($data['package_id']);
-        $projNum = 'FKP-' . date('Y') . '-' . str_pad((string) (ManuscriptProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $projNum = ManuscriptProject::generateProjectNumber();
         $months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
         $edition = 'Cetakan Pertama, ' . $months[(int) date('n') - 1] . ' ' . date('Y');
 
@@ -353,6 +366,11 @@ class PublicController extends Controller
             'action' => 'NASKAH_DITERIMA',
             'message' => "Naskah \"{$project->title}\" ({$projNum}) berhasil diterima redaksi pada {$package->name}. Menunggu verifikasi dan perancangan desain sampul oleh Tim Redaksi.",
         ]);
+
+        if ($requiresExistingLogin) {
+            return redirect()->route('login')
+                ->with('success', "Naskah \"{$project->title}\" berhasil diterima dengan nomor proyek {$projNum}! Karena email {$user->email} sudah terdaftar, silakan masuk menggunakan kata sandi akun Anda untuk memantau proyek.");
+        }
 
         return redirect()->route('portal.project', $project->slug)
             ->with('success', "Naskah berhasil dikirim dengan nomor proyek {$projNum}! Tim Redaksi kami akan segera memverifikasi naskah dan menyiapkan konsep desain sampul Anda.")

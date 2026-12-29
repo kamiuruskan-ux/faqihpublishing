@@ -16,6 +16,7 @@ class User extends Authenticatable
         'role',
         'phone',
         'address',
+        'bank_account_details',
         'password',
     ];
 

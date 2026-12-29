@@ -151,9 +151,12 @@ class FaqihPublishingTest extends TestCase
             ->assertSee('Kata Para Penulis (Testimoni Beranda)')
             ->assertSee('Impor Data dari Naskah Penulis');
 
-        // Studio Sync Bridge API (terproteksi token)
+        // Studio Sync Bridge API (terproteksi token — APP_KEY tidak lagi diterima sebagai fallback!)
+        config(['faqih.studio_sync_token' => null]);
         $this->getJson('/api/studio-sync/pending')->assertStatus(401);
-        $this->withToken(config('app.key'))->getJson('/api/studio-sync/pending')->assertStatus(200)->assertJsonStructure(['jobs']);
+        $this->withToken(config('app.key'))->getJson('/api/studio-sync/pending')->assertStatus(401);
+        config(['faqih.studio_sync_token' => 'ValidStudioToken2026!']);
+        $this->withToken('ValidStudioToken2026!')->getJson('/api/studio-sync/pending')->assertStatus(200)->assertJsonStructure(['jobs']);
 
         // Super Admin CRUD Manajemen User (Tambah, Reset Sandi, Hapus)
         $this->actingAs($superAdmin)->post('/admin/akun', [
@@ -423,5 +426,134 @@ class FaqihPublishingTest extends TestCase
         // Ekspor CSV Mutasi Bulanan hanya boleh diakses Super Admin
         $this->actingAs($admin)->get('/admin/ekspor-mutasi-csv')->assertStatus(403);
         $this->actingAs($superAdmin)->get('/admin/ekspor-mutasi-csv')->assertOk();
+    }
+
+    public function test_security_audit_fixes_prevent_account_takeover_and_cover_idor(): void
+    {
+        $pkg = PublishingPackage::firstOrFail();
+
+        // 1. Guest submit naskah memakai email Super Admin TIDAK boleh auto-login!
+        $fakeDocx = \Illuminate\Http\UploadedFile::fake()->create('naskah.docx', 50, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        $resp = $this->post('/kirim-naskah', [
+            'title' => 'Percobaan Ambil Alih Akun',
+            'author_name' => 'Penyerang',
+            'author_email' => 'superadmin@faqihpublishing.com',
+            'author_phone' => '08111111111',
+            'genre' => 'auto',
+            'book_size' => 'a5',
+            'publishing_type' => 'ISBN',
+            'package_id' => $pkg->id,
+            'manuscript' => $fakeDocx,
+        ]);
+        $resp->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        // 2. IDOR cover asset: penulis lain tidak boleh akses proposal milik proyek penulis A
+        $proj = ManuscriptProject::firstOrFail();
+        $proposal = CoverProposal::create([
+            'project_id' => $proj->id,
+            'version' => 'v1',
+            'option_id' => 'option-1',
+            'design_language' => 'ABSTRAK',
+            'name' => 'Cover Rahasia',
+            'front_path' => public_path('logo.png'),
+        ]);
+
+        $otherAuthor = User::create([
+            'name' => 'Penulis Lain',
+            'email' => 'lain@example.com',
+            'role' => 'author',
+            'password' => \Illuminate\Support\Facades\Hash::make('secret123'),
+        ]);
+
+        $this->actingAs($otherAuthor)->get("/cover-asset/{$proposal->id}/front")->assertStatus(403);
+    }
+
+    public function test_finance_deduplication_book_order_royalty_and_invoice_preview_download(): void
+    {
+        $admin = User::where('email', 'admin@faqihpublishing.com')->firstOrFail();
+        $author = User::where('email', 'abdi@faqihpublishing.com')->firstOrFail();
+        $proj = ManuscriptProject::where('slug', 'dua-jarak-3bahasa')->firstOrFail();
+        $proj->update(['publishing_fee_amount' => 1500000, 'publishing_fee_status' => 'Unpaid']);
+
+        // 1. Invoice Manual terhubung project_id -> LUNAS otomatis sinkron ke proyek & tidak double-counting!
+        $this->actingAs($admin)->post('/admin/invoice-manual', [
+            'project_id' => $proj->id,
+            'invoice_number' => 'INV-SYNC/FKP/2026/0001',
+            'invoice_date' => now()->toDateString(),
+            'customer_name' => $proj->author_name,
+            'customer_email' => $proj->author_email,
+            'payment_type' => 'PUBLISHING_FEE',
+            'payment_status' => 'LUNAS',
+            'items_json' => json_encode([
+                ['description' => 'Biaya Paket Penerbitan', 'quantity' => 1, 'unit_price' => 1500000],
+            ]),
+        ])->assertSessionHas('success');
+
+        $this->assertEquals('Verified', $proj->fresh()->publishing_fee_status);
+        $inv = ManualInvoice::where('invoice_number', 'INV-SYNC/FKP/2026/0001')->firstOrFail();
+
+        $summary = \App\Services\FinanceLedgerService::build(
+            collect([$proj->fresh()]),
+            collect(),
+            collect([$inv]),
+            collect(),
+            collect(),
+            collect()
+        );
+        // Harus 1.500.000 (BUKAN 3.000.000!)
+        $this->assertEquals(1500000, $summary['stream_publishing']);
+
+        // 2. Penulis bisa preview & download Invoice Manual miliknya + Invoice Paket/Cetak terpisah
+        $this->actingAs($author)->get(route('portal.manual-invoice', $inv))->assertOk()->assertSee('INV-SYNC/FKP/2026/0001');
+        $dlManual = $this->actingAs($author)->get(route('portal.manual-invoice', [$inv, 'download' => 1]));
+        $dlManual->assertOk();
+        $this->assertStringContainsString('attachment;', (string) $dlManual->headers->get('Content-Disposition'));
+
+        $dlProj = $this->actingAs($author)->get(route('portal.invoice', [$proj->slug, 'type' => 'package', 'download' => 1]));
+        $dlProj->assertOk();
+        $this->assertStringContainsString('attachment;', (string) $dlProj->headers->get('Content-Disposition'));
+
+        // 3. Verifikasi BookOrder otomatis kurangi stok, tambah sold_count, buat RoyaltyRecord, tanpa double-counting retail
+        $book = Book::where('slug', 'sujud-yang-menuntun')->firstOrFail();
+        $initialStock = (int) $book->stock_count;
+        $this->post("/buku/{$book->id}/pesan", [
+            'quantity' => 3,
+            'customer_name' => 'Budi Pembeli',
+            'customer_phone' => '081299998888',
+            'shipping_address' => 'Jl. Merdeka No. 1',
+            'city' => 'Palu',
+            'courier' => 'Ambil di Kantor Redaksi Palu',
+            'payment_method' => 'Transfer Bank BCA',
+        ])->assertRedirect();
+
+        $order = BookOrder::where('customer_name', 'Budi Pembeli')->firstOrFail();
+        $this->actingAs($admin)->post("/admin/pesanan/{$order->id}/verifikasi")->assertSessionHas('success');
+
+        $this->assertEquals($initialStock - 3, $book->fresh()->stock_count);
+        $royalty = RoyaltyRecord::where('book_order_id', $order->id)->first();
+        $this->assertNotNull($royalty);
+
+        $storeInv = ManualInvoice::where('invoice_number', $order->invoice_number)->firstOrFail();
+        $summaryRetail = \App\Services\FinanceLedgerService::build(
+            collect(),
+            collect([$royalty]),
+            collect([$storeInv]),
+            collect([$order->fresh()]),
+            collect(),
+            collect()
+        );
+        // Retail gross hanya dihitung SEKALI (dari STORE_ORDER invoice), bukan 2x!
+        $this->assertEquals($order->total_amount, $summaryRetail['stream_retail']);
+        $this->assertEquals($royalty->author_royalty_amount, $summaryRetail['royalty_pending']);
+
+        // 4. Tolak bukti pembayaran proyek dengan alasan
+        $proj->update(['publishing_fee_status' => 'PendingVerification']);
+        $this->actingAs($admin)->post(route('admin.project.reject-payment', $proj), [
+            'kind' => 'fee',
+            'reason' => 'Foto struk transfer buram',
+        ])->assertSessionHas('success');
+        $this->assertEquals('Unpaid', $proj->fresh()->publishing_fee_status);
+        $this->assertEquals('Foto struk transfer buram', $proj->fresh()->publishing_fee_rejection_reason);
     }
 }

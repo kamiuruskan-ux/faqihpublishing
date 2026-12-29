@@ -20,6 +20,7 @@
             </div>
         </div>
         <div class="flex flex-wrap gap-2.5">
+            <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', $project->slug) }}', 'Invoice {{ addslashes($project->displayProjectNumber()) }}')" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">👁 Preview Invoice</button>
             <a href="{{ route('portal.project', $project->slug) }}" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Pratinjau Tampilan Penulis</a>
             <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 2 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
                 @csrf
@@ -154,7 +155,18 @@
                                     <p class="text-[11px] text-slate-500 mt-1">{{ $prop->mood }}</p>
                                 </div>
                             </div>
-                            <div class="p-4 pt-0">
+                            <div class="p-4 pt-0 space-y-2">
+                                <div class="flex items-center gap-2">
+                                    <a id="acover-dl-{{ $prop->id }}" href="{{ $urlPhoto }}?download=1" class="flex-1 py-2 px-3 rounded-xl bg-ivory-100 hover:bg-gold-500/20 border border-ivory-200 text-navy-900 text-[11px] font-bold text-center transition">
+                                        ⬇ Unduh Foto Studio
+                                    </a>
+                                    <a href="{{ $urlFront }}?download=1" title="Unduh Desain Datar" class="py-2 px-2.5 rounded-xl bg-white hover:bg-ivory-100 border border-ivory-200 text-slate-600 text-[11px] font-semibold transition">
+                                        ⬇ Datar
+                                    </a>
+                                    <a href="{{ $urlMockup }}?download=1" title="Unduh Mockup 3D" class="py-2 px-2.5 rounded-xl bg-white hover:bg-ivory-100 border border-ivory-200 text-slate-600 text-[11px] font-semibold transition">
+                                        ⬇ 3D
+                                    </a>
+                                </div>
                                 <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Jalankan tata letak isi buku menggunakan sampul ini sebagai tema utama?')">
                                     @csrf
                                     <input type="hidden" name="proposal_id" value="{{ $prop->id }}">
@@ -172,6 +184,40 @@
                 Belum ada opsi sampul. Klik tombol <strong>"Buat 2 Opsi Desain Sampul"</strong> di kanan atas untuk menghasilkan 2 konsep desain eksklusif beserta Foto Studio & Mockup 3D Katalog.
             </div>
         @endforelse
+
+        <!-- Form Unggah Sampul Manual (Admin Only) -->
+        <div class="p-6 rounded-2xl bg-slate-50 border border-ivory-200">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <div>
+                    <h3 class="font-display text-xl font-bold text-navy-900">Unggah Sampul Manual (Desain Sendiri)</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Punya desain sampul dari CorelDraw/Canva/Photoshop atau dikirim penulis? Unggah langsung di sini agar bisa dipilih & dipakai untuk tata letak.</p>
+                </div>
+            </div>
+            <form method="POST" action="{{ route('admin.project.upload-manual-cover', $project) }}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+                @csrf
+                <div class="md:col-span-3">
+                    <label class="block font-bold text-navy-900 mb-1">Cover Depan (Wajib) *</label>
+                    <input type="file" name="front_cover" accept=".png,.jpg,.jpeg,.webp" required class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block font-bold text-navy-900 mb-1">Mockup 3D (Opsional)</label>
+                    <input type="file" name="mockup_image" accept=".png,.jpg,.jpeg,.webp" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block font-bold text-navy-900 mb-1">Foto Studio (Opsional)</label>
+                    <input type="file" name="photo_image" accept=".png,.jpg,.jpeg,.webp" class="w-full px-2.5 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block font-bold text-navy-900 mb-1">Nama Konsep</label>
+                    <input type="text" name="label" placeholder="Contoh: Sampul Final Penulis" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-xs">
+                </div>
+                <div class="md:col-span-12">
+                    <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-bold text-xs transition">
+                        ⬆ Unggah Sampul Manual ke Galeri Proyek
+                    </button>
+                </div>
+            </form>
+        </div>
 
         <!-- Form Proses Revisi Sampul (Admin Only) -->
         @if($project->proposals->count() > 0)
@@ -357,7 +403,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-navy-900 mb-1">Kategori</label>
-                        <input type="text" name="category" value="{{ $project->genre === 'akademik' ? 'Akademik & Hukum' : 'Fiksi & Sastra' }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
+                        <input type="text" name="category" value="{{ $project->genre === 'academic' ? 'Akademik & Hukum' : 'Fiksi & Sastra' }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
                     </div>
                     <div class="col-span-2">
                         <button class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition">
@@ -402,6 +448,9 @@
             @endif
             @if($project->perpusnas_surat_docx)
                 <a href="{{ route('asset.project', [$project, 'perpusnas_surat']) }}?download=1" class="px-4 py-2.5 rounded-xl bg-faqih-600 text-white font-bold">⬇ 04. Surat Pernyataan Keaslian (DOCX)</a>
+            @endif
+            @if($project->statement_file_path)
+                <a href="{{ route('asset.project', [$project, 'statement']) }}" target="_blank" class="px-4 py-2.5 rounded-xl bg-amber-500 text-navy-950 font-bold">📄 Surat Bermaterai Penulis ({{ $project->statement_file_name ?: 'Unduh' }}) ↗</a>
             @endif
             @if(!$project->clean_pdf_path && !$project->perpusnas_prelim_pdf)
                 <span class="text-slate-400">Belum ada berkas pracetak. Klik "Proses Tata Letak & Pracetak" setelah sampul dipilih.</span>
@@ -480,12 +529,20 @@
     </div>
 </section>
 
+@include('partials.invoice-preview-modal')
+
 <script>
 function switchAdminCover(proposalId, kind, url, btn) {
     const img = document.getElementById('acover-img-' + proposalId);
     if (img) {
         img.src = url;
         img.className = 'w-full h-full object-contain transition duration-300 group-hover:scale-[1.01]';
+    }
+    const dl = document.getElementById('acover-dl-' + proposalId);
+    if (dl) {
+        const labels = { photo: '⬇ Unduh Foto Studio', mockup: '⬇ Unduh Mockup 3D', front: '⬇ Unduh Desain Datar' };
+        dl.href = url + (url.includes('?') ? '&' : '?') + 'download=1';
+        dl.textContent = labels[kind] || '⬇ Unduh Gambar';
     }
     document.querySelectorAll('.acover-tab-' + proposalId).forEach(el => {
         el.classList.remove('bg-navy-900', 'text-white');
@@ -500,12 +557,14 @@ function openAdminCoverLightbox(url, title) {
         lb = document.createElement('div');
         lb.id = 'modal-acover-lightbox';
         lb.className = 'fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-sm hidden items-center justify-center p-4';
-        lb.innerHTML = '<div class="relative max-w-4xl w-full flex flex-col items-center" onclick="event.stopPropagation()"><div class="w-full flex items-center justify-between text-white mb-3"><span id="lb-acover-title" class="text-sm font-bold"></span><button type="button" onclick="closeAdminCoverLightbox()" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold">Tutup ✕</button></div><img id="lb-acover-img" src="" class="max-h-[85vh] w-auto rounded-2xl shadow-2xl object-contain bg-ivory-100"></div>';
+        lb.innerHTML = '<div class="relative max-w-4xl w-full flex flex-col items-center" onclick="event.stopPropagation()"><div class="w-full flex items-center justify-between text-white mb-3"><span id="lb-acover-title" class="text-sm font-bold"></span><div class="flex items-center gap-2"><a id="lb-acover-dl" href="#" class="px-3 py-1 rounded-lg bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold">⬇ Unduh</a><button type="button" onclick="closeAdminCoverLightbox()" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold">Tutup ✕</button></div></div><img id="lb-acover-img" src="" class="max-h-[85vh] w-auto rounded-2xl shadow-2xl object-contain bg-ivory-100"></div>';
         lb.addEventListener('click', closeAdminCoverLightbox);
         document.body.appendChild(lb);
     }
     document.getElementById('lb-acover-img').src = url;
     document.getElementById('lb-acover-title').textContent = title || 'Pratinjau Sampul';
+    const lbDl = document.getElementById('lb-acover-dl');
+    if (lbDl) lbDl.href = url + (url.includes('?') ? '&' : '?') + 'download=1';
     lb.classList.remove('hidden'); lb.classList.add('flex');
 }
 function closeAdminCoverLightbox() {
