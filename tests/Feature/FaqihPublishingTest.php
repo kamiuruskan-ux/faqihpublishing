@@ -608,4 +608,79 @@ class FaqihPublishingTest extends TestCase
         $this->assertEquals('Unpaid', $proj->fresh()->publishing_fee_status);
         $this->assertEquals('Foto struk transfer buram', $proj->fresh()->publishing_fee_rejection_reason);
     }
+
+    public function test_admin_can_edit_project_author_and_kirim_naskah_does_not_prefill_admin_identity(): void
+    {
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $author = User::where('email', 'abdi@faqihpublishing.com')->firstOrFail();
+        $proj = ManuscriptProject::where('slug', 'dua-jarak-3bahasa')->firstOrFail();
+
+        // Buat katalog buku & royalti terkait agar sinkronisasi teruji
+        $book = Book::updateOrCreate(['slug' => $proj->slug], [
+            'project_id' => $proj->id,
+            'user_id' => $proj->user_id,
+            'title' => $proj->title,
+            'author_name' => 'Admin Redaksi Faqih Publishing',
+            'cover_image' => '/covers/sujud-yang-menuntun.jpg',
+            'isbn' => '978-623-0000-00-0',
+            'publishing_type' => 'ISBN',
+            'book_size' => '14,8 x 21 cm (A5)',
+            'page_count' => 120,
+            'publish_year' => 2026,
+            'price' => 85000,
+            'discount_price' => 75000,
+            'category' => 'Akademik',
+            'synopsis' => 'Sinopsis uji.',
+        ]);
+
+        $royalty = RoyaltyRecord::create([
+            'project_id' => $proj->id,
+            'book_title' => $proj->title,
+            'author_name' => 'Admin Redaksi Faqih Publishing',
+            'author_email' => $admin->email,
+            'channel' => 'Website Resmi',
+            'copies_sold' => 5,
+            'unit_price' => 80000,
+            'gross_revenue' => 400000,
+            'author_royalty_amount' => 60000,
+            'publisher_net_profit' => 340000,
+            'payout_status' => 'Pending',
+        ]);
+
+        // Penulis biasa tidak boleh mengubah identitas penulis lewat endpoint admin
+        $this->actingAs($author)->post(route('admin.project.update-author', $proj), [
+            'author_name' => 'Bukan Admin',
+        ])->assertStatus(403);
+
+        // Halaman detail proyek admin menampilkan tombol Edit Penulis
+        $this->actingAs($admin)->get(route('admin.project.show', $proj))
+            ->assertOk()
+            ->assertSee('Edit Penulis');
+
+        // Admin memperbarui nama, email, dan nomor WhatsApp penulis
+        $this->actingAs($admin)->post(route('admin.project.update-author', $proj), [
+            'author_name' => 'Dr. Siti Rahmawati, M.Pd.',
+            'author_email' => 'siti.rahmawati@example.com',
+            'author_phone' => '081234567899',
+        ])->assertSessionHas('success');
+
+        $proj->refresh();
+        $this->assertEquals('Dr. Siti Rahmawati, M.Pd.', $proj->author_name);
+        $this->assertEquals('siti.rahmawati@example.com', $proj->author_email);
+        $this->assertEquals('081234567899', $proj->author_phone);
+        $this->assertEquals('Dr. Siti Rahmawati, M.Pd.', $book->fresh()->author_name);
+        $this->assertEquals('Dr. Siti Rahmawati, M.Pd.', $royalty->fresh()->author_name);
+        $this->assertEquals('siti.rahmawati@example.com', $royalty->fresh()->author_email);
+        $this->assertDatabaseHas('project_logs', [
+            'project_id' => $proj->id,
+            'action' => 'UPDATE_PENULIS',
+        ]);
+
+        // Saat admin membuka /kirim-naskah, kolom nama & email penulis tidak otomatis terisi akun admin
+        $this->actingAs($admin)->get('/kirim-naskah')
+            ->assertOk()
+            ->assertSee('Mode Unggah Admin:')
+            ->assertDontSee('value="' . $admin->name . '"', false)
+            ->assertDontSee('value="' . $admin->email . '"', false);
+    }
 }

@@ -8,10 +8,13 @@
         <div>
             <a href="{{ route('admin.dashboard') }}" class="text-xs font-semibold text-slate-300 hover:text-gold-400">← Kembali ke Panel Redaksi</a>
             <h1 class="font-display text-3xl font-bold mt-2">{{ $project->title }}</h1>
-            <p class="text-xs text-slate-300 mt-1">
-                Penulis: <strong class="text-white">{{ $project->author_name }}</strong> ({{ $project->author_email }} • {{ $project->author_phone }})
-                • Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Reguler' }}</strong>
-                • Ukuran: {{ $project->book_size === 'unesco' ? 'UNESCO 15,5×23 cm' : 'A5 14,8×21 cm' }}
+            <p class="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span>Penulis: <strong class="text-white">{{ $project->author_name }}</strong> ({{ $project->author_email }} • {{ $project->author_phone }})</span>
+                <button type="button" onclick="openEditAuthorModal()" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-400 text-[11px] font-bold transition">
+                    ✏️ Edit Penulis
+                </button>
+                <span>• Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Reguler' }}</strong></span>
+                <span>• Ukuran: {{ $project->book_size === 'unesco' ? 'UNESCO 15,5×23 cm' : 'A5 14,8×21 cm' }}</span>
             </p>
             <div class="mt-3 flex flex-wrap gap-2 text-xs">
                 <span class="px-3 py-1 rounded-full bg-gold-500 text-navy-950 font-extrabold">{{ $project->statusLabel() }}</span>
@@ -677,9 +680,56 @@
     </div>
 </section>
 
+<!-- Modal Edit Identitas Penulis -->
+<div id="modal-edit-author" class="fixed inset-0 z-50 bg-navy-950/70 backdrop-blur-xs hidden items-center justify-center p-4" onclick="closeEditAuthorModal()">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 space-y-5" onclick="event.stopPropagation()">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Identitas Penulis Proyek</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900 mt-0.5">Edit Nama &amp; Kontak Penulis</h3>
+                <p class="text-xs text-slate-500 mt-1">Perubahan ini akan otomatis diperbarui pada proyek, katalog buku (jika sudah terbit), serta catatan royalti.</p>
+            </div>
+            <button type="button" onclick="closeEditAuthorModal()" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-ivory-200 text-slate-600 text-xs font-bold">✕</button>
+        </div>
+
+        <form method="POST" action="{{ route('admin.project.update-author', $project) }}" class="space-y-4 text-xs">
+            @csrf
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Nama Penulis (sesuai Sampul) *</label>
+                <input type="text" name="author_name" required maxlength="200" value="{{ old('author_name', $project->author_name) }}" placeholder="Contoh: Dr. Siti Rahmawati, M.Pd." class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none text-sm font-semibold text-navy-900">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Email Penulis</label>
+                    <input type="email" name="author_email" maxlength="160" value="{{ old('author_email', $project->author_email) }}" placeholder="penulis@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">No. WhatsApp Penulis</label>
+                    <input type="text" name="author_phone" maxlength="40" value="{{ old('author_phone', $project->author_phone) }}" placeholder="08xxxxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                </div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                <strong>Catatan Produksi:</strong> Jika desain sampul atau berkas tata letak sudah sempat dibuat dengan nama lama, silakan klik <strong>Buat 2 Opsi Desain Sampul</strong> atau <strong>Proses Tata Letak &amp; Pracetak</strong> ulang agar nama penulis terbaru tercetak di sampul dan halaman hak cipta.
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeEditAuthorModal()" class="px-4 py-2.5 rounded-xl bg-ivory-100 hover:bg-ivory-200 text-slate-700 font-bold">Batal</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition shadow-xs">Simpan Nama Penulis</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @include('partials.invoice-preview-modal')
 
 <script>
+function openEditAuthorModal() {
+    const m = document.getElementById('modal-edit-author');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+function closeEditAuthorModal() {
+    const m = document.getElementById('modal-edit-author');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
 function switchAdminCover(proposalId, kind, url, btn) {
     const img = document.getElementById('acover-img-' + proposalId);
     if (img) {

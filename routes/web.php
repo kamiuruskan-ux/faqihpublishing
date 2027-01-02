@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/propose-covers', [AdminController::class, 'runProposeCovers'])->name('project.propose');
         Route::post('/proyek/{project}/revise-cover', [AdminController::class, 'processCoverRevision'])->name('project.revise-cover');
         Route::post('/proyek/{project}/process-layout', [AdminController::class, 'processLayout'])->name('project.layout');
+        Route::post('/proyek/{project}/penulis', [AdminController::class, 'updateProjectAuthor'])->name('project.update-author');
         Route::post('/proyek/{project}/operasional', [AdminController::class, 'updateOperational'])->name('project.operational');
         Route::post('/proyek/{project}/verifikasi-bayar', [AdminController::class, 'verifyProjectPayment'])->name('project.verify-payment');
         Route::post('/proyek/{project}/tolak-bayar', [AdminController::class, 'rejectProjectPayment'])->name('project.reject-payment');

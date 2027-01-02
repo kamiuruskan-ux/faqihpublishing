@@ -9,8 +9,17 @@
         <p class="text-slate-600 mt-2 text-sm sm:text-base">Unggah draf naskah (.docx) Anda. Tim Redaksi CV. Faqih Karya Publishing akan meninjau naskah dan menyiapkan konsep desain sampul yang dapat Anda pantau langsung di Portal Penulis.</p>
     </div>
 
+    @php
+        $prefillUser = (auth()->check() && !auth()->user()->isAdmin()) ? auth()->user() : null;
+    @endphp
+
     <form action="{{ route('kirim-naskah.store') }}" method="POST" enctype="multipart/form-data" class="bg-white rounded-3xl p-8 sm:p-10 border border-ivory-200 shadow-lg space-y-6">
         @csrf
+        @if(auth()->check() && auth()->user()->isAdmin())
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <strong>Mode Unggah Admin:</strong> Anda sedang masuk sebagai <strong>{{ auth()->user()->name }}</strong>. Silakan isi nama, nomor WhatsApp, dan email <strong>penulis asli</strong> (bukan akun admin) agar nama penulis terbaca dengan benar di sampul &amp; proyek.
+            </div>
+        @endif
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="md:col-span-2">
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Judul Buku / Book Chapter *</label>
@@ -19,17 +28,17 @@
 
             <div>
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Nama Penulis (sesuai Sampul) *</label>
-                <input type="text" name="author_name" value="{{ old('author_name', auth()->user()->name ?? '') }}" required placeholder="Contoh: Moh. Abdi Anugrah" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                <input type="text" name="author_name" value="{{ old('author_name', $prefillUser->name ?? '') }}" required placeholder="Contoh: Moh. Abdi Anugrah" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
             </div>
 
             <div>
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Nomor WhatsApp Aktif *</label>
-                <input type="text" name="author_phone" value="{{ old('author_phone', auth()->user()->phone ?? '') }}" required placeholder="0851xxxxxxxx" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                <input type="text" name="author_phone" value="{{ old('author_phone', $prefillUser->phone ?? '') }}" required placeholder="0851xxxxxxxx" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
             </div>
 
             <div>
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Email Penulis (untuk akses Portal) *</label>
-                <input type="email" name="author_email" value="{{ old('author_email', auth()->user()->email ?? '') }}" required placeholder="penulis@email.com" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
+                <input type="email" name="author_email" value="{{ old('author_email', $prefillUser->email ?? '') }}" required placeholder="penulis@email.com" class="w-full px-4 py-3 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
             </div>
 
             @guest

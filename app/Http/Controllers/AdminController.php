@@ -662,6 +662,52 @@ class AdminController extends Controller
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran pesanan website {$order->invoice_number} diverifikasi LUNAS, stok diperbarui, dan royalti penulis dicatat otomatis.");
     }
 
+    public function updateProjectAuthor(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'author_name' => 'required|string|max:200',
+            'author_email' => 'nullable|email|max:160',
+            'author_phone' => 'nullable|string|max:40',
+        ]);
+
+        $oldName = $project->author_name;
+        $newName = trim($data['author_name']);
+        $newEmail = isset($data['author_email']) && trim($data['author_email']) !== ''
+            ? strtolower(trim($data['author_email']))
+            : $project->author_email;
+        $newPhone = isset($data['author_phone']) && trim($data['author_phone']) !== ''
+            ? trim($data['author_phone'])
+            : $project->author_phone;
+
+        DB::transaction(function () use ($project, $oldName, $newName, $newEmail, $newPhone) {
+            $project->update([
+                'author_name' => $newName,
+                'author_email' => $newEmail,
+                'author_phone' => $newPhone,
+            ]);
+
+            // Sinkronkan nama penulis ke Katalog Buku apabila buku sudah terbit
+            Book::where('project_id', $project->id)
+                ->orWhere('slug', $project->slug)
+                ->update(['author_name' => $newName]);
+
+            // Sinkronkan nama & email penulis ke catatan Royalti terkait proyek ini
+            RoyaltyRecord::where('project_id', $project->id)->update([
+                'author_name' => $newName,
+                'author_email' => $newEmail,
+            ]);
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'UPDATE_PENULIS',
+                'message' => "Identitas penulis diperbarui dari \"{$oldName}\" menjadi \"{$newName}\".",
+            ]);
+        });
+
+        return back()->with('success', "Nama penulis berhasil diperbarui menjadi \"{$newName}\". Jika desain sampul atau tata letak sudah dibuat sebelumnya, silakan proses ulang agar nama terbaru tampil di sampul & halaman hak cipta.");
+    }
+
     public function updateOperational(Request $request, ManuscriptProject $project)
     {
         $data = $request->validate([

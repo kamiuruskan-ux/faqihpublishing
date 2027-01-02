@@ -290,10 +290,10 @@ class PublicController extends Controller
         $plainPasswordForDisplay = null;
         $isNewAccount = false;
         $requiresExistingLogin = false;
-        $user = Auth::user();
+        $loggedInUser = Auth::user();
         $normalizedEmail = strtolower(trim($data['author_email']));
 
-        if (!$user) {
+        if (!$loggedInUser) {
             $existing = User::where('email', $normalizedEmail)->first();
             if ($existing) {
                 // Keamanan: JANGAN pernah auto-login ke akun yang sudah terdaftar tanpa verifikasi kata sandi!
@@ -314,6 +314,24 @@ class PublicController extends Controller
                 ]);
                 Auth::login($user);
             }
+        } elseif ($loggedInUser->isAdmin() && $normalizedEmail !== strtolower($loggedInUser->email)) {
+            // Jika admin mengunggah naskah atas nama penulis, tautkan proyek ke akun penulis (bukan akun admin)
+            $existing = User::where('email', $normalizedEmail)->first();
+            if ($existing) {
+                $user = $existing;
+            } else {
+                $isNewAccount = true;
+                $plainPasswordForDisplay = 'FKP-' . rand(100000, 999999);
+                $user = User::create([
+                    'name' => $data['author_name'],
+                    'email' => $normalizedEmail,
+                    'role' => 'author',
+                    'phone' => $data['author_phone'],
+                    'password' => Hash::make($plainPasswordForDisplay),
+                ]);
+            }
+        } else {
+            $user = $loggedInUser;
         }
 
         $baseSlug = Str::slug($data['title']);
