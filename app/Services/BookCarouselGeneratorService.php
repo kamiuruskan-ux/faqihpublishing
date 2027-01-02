@@ -643,4 +643,159 @@ class BookCarouselGeneratorService
         imagejpeg($im, $outPath, 92);
         imagedestroy($im);
     }
+
+    /**
+     * Render Mockup Buku 3D ala Foto Studio (900x1200, 3:4) secara otomatis dari file cover datar/full-wrap
+     * untuk langsung tampil profesional di Katalog Buku, Beranda, dan Halaman Detail Buku.
+     */
+    public static function renderStudioBookMockup(string $srcCoverPath, string $destPath): bool
+    {
+        if (!function_exists('imagecreatetruecolor') || !file_exists($srcCoverPath)) {
+            return false;
+        }
+        $bin = @file_get_contents($srcCoverPath);
+        $src = $bin ? @imagecreatefromstring($bin) : false;
+        if (!$src) {
+            return false;
+        }
+
+        $sw = imagesx($src);
+        $sh = imagesy($src);
+        // Jika gambar berupa full-wrap cover (lebar > 1.25x tinggi), potong sisi kanan (sampul depan)
+        $srcX = 0;
+        $srcW = $sw;
+        if ($sw > $sh * 1.25) {
+            $srcW = (int) round($sw * 0.475);
+            $srcX = $sw - $srcW;
+        }
+
+        // Ambil warna tepi kiri sampul depan untuk warna punggung buku 3D
+        $rSum = 0; $gSum = 0; $bSum = 0; $cnt = 0;
+        for ($y = (int) ($sh * 0.15); $y < (int) ($sh * 0.85); $y += max(1, (int) ($sh / 20))) {
+            $rgb = imagecolorat($src, min($sw - 1, $srcX + 6), $y);
+            $rSum += ($rgb >> 16) & 0xFF;
+            $gSum += ($rgb >> 8) & 0xFF;
+            $bSum += $rgb & 0xFF;
+            $cnt++;
+        }
+        $spR = $cnt > 0 ? max(22, (int) (($rSum / $cnt) * 0.82)) : 95;
+        $spG = $cnt > 0 ? max(22, (int) (($gSum / $cnt) * 0.82)) : 98;
+        $spB = $cnt > 0 ? max(22, (int) (($bSum / $cnt) * 0.82)) : 84;
+
+        $W = 900;
+        $H = 1200;
+        $im = imagecreatetruecolor($W, $H);
+        imageantialias($im, true);
+        imagealphablending($im, true);
+
+        // 1. Latar dinding studio hangat (alabaster linen) & meja batu travertine di 24% bawah
+        $horizonY = 910;
+        for ($y = 0; $y < $horizonY; $y++) {
+            $t = $y / $horizonY;
+            $r = (int) (247 - 12 * $t);
+            $g = (int) (243 - 13 * $t);
+            $b = (int) (235 - 15 * $t);
+            imageline($im, 0, $y, $W, $y, imagecolorallocate($im, $r, $g, $b));
+        }
+        for ($y = $horizonY; $y < $H; $y++) {
+            $t = ($y - $horizonY) / ($H - $horizonY);
+            $r = (int) (230 - 15 * $t);
+            $g = (int) (223 - 16 * $t);
+            $b = (int) (211 - 17 * $t);
+            imageline($im, 0, $y, $W, $y, imagecolorallocate($im, $r, $g, $b));
+        }
+        // Garis tipis transisi meja & dinding studio
+        $horCol = imagecolorallocatealpha($im, 145, 136, 120, 96);
+        imageline($im, 0, $horizonY, $W, $horizonY, $horCol);
+
+        // Sorotan cahaya pagi lembut dari kiri atas (studio daylight)
+        for ($rad = 520; $rad >= 80; $rad -= 28) {
+            $lightCol = imagecolorallocatealpha($im, 255, 253, 248, 124);
+            imagefilledellipse($im, 130, 120, $rad * 2, $rad * 2, $lightCol);
+        }
+
+        // 2. Dimensi buku berdiri proporsional (terlihat penuh, tidak terpotong)
+        $bookH = 820;
+        $bookW = min(565, max(470, (int) round(($srcW / max(1, $sh)) * $bookH)));
+        $spineW = 28;
+        $edgeW = 10;
+        $totalW = $spineW + $bookW + $edgeW;
+        $bookX = (int) (($W - $totalW) / 2) + $spineW;
+        $bookY = 165;
+        $bookBottom = $bookY + $bookH;
+
+        // 3. Bayangan studio halus dengan Gaussian Blur langsung pada buffer backdrop (opaque RGB agar blur 100% mulus!)
+        $shW = 225;
+        $shH = 300;
+        $shLayer = imagecreatetruecolor($shW, $shH);
+        imagecopyresampled($shLayer, $im, 0, 0, 0, 0, $shW, $shH, $W, $H);
+
+        $sx = fn (int $px) => (int) round($px / 4);
+        $sy = fn (int $py) => (int) round($py / 4);
+
+        // Soft warm studio cast shadow to bottom-right
+        $castCol = imagecolorallocatealpha($shLayer, 95, 86, 72, 72);
+        imagefilledpolygon($shLayer, [
+            $sx($bookX + $bookW - 12), $sy($bookY + 75),
+            $sx($bookX + $bookW + 72), $sy($bookBottom + 16),
+            $sx($bookX - $spineW + 16), $sy($bookBottom + 32),
+            $sx($bookX - $spineW + 4), $sy($bookBottom - 10),
+        ], $castCol);
+
+        // Grounded contact shadow right under the book base
+        $contactCol = imagecolorallocatealpha($shLayer, 58, 52, 42, 45);
+        imagefilledellipse($shLayer, $sx((int) ($bookX + $bookW / 2 - 4)), $sy($bookBottom + 8), $sx($totalW + 36), $sy(22), $contactCol);
+
+        if (function_exists('imagefilter')) {
+            for ($b = 0; $b < 14; $b++) {
+                imagefilter($shLayer, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+        }
+        imagecopyresampled($im, $shLayer, 0, 0, 0, 0, $W, $H, $shW, $shH);
+        imagedestroy($shLayer);
+
+        // 4. Punggung buku 3D kiri (perspektif halus)
+        for ($x = 0; $x < $spineW; $x++) {
+            $t = $x / max(1, $spineW - 1);
+            $shade = 0.80 + 0.22 * sin($t * M_PI * 0.85);
+            $c = imagecolorallocate(
+                $im,
+                min(255, (int) ($spR * $shade)),
+                min(255, (int) ($spG * $shade)),
+                min(255, (int) ($spB * $shade))
+            );
+            $topOff = (int) round((1 - $t) * 12);
+            $botOff = (int) round((1 - $t) * 8);
+            imageline($im, $bookX - $spineW + $x, $bookY + $topOff, $bookX - $spineW + $x, $bookBottom - $botOff, $c);
+        }
+
+        // 5. Tepi tumpukan kertas (halaman buku) di sisi kanan
+        for ($x = 0; $x < $edgeW; $x++) {
+            $v = ($x % 2 === 0) ? 244 : 231;
+            $ec = imagecolorallocate($im, $v, $v - 4, $v - 10);
+            imageline($im, $bookX + $bookW + $x, $bookY + 5, $bookX + $bookW + $x, $bookBottom - 5, $ec);
+        }
+
+        // 6. Sampul depan asli (100% tajam tanpa distorsi teks)
+        imagecopyresampled($im, $src, $bookX, $bookY, $srcX, 0, $bookW, $bookH, $srcW, $sh);
+        imagedestroy($src);
+
+        // 7. Detail fisik cetak: lekuk engsel paperback halus (hinge crease)
+        $grooveDark = imagecolorallocatealpha($im, 0, 0, 0, 110);
+        $grooveLight = imagecolorallocatealpha($im, 255, 255, 255, 108);
+        imageline($im, $bookX + 12, $bookY, $bookX + 12, $bookBottom, $grooveDark);
+        imageline($im, $bookX + 13, $bookY, $bookX + 13, $bookBottom, $grooveLight);
+
+        // Bingkai tepi buku sangat halus
+        $edgeBorder = imagecolorallocatealpha($im, 60, 56, 48, 108);
+        imagerectangle($im, $bookX, $bookY, $bookX + $bookW, $bookBottom, $edgeBorder);
+
+        $dir = dirname($destPath);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $ok = imagejpeg($im, $destPath, 93);
+        imagedestroy($im);
+        return $ok;
+    }
 }

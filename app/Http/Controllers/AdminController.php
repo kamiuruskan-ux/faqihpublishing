@@ -1120,9 +1120,19 @@ class AdminController extends Controller
         if (Book::where('slug', $slug)->exists()) $slug .= '-' . time();
         $coverUrl = '/covers/sujud-yang-menuntun.jpg';
         if ($request->hasFile('cover_file')) {
-            $name = $slug . '.' . $request->file('cover_file')->getClientOriginalExtension();
-            $request->file('cover_file')->move(public_path('covers'), $name);
-            $coverUrl = '/covers/' . $name;
+            $coversDir = public_path('covers');
+            if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
+            $rawName = $slug . '_raw_' . time() . '.' . $request->file('cover_file')->getClientOriginalExtension();
+            $rawPath = $coversDir . DIRECTORY_SEPARATOR . $rawName;
+            $request->file('cover_file')->move($coversDir, $rawName);
+
+            $studioName = $slug . '_studio_' . time() . '.jpg';
+            $studioPath = $coversDir . DIRECTORY_SEPARATOR . $studioName;
+            if (BookCarouselGeneratorService::renderStudioBookMockup($rawPath, $studioPath)) {
+                $coverUrl = '/covers/' . $studioName;
+            } else {
+                $coverUrl = '/covers/' . $rawName;
+            }
         }
 
         $cms = CmsConfigService::all();
@@ -1195,9 +1205,19 @@ class AdminController extends Controller
             'direct_buy_available' => $request->boolean('direct_buy_available', true),
         ];
         if ($request->hasFile('cover_file')) {
-            $name = $book->slug . '_' . time() . '.' . $request->file('cover_file')->getClientOriginalExtension();
-            $request->file('cover_file')->move(public_path('covers'), $name);
-            $update['cover_image'] = '/covers/' . $name;
+            $coversDir = public_path('covers');
+            if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
+            $rawName = $book->slug . '_raw_' . time() . '.' . $request->file('cover_file')->getClientOriginalExtension();
+            $rawPath = $coversDir . DIRECTORY_SEPARATOR . $rawName;
+            $request->file('cover_file')->move($coversDir, $rawName);
+
+            $studioName = $book->slug . '_studio_' . time() . '.jpg';
+            $studioPath = $coversDir . DIRECTORY_SEPARATOR . $studioName;
+            if (BookCarouselGeneratorService::renderStudioBookMockup($rawPath, $studioPath)) {
+                $update['cover_image'] = '/covers/' . $studioName;
+            } else {
+                $update['cover_image'] = '/covers/' . $rawName;
+            }
         }
         $book->update($update);
         return redirect()->to(route('admin.dashboard') . '#books')->with('success', "Data buku \"{$book->title}\" & saluran jual berhasil diperbarui.");
@@ -2094,15 +2114,23 @@ class AdminController extends Controller
             $coverPath = $dir . DIRECTORY_SEPARATOR . $fname;
             $coverUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
 
-            // Salin juga ke public/covers/ bila akan didaftarkan ke Katalog Buku
+            // Buat Mockup Foto Studio 3D otomatis untuk Katalog Buku
             $coversDir = public_path('covers');
             if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
-            $catName = Str::slug($bookTitle) . '.' . $ext;
-            if (file_exists($coversDir . DIRECTORY_SEPARATOR . $catName)) {
-                $catName = Str::slug($bookTitle) . '-' . time() . '.' . $ext;
+            $studioName = Str::slug($bookTitle) . '_studio_' . time() . '.jpg';
+            $studioPath = $coversDir . DIRECTORY_SEPARATOR . $studioName;
+            if (BookCarouselGeneratorService::renderStudioBookMockup($coverPath, $studioPath)) {
+                $catalogCoverRel = '/covers/' . $studioName;
+            } else {
+                $catName = Str::slug($bookTitle) . '_' . time() . '.' . $ext;
+                copy($coverPath, $coversDir . DIRECTORY_SEPARATOR . $catName);
+                $catalogCoverRel = '/covers/' . $catName;
             }
-            copy($coverPath, $coversDir . DIRECTORY_SEPARATOR . $catName);
-            $catalogCoverRel = '/covers/' . $catName;
+
+            // Jika buku sudah dipilih dari katalog, perbarui juga tampilan cover katalognya dengan Mockup Studio baru!
+            if ($book && $catalogCoverRel) {
+                $book->update(['cover_image' => $catalogCoverRel]);
+            }
         } elseif ($book && !empty($book->cover_image)) {
             $ci = (string) $book->cover_image;
             $coverUrl = str_starts_with($ci, 'http') ? $ci : (rtrim((string) config('app.url'), '/') . '/' . ltrim($ci, '/'));
