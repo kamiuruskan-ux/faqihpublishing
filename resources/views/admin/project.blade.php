@@ -542,7 +542,7 @@
 
         @php
             $pendingPromoJob = \App\Models\ProductionJob::where('project_id', $project->id)
-                ->where('job_type', 'generate_promo_kit')
+                ->whereIn('job_type', ['generate_promo_kit', 'revise_promo_slide'])
                 ->whereIn('status', ['queued', 'processing'])
                 ->latest('id')
                 ->first();
@@ -553,8 +553,13 @@
             <div class="rounded-2xl border border-gold-400/60 bg-gold-500/10 px-4 py-3 flex items-center gap-3 text-xs text-navy-900">
                 <span class="w-2.5 h-2.5 rounded-full bg-gold-500 animate-pulse shrink-0"></span>
                 <div>
-                    <strong class="font-bold">Sedang Disusun Tim Promosi &amp; Redaksi:</strong>
-                    Membaca isi naskah buku untuk menyusun caption kontekstual, skrip Reels, deskripsi marketplace, artikel blog, serta <strong>desain visual Carousel 6 Slide</strong>.
+                    @if($pendingPromoJob->job_type === 'revise_promo_slide')
+                        <strong class="font-bold">Revisi Slide {{ ($pendingPromoJob->payload['slide_number'] ?? 1) }} Carousel Dalam Antrean Agent:</strong>
+                        "{{ $pendingPromoJob->payload['notes'] ?? 'Memperbarui tampilan slide terpilih' }}". Hanya Slide {{ ($pendingPromoJob->payload['slide_number'] ?? 1) }} yang akan diganti.
+                    @else
+                        <strong class="font-bold">Sedang Disusun Tim Promosi &amp; Redaksi:</strong>
+                        Membaca isi naskah buku untuk menyusun caption kontekstual, skrip Reels, deskripsi marketplace, artikel blog, serta <strong>desain visual Carousel 6 Slide</strong>.
+                    @endif
                 </div>
             </div>
         @endif
@@ -570,43 +575,76 @@
             </div>
 
             @foreach([
-                'ig' => ['label' => 'Caption Instagram Feed + Hashtag', 'text' => $pk['ig_caption'] ?? ''],
-                'reels' => ['label' => 'Skrip Video Pendek (TikTok / Instagram Reels)', 'text' => $pk['reels_script'] ?? ''],
-                'carousel' => ['label' => 'Konsep 6 Slide Carousel Instagram', 'text' => $pk['carousel_slides'] ?? ''],
-                'wa' => ['label' => 'Pesan Broadcast WhatsApp', 'text' => $pk['wa_broadcast'] ?? ''],
-                'market' => ['label' => 'Deskripsi Produk SEO (Shopee / Tokopedia / Google Play)', 'text' => $pk['marketplace_desc'] ?? ''],
+                'ig' => ['field' => 'ig_caption', 'label' => 'Caption Instagram Feed + Hashtag', 'text' => $pk['ig_caption'] ?? ''],
+                'reels' => ['field' => 'reels_script', 'label' => 'Skrip Video Pendek (TikTok / Instagram Reels)', 'text' => $pk['reels_script'] ?? ''],
+                'carousel' => ['field' => 'carousel_slides', 'label' => 'Konsep 6 Slide Carousel Instagram', 'text' => $pk['carousel_slides'] ?? ''],
+                'wa' => ['field' => 'wa_broadcast', 'label' => 'Pesan Broadcast WhatsApp', 'text' => $pk['wa_broadcast'] ?? ''],
+                'market' => ['field' => 'marketplace_desc', 'label' => 'Deskripsi Produk SEO (Shopee / Tokopedia / Google Play)', 'text' => $pk['marketplace_desc'] ?? ''],
             ] as $pKey => $pCfg)
-                <div id="promotab-{{ $pKey }}" class="promo-tab-panel {{ $pKey !== 'ig' ? 'hidden' : '' }} space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-navy-900">{{ $pCfg['label'] }}</span>
-                        <button type="button" onclick="copyPromoBox('promo-text-{{ $pKey }}', this)" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-700 text-xs font-bold transition">Salin Teks</button>
-                    </div>
+                <div id="promotab-{{ $pKey }}" class="promo-tab-panel {{ $pKey !== 'ig' ? 'hidden' : '' }} space-y-3">
                     @if($pKey === 'carousel' && count($carouselMedia) > 0)
-                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
                             @foreach($carouselMedia as $sIdx => $sUrl)
-                                <a href="{{ $sUrl }}" target="_blank" class="group block rounded-xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5] relative shadow-xs hover:ring-2 hover:ring-gold-500 transition">
-                                    <img src="{{ $sUrl }}" alt="Slide {{ $sIdx + 1 }}" class="w-full h-full object-cover">
-                                    <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-navy-900/80 text-white text-[10px] font-bold">Slide {{ $sIdx + 1 }}</span>
-                                </a>
+                                <div class="rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 flex flex-col justify-between shadow-xs">
+                                    <a href="{{ $sUrl }}" target="_blank" class="group block aspect-[4/5] relative overflow-hidden hover:ring-2 hover:ring-gold-500 transition">
+                                        <img src="{{ $sUrl }}" alt="Slide {{ $sIdx + 1 }}" class="w-full h-full object-cover">
+                                        <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-navy-900/85 text-white text-[10px] font-bold">Slide {{ $sIdx + 1 }}</span>
+                                    </a>
+                                    <div class="p-1.5 bg-white border-t border-ivory-200 flex items-center gap-1">
+                                        <a href="{{ route('admin.project.promo-kit.download-slide', [$project, $sIdx]) }}" title="Unduh Slide {{ $sIdx + 1 }}" class="flex-1 py-1 px-1.5 rounded-lg bg-ivory-100 hover:bg-gold-500/20 text-navy-900 text-[10px] font-bold text-center transition">⬇ Unduh</a>
+                                        <button type="button" onclick="openReviseSlideModal({{ $sIdx }}, {{ json_encode($sUrl) }}, '{{ route('admin.project.promo-kit.revise-slide', [$project, $sIdx]) }}')" title="Edit/Revisi khusus Slide {{ $sIdx + 1 }} oleh Agent atau ganti gambar" class="flex-1 py-1 px-1.5 rounded-lg bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-[10px] font-bold text-center transition">✏️ Edit</button>
+                                    </div>
+                                </div>
                             @endforeach
                         </div>
                     @endif
-                    <textarea id="promo-text-{{ $pKey }}" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pCfg['text'] }}</textarea>
+
+                    <form method="POST" action="{{ route('admin.project.promo-kit.update', $project) }}" class="space-y-2.5">
+                        @csrf
+                        <input type="hidden" name="field" value="{{ $pCfg['field'] }}">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-navy-900">{{ $pCfg['label'] }}</span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onclick="copyPromoBox('promo-text-{{ $pKey }}', this)" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-700 text-xs font-bold transition">Salin Teks</button>
+                                <button type="button" onclick="downloadPromoText('promo-text-{{ $pKey }}', '{{ \Illuminate\Support\Str::limit($project->slug, 40, '') }}_{{ $pKey }}.txt')" class="px-3 py-1.5 rounded-lg bg-ivory-100 hover:bg-ivory-200 border border-ivory-200 text-navy-900 text-xs font-bold transition">⬇ Unduh (.txt)</button>
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-navy-900 hover:bg-emerald-600 text-white text-xs font-bold transition">💾 Simpan Teks</button>
+                            </div>
+                        </div>
+                        <textarea id="promo-text-{{ $pKey }}" name="content" rows="9" class="w-full p-4 rounded-2xl bg-white border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none text-xs text-slate-800 leading-relaxed font-sans">{{ $pCfg['text'] }}</textarea>
+                    </form>
                 </div>
             @endforeach
 
             <div id="promotab-blog" class="promo-tab-panel hidden space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                        <div class="text-xs font-extrabold text-navy-900">{{ $pk['blog_article']['title'] ?? '' }}</div>
-                        <div class="text-[11px] text-slate-500">{{ $pk['blog_article']['excerpt'] ?? '' }}</div>
+                <form method="POST" action="{{ route('admin.project.promo-kit.update', $project) }}" class="space-y-3">
+                    @csrf
+                    <input type="hidden" name="field" value="blog_article">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-navy-900">Draf Artikel Blog &amp; Ulasan Buku</span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="copyPromoBox('promo-text-blog', this)" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-700 text-xs font-bold transition">Salin Teks</button>
+                            <button type="button" onclick="downloadPromoText('promo-text-blog', '{{ \Illuminate\Support\Str::limit($project->slug, 40, '') }}_artikel_blog.txt')" class="px-3 py-1.5 rounded-lg bg-ivory-100 hover:bg-ivory-200 border border-ivory-200 text-navy-900 text-xs font-bold transition">⬇ Unduh (.txt)</button>
+                            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-navy-900 hover:bg-emerald-600 text-white text-xs font-bold transition">💾 Simpan Draf</button>
+                        </div>
                     </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Judul Artikel</label>
+                            <input type="text" name="blog_title" value="{{ $pk['blog_article']['title'] ?? '' }}" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-semibold text-navy-900">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Ringkasan (Excerpt)</label>
+                            <input type="text" name="blog_excerpt" value="{{ $pk['blog_article']['excerpt'] ?? '' }}" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white text-slate-700">
+                        </div>
+                    </div>
+                    <textarea id="promo-text-blog" name="content" rows="9" class="w-full p-4 rounded-2xl bg-white border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none text-xs text-slate-800 leading-relaxed font-sans">{{ $pk['blog_article']['content'] ?? '' }}</textarea>
+                </form>
+                <div class="flex justify-end">
                     <form method="POST" action="{{ route('admin.project.promo-article', $project) }}" onsubmit="return confirm('Terbitkan artikel ulasan buku ini langsung ke halaman Artikel & Edukasi website?')">
                         @csrf
                         <button class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">Terbitkan ke Blog Website →</button>
                     </form>
                 </div>
-                <textarea id="promo-text-blog" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pk['blog_article']['content'] ?? '' }}</textarea>
             </div>
 
             <!-- PUBLIKASI OTOMATIS KE INSTAGRAM & FACEBOOK PAGE -->
@@ -822,6 +860,42 @@
     </div>
 </div>
 
+<!-- Modal Revisi / Ganti 1 Slide Carousel Tertentu -->
+<div id="modal-revise-carousel-slide" class="fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs hidden items-center justify-center p-4" onclick="closeReviseSlideModal()">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 space-y-4 max-h-[92vh] overflow-y-auto" onclick="event.stopPropagation()">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Edit Khusus 1 Slide Carousel</span>
+                <h3 id="revise-slide-title" class="font-display text-2xl font-bold text-navy-900 mt-0.5">Revisi Slide 1</h3>
+                <p class="text-xs text-slate-500 mt-1">Hanya gambar slide ini yang akan diganti — slide lainnya tetap utuh.</p>
+            </div>
+            <button type="button" onclick="closeReviseSlideModal()" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-ivory-200 text-slate-600 text-xs font-bold">✕</button>
+        </div>
+
+        <div class="flex justify-center">
+            <img id="revise-slide-preview" src="" alt="Preview Slide" class="max-h-52 rounded-2xl border border-ivory-200 object-contain bg-ivory-50">
+        </div>
+
+        <form id="revise-slide-form" method="POST" action="" enctype="multipart/form-data" class="space-y-4 text-xs">
+            @csrf
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Instruksi Edit untuk Agent Studio</label>
+                <textarea name="notes" id="revise-slide-notes" rows="3" placeholder="Contoh: Perbaiki typo pada kalimat kedua, perbesar judul, atau ganti latar jadi lebih hangat..." class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none"></textarea>
+                <span class="text-[10px] text-slate-500">Agent akan merevisi dan mengganti HANYA slide ini sesuai catatan Anda.</span>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-ivory-50 border border-ivory-200">
+                <label class="block font-bold text-navy-900 mb-1">Atau Ganti Langsung dengan Gambar Sendiri (Opsional)</label>
+                <input type="file" name="replacement_image" accept=".png,.jpg,.jpeg,.webp" class="w-full text-xs">
+                <span class="text-[10px] text-slate-500">Jika file gambar diunggah, slide ini langsung diganti seketika tanpa menunggu antrean Agent.</span>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onclick="closeReviseSlideModal()" class="px-4 py-2.5 rounded-xl bg-ivory-100 hover:bg-ivory-200 text-slate-700 font-bold">Batal</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition shadow-xs">Kirim Revisi / Ganti Slide</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @include('partials.invoice-preview-modal')
 
 <script>
@@ -893,6 +967,33 @@ function copyPromoBox(id, btn) {
         btn.textContent = '✓ Tersalin!';
         setTimeout(() => btn.textContent = old, 1800);
     });
+}
+function downloadPromoText(id, filename) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const blob = new Blob([el.value || ''], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'kit_promosi.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function openReviseSlideModal(idx, imgUrl, actionUrl) {
+    const m = document.getElementById('modal-revise-carousel-slide');
+    if (!m) return;
+    document.getElementById('revise-slide-title').textContent = 'Revisi / Ganti Slide ' + (idx + 1);
+    document.getElementById('revise-slide-preview').src = imgUrl;
+    document.getElementById('revise-slide-form').action = actionUrl;
+    document.getElementById('revise-slide-notes').value = '';
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+}
+function closeReviseSlideModal() {
+    const m = document.getElementById('modal-revise-carousel-slide');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
 }
 
 (function initLiveStudioMonitor() {

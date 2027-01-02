@@ -75,6 +75,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/inject-isbn', [AdminController::class, 'injectIsbn'])->name('project.inject-isbn');
         Route::post('/proyek/{project}/publish', [AdminController::class, 'publishToCatalog'])->name('project.publish');
         Route::post('/proyek/{project}/promo-kit', [AdminController::class, 'generatePromoKit'])->name('project.promo-kit');
+        Route::post('/proyek/{project}/promo-kit/simpan', [AdminController::class, 'updatePromoKit'])->name('project.promo-kit.update');
+        Route::post('/proyek/{project}/promo-kit/slide/{index}/revisi', [AdminController::class, 'revisePromoSlide'])->name('project.promo-kit.revise-slide');
+        Route::get('/proyek/{project}/promo-kit/slide/{index}/unduh', [AdminController::class, 'downloadPromoSlide'])->name('project.promo-kit.download-slide');
         Route::post('/proyek/{project}/promo-artikel', [AdminController::class, 'publishPromoArticle'])->name('project.promo-article');
         Route::post('/proyek/{project}/social-post', [AdminController::class, 'publishSocialPost'])->name('project.social-post');
         Route::delete('/social-post/{socialPost}', [AdminController::class, 'deleteSocialPost'])->name('social-post.delete');

@@ -137,6 +137,8 @@ class AdminController extends Controller
             'propose_covers' => 'Perancangan 2 Konsep Desain Sampul & Mockup',
             'revise_cover' => 'Revisi Desain Sampul Versi Baru',
             'render_mockup' => 'Pembuatan Mockup 3D Katalog & Foto Studio',
+            'generate_promo_kit' => 'Penyusunan Kit Promosi & Carousel 6 Slide',
+            'revise_promo_slide' => 'Revisi 1 Slide Carousel Promosi',
             'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
             'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
             default => 'Produksi Studio Redaksi',
@@ -681,6 +683,158 @@ class AdminController extends Controller
         ]);
 
         return back()->with('success', 'Permintaan Kit Promosi kontekstual & Desain Carousel 6 Slide telah dikirim ke Tim Promosi & Redaksi. Hasil akan muncul otomatis di halaman ini setelah selesai disusun sesuai isi buku.');
+    }
+
+    public function updatePromoKit(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'field' => 'required|in:ig_caption,reels_script,carousel_slides,wa_broadcast,marketplace_desc,blog_article',
+            'content' => 'nullable|string|max:20000',
+            'blog_title' => 'nullable|string|max:250',
+            'blog_excerpt' => 'nullable|string|max:600',
+        ]);
+
+        $kit = is_array($project->promo_kit) ? $project->promo_kit : PromoKitService::generate($project);
+
+        if ($data['field'] === 'blog_article') {
+            $blog = is_array($kit['blog_article'] ?? null) ? $kit['blog_article'] : [];
+            if (array_key_exists('blog_title', $data) && $data['blog_title'] !== null) {
+                $blog['title'] = trim($data['blog_title']);
+            }
+            if (array_key_exists('blog_excerpt', $data) && $data['blog_excerpt'] !== null) {
+                $blog['excerpt'] = trim($data['blog_excerpt']);
+            }
+            $blog['content'] = (string) ($data['content'] ?? '');
+            $kit['blog_article'] = $blog;
+        } else {
+            $kit[$data['field']] = (string) ($data['content'] ?? '');
+        }
+
+        $kit['updated_at'] = now()->toDateTimeString();
+        $project->update(['promo_kit' => $kit]);
+
+        $labelMap = [
+            'ig_caption' => 'Caption Instagram Feed',
+            'reels_script' => 'Skrip Reels / TikTok',
+            'carousel_slides' => 'Konsep 6 Slide Carousel',
+            'wa_broadcast' => 'Broadcast WhatsApp',
+            'marketplace_desc' => 'Deskripsi Shopee / Tokopedia',
+            'blog_article' => 'Draf Artikel Blog',
+        ];
+        $label = $labelMap[$data['field']] ?? $data['field'];
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'EDIT_KIT_PROMOSI',
+            'message' => "Teks {$label} pada Kit Promosi berhasil diperbarui secara manual.",
+        ]);
+
+        return back()->with('success', "Perubahan teks {$label} berhasil disimpan!");
+    }
+
+    public function revisePromoSlide(Request $request, ManuscriptProject $project, int $index)
+    {
+        $kit = is_array($project->promo_kit) ? $project->promo_kit : [];
+        $slides = array_values(array_filter((array) ($kit['carousel_media_urls'] ?? [])));
+
+        if ($index < 0 || $index >= count($slides)) {
+            return back()->with('error', 'Slide Carousel yang dipilih tidak ditemukan.');
+        }
+
+        $data = $request->validate([
+            'notes' => 'nullable|string|max:1500',
+            'replacement_image' => 'nullable|image|max:10240',
+        ]);
+
+        $slideNumber = $index + 1;
+
+        // Opsi 1: Ganti langsung 1 slide secara manual bila admin mengunggah gambar pengganti
+        if ($request->hasFile('replacement_image')) {
+            $promoDir = public_path('promo-media');
+            if (!is_dir($promoDir)) mkdir($promoDir, 0755, true);
+
+            $file = $request->file('replacement_image');
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) $ext = 'png';
+            $fname = 'promo_' . Str::limit($project->slug, 40, '') . '_s' . $slideNumber . '_manual_' . Str::random(4) . '.' . $ext;
+            $file->move($promoDir, $fname);
+            $newUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+
+            $oldUrl = (string) ($slides[$index] ?? '');
+            if (preg_match('#/promo-media/([^/?\#]+)$#', $oldUrl, $m)) {
+                $oldPath = public_path('promo-media' . DIRECTORY_SEPARATOR . basename($m[1]));
+                $publicRoot = realpath($promoDir) ?: '';
+                if (file_exists($oldPath) && $publicRoot !== '' && str_starts_with((string) realpath($oldPath), $publicRoot)) {
+                    @unlink($oldPath);
+                }
+            }
+
+            $slides[$index] = $newUrl;
+            $kit['carousel_media_urls'] = array_values($slides);
+            $kit['updated_at'] = now()->toDateTimeString();
+            $project->update(['promo_kit' => $kit]);
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'GANTI_SLIDE_CAROUSEL',
+                'message' => "Gambar Slide {$slideNumber} Carousel berhasil diganti secara manual tanpa mengubah slide lainnya.",
+            ]);
+
+            return back()->with('success', "Gambar Slide {$slideNumber} berhasil diganti! Slide lainnya tetap utuh.");
+        }
+
+        // Opsi 2: Minta Agent Studio merevisi HANYA slide tersebut sesuai instruksi
+        $notes = trim((string) ($data['notes'] ?? ''));
+        if ($notes === '') {
+            return back()->with('error', 'Tuliskan catatan revisi untuk Agent atau unggah gambar pengganti terlebih dahulu.');
+        }
+
+        ProductionJob::create([
+            'project_id' => $project->id,
+            'job_type' => 'revise_promo_slide',
+            'payload' => [
+                'slide_index' => $index,
+                'slide_number' => $slideNumber,
+                'current_slide_url' => $slides[$index],
+                'notes' => $notes,
+                'carousel_slides_text' => (string) ($kit['carousel_slides'] ?? ''),
+                'price' => (int) ($kit['price'] ?? 85000),
+                'title' => $project->title,
+                'author' => $project->author_name,
+            ],
+            'status' => 'queued',
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'REVISI_SLIDE_CAROUSEL',
+            'message' => "Permintaan revisi khusus Slide {$slideNumber} Carousel diteruskan ke Agent Studio: \"{$notes}\".",
+        ]);
+
+        return back()->with('success', "Permintaan revisi khusus Slide {$slideNumber} telah masuk antrean Agent Studio. Hanya Slide {$slideNumber} yang akan diganti setelah selesai.");
+    }
+
+    public function downloadPromoSlide(ManuscriptProject $project, int $index)
+    {
+        $kit = is_array($project->promo_kit) ? $project->promo_kit : [];
+        $slides = array_values(array_filter((array) ($kit['carousel_media_urls'] ?? [])));
+
+        abort_unless($index >= 0 && $index < count($slides), 404, 'Slide tidak ditemukan.');
+
+        $url = (string) $slides[$index];
+        if (preg_match('#/promo-media/([^/?\#]+)$#', $url, $m)) {
+            $path = public_path('promo-media' . DIRECTORY_SEPARATOR . basename($m[1]));
+            $promoRoot = realpath(public_path('promo-media')) ?: '';
+            abort_unless(file_exists($path) && $promoRoot !== '' && str_starts_with((string) realpath($path), $promoRoot), 404);
+            $ext = pathinfo($path, PATHINFO_EXTENSION) ?: 'png';
+            $downloadName = Str::limit($project->slug, 45, '') . '_slide_' . ($index + 1) . '.' . $ext;
+            return response()->download($path, $downloadName);
+        }
+
+        return redirect()->away($url);
     }
 
     public function publishPromoArticle(ManuscriptProject $project)

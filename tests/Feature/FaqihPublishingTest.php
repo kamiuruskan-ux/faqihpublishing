@@ -969,4 +969,104 @@ class FaqihPublishingTest extends TestCase
         $this->artisan('faqih:cleanup-stale-jobs')->assertExitCode(0);
         $this->artisan('faqih:backup-database')->assertExitCode(0);
     }
+
+    public function test_promo_kit_text_edit_download_and_single_slide_agent_or_manual_revision(): void
+    {
+        config(['faqih.studio_sync_token' => 'promo-slide-token']);
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $proj = ManuscriptProject::where('slug', 'dua-jarak-3bahasa')->firstOrFail();
+
+        $promoDir = public_path('promo-media');
+        if (!is_dir($promoDir)) mkdir($promoDir, 0755, true);
+        $s1File = 'test_s1_' . uniqid() . '.png';
+        $s2File = 'test_s2_' . uniqid() . '.png';
+        $s3File = 'test_s3_' . uniqid() . '.png';
+        foreach ([$s1File, $s2File, $s3File] as $fn) {
+            file_put_contents($promoDir . DIRECTORY_SEPARATOR . $fn, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+        }
+        $baseUrl = rtrim((string) config('app.url'), '/') . '/promo-media/';
+        $url1 = $baseUrl . $s1File;
+        $url2 = $baseUrl . $s2File;
+        $url3 = $baseUrl . $s3File;
+
+        $proj->update([
+            'promo_kit' => [
+                'price' => 85000,
+                'ig_caption' => 'Caption awal',
+                'reels_script' => 'Skrip awal',
+                'carousel_slides' => 'Konsep awal',
+                'wa_broadcast' => 'WA awal',
+                'marketplace_desc' => 'Marketplace awal',
+                'blog_article' => ['title' => 'Judul Awal', 'excerpt' => 'Ringkasan awal', 'content' => 'Isi awal'],
+                'carousel_media_urls' => [$url1, $url2, $url3],
+            ],
+        ]);
+
+        // 1. Edit teks IG Caption & Draf Artikel Blog tanpa menghapus slide carousel
+        $this->actingAs($admin)->post(route('admin.project.promo-kit.update', $proj), [
+            'field' => 'ig_caption',
+            'content' => 'Caption Instagram hasil edit admin!',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($admin)->post(route('admin.project.promo-kit.update', $proj), [
+            'field' => 'blog_article',
+            'blog_title' => 'Judul Artikel Baru',
+            'blog_excerpt' => 'Ringkasan Baru',
+            'content' => 'Konten artikel yang sudah disunting.',
+        ])->assertSessionHas('success');
+
+        $kit = $proj->fresh()->promo_kit;
+        $this->assertEquals('Caption Instagram hasil edit admin!', $kit['ig_caption']);
+        $this->assertEquals('Judul Artikel Baru', $kit['blog_article']['title']);
+        $this->assertEquals([$url1, $url2, $url3], $kit['carousel_media_urls']);
+
+        // 2. Download 1 slide carousel
+        $dl = $this->actingAs($admin)->get(route('admin.project.promo-kit.download-slide', [$proj, 1]));
+        $dl->assertOk();
+        $this->assertStringContainsString('attachment;', (string) $dl->headers->get('Content-Disposition'));
+
+        // 3. Minta Agent merevisi HANYA Slide 2 (index 1)
+        $this->actingAs($admin)->post(route('admin.project.promo-kit.revise-slide', [$proj, 1]), [
+            'notes' => 'Perbesar judul dan ubah latar menjadi krem hangat',
+        ])->assertSessionHas('success');
+
+        $job = \App\Models\ProductionJob::where('project_id', $proj->id)
+            ->where('job_type', 'revise_promo_slide')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertEquals(1, $job->payload['slide_index']);
+
+        // Agent mengunggah hasil revisi HANYA Slide 2 -> Slide 1 & Slide 3 harus tetap sama!
+        $revImg = \Illuminate\Http\UploadedFile::fake()->image('slide2_revised.png', 400, 500);
+        $this->withHeader('X-Studio-Token', 'promo-slide-token')
+            ->post(route('studio.sync.upload', $job), [
+                'slide_image' => $revImg,
+                'summary_message' => 'Slide 2 selesai direvisi.',
+            ])
+            ->assertOk();
+
+        $afterAgent = $proj->fresh()->promo_kit['carousel_media_urls'];
+        $this->assertCount(3, $afterAgent);
+        $this->assertEquals($url1, $afterAgent[0]);
+        $this->assertNotEquals($url2, $afterAgent[1]);
+        $this->assertEquals($url3, $afterAgent[2]);
+
+        // 4. Ganti langsung secara manual HANYA Slide 1 (index 0)
+        $manualImg = \Illuminate\Http\UploadedFile::fake()->image('slide1_manual.png', 400, 500);
+        $this->actingAs($admin)->post(route('admin.project.promo-kit.revise-slide', [$proj, 0]), [
+            'replacement_image' => $manualImg,
+        ])->assertSessionHas('success');
+
+        $afterManual = $proj->fresh()->promo_kit['carousel_media_urls'];
+        $this->assertNotEquals($url1, $afterManual[0]);
+        $this->assertEquals($afterAgent[1], $afterManual[1]);
+        $this->assertEquals($url3, $afterManual[2]);
+
+        // Bersihkan file uji di public/promo-media
+        foreach ([$afterManual[0], $afterManual[1], $afterManual[2]] as $u) {
+            if (preg_match('#/promo-media/([^/?\#]+)$#', (string) $u, $m)) {
+                @unlink($promoDir . DIRECTORY_SEPARATOR . basename($m[1]));
+            }
+        }
+    }
 }

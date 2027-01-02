@@ -80,6 +80,7 @@ class StudioSyncController extends Controller
                 'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
                 'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
                 'generate_promo_kit' => 'penyusunan Kit Promosi kontekstual & desain Carousel 6 Slide sesuai isi buku',
+                'revise_promo_slide' => 'revisi 1 slide Carousel promosi sesuai catatan redaksi',
                 default => 'tahap produksi pracetak',
             };
             ProjectLog::create([
@@ -304,7 +305,53 @@ class StudioSyncController extends Controller
         }
 
         // 3. Terima Kit Promosi Kontekstual & Slide Visual Carousel 6 Slide (generate_promo_kit)
-        if ($request->filled('promo_kit_json')) {
+        // 3b. Terima Revisi 1 Slide Tertentu Carousel Promosi (revise_promo_slide — HANYA ganti slide target!)
+        if ($job->job_type === 'revise_promo_slide' || $request->filled('replace_slide_index')) {
+            $payload = is_array($job->payload) ? $job->payload : [];
+            $slideIndex = (int) $request->input('replace_slide_index', $payload['slide_index'] ?? -1);
+            $uploadedSlide = $request->file('slide_image')
+                ?: $request->file("carousel_slide_{$slideIndex}")
+                ?: $request->file('carousel_slide_0');
+
+            if ($slideIndex >= 0 && $uploadedSlide) {
+                $promoDir = public_path('promo-media');
+                if (!is_dir($promoDir)) mkdir($promoDir, 0755, true);
+
+                $ext = strtolower($uploadedSlide->getClientOriginalExtension() ?: 'png');
+                if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) $ext = 'png';
+                $slideNum = $slideIndex + 1;
+                $fname = 'promo_' . Str::limit($project->slug, 40, '') . '_s' . $slideNum . '_rev_' . Str::random(4) . '.' . $ext;
+                $uploadedSlide->move($promoDir, $fname);
+                $newUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+
+                $promoKit = is_array($project->promo_kit) ? $project->promo_kit : [];
+                $slides = array_values(array_filter((array) ($promoKit['carousel_media_urls'] ?? [])));
+
+                // Hapus file slide lama yang diganti agar tidak jadi file yatim
+                if (isset($slides[$slideIndex]) && preg_match('#/promo-media/([^/?\#]+)$#', (string) $slides[$slideIndex], $m)) {
+                    $oldPath = public_path('promo-media' . DIRECTORY_SEPARATOR . basename($m[1]));
+                    $promoRoot = realpath($promoDir) ?: '';
+                    if (file_exists($oldPath) && $promoRoot !== '' && str_starts_with((string) realpath($oldPath), $promoRoot)) {
+                        @unlink($oldPath);
+                    }
+                }
+
+                $slides[$slideIndex] = $newUrl;
+                $promoKit['carousel_media_urls'] = array_values($slides);
+                if ($request->filled('carousel_slides_text')) {
+                    $promoKit['carousel_slides'] = (string) $request->input('carousel_slides_text');
+                }
+                $promoKit['updated_at'] = now()->toDateTimeString();
+                $project->update(['promo_kit' => $promoKit]);
+
+                ProjectLog::create([
+                    'project_id' => $project->id,
+                    'actor' => 'Divisi Promosi & Publikasi',
+                    'action' => 'REVISI_SLIDE_CAROUSEL_SELESAI',
+                    'message' => "Slide {$slideNum} Carousel berhasil direvisi dan diganti oleh Agent Studio tanpa mengubah slide lainnya.",
+                ]);
+            }
+        } elseif ($request->filled('promo_kit_json')) {
             $promoKit = json_decode((string) $request->input('promo_kit_json'), true);
             if (is_array($promoKit)) {
                 $promoSlides = [];
