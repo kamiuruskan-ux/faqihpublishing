@@ -232,7 +232,7 @@ class StudioSyncController extends Controller
 
         $slots = EditorialCalendarService::upcomingSlots($days);
         if ($onlyOpen) {
-            $slots = array_values(array_filter($slots, fn (array $s) => !$s['already_queued']));
+            $slots = array_values(array_filter($slots, fn (array $s) => !$s['already_queued'] || !empty($s['needs_poster'])));
         }
 
         return response()->json([

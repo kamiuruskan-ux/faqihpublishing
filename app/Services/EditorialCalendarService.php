@@ -162,7 +162,8 @@ class EditorialCalendarService
 
         $existingByDate = SocialPost::whereIn('content_type', ['daily', 'holiday'])
             ->whereNotNull('scheduled_date')
-            ->whereBetween('scheduled_date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->whereDate('scheduled_date', '>=', $start->format('Y-m-d'))
+            ->whereDate('scheduled_date', '<=', $end->format('Y-m-d'))
             ->get()
             ->keyBy(fn (SocialPost $p) => $p->scheduled_date?->format('Y-m-d'));
 
@@ -194,6 +195,8 @@ class EditorialCalendarService
             /** @var SocialPost|null $existing */
             $existing = $existingByDate->get($ymd);
             $scheduledAt = Carbon::parse("{$ymd} " . self::DEFAULT_PUBLISH_HOUR . ':00', self::TIMEZONE);
+            $hasCustomPoster = $existing && is_string($existing->image_url) && str_contains($existing->image_url, '/promo-media/editorial_');
+            $needsPoster = !$existing || ($existing->status === 'pending_approval' && !$hasCustomPoster);
 
             $slots[] = [
                 'date' => $ymd,
@@ -205,6 +208,7 @@ class EditorialCalendarService
                 'suggested_at' => $scheduledAt->toIso8601String(),
                 'suggested_at_local' => $scheduledAt->format('Y-m-d\TH:i'),
                 'already_queued' => (bool) $existing,
+                'needs_poster' => $needsPoster,
                 'existing_post_id' => $existing?->id,
                 'existing_status' => $existing?->status,
             ];
@@ -278,13 +282,6 @@ class EditorialCalendarService
     {
         $slots = self::upcomingSlots($days);
         $featuredBook = Book::whereNotNull('cover_image')->where('cover_image', '!=', '')->latest('id')->first();
-        $defaultImage = null;
-        if ($featuredBook && !empty($featuredBook->cover_image)) {
-            $coverUrl = (string) $featuredBook->cover_image;
-            $defaultImage = str_starts_with($coverUrl, 'http')
-                ? $coverUrl
-                : rtrim((string) config('app.url'), '/') . '/' . ltrim($coverUrl, '/');
-        }
 
         $created = [];
         foreach ($slots as $slot) {
@@ -300,7 +297,7 @@ class EditorialCalendarService
                 'platform' => 'both',
                 'caption' => self::generateDraftCaption($slot, $featuredBook),
                 'image_kind' => 'editorial',
-                'image_url' => $defaultImage,
+                'image_url' => null,
                 'status' => 'pending_approval',
                 'scheduled_at' => Carbon::parse($slot['suggested_at'])->setTimezone(config('app.timezone', 'UTC')),
                 'created_by' => $createdBy,
