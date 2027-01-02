@@ -1978,6 +1978,8 @@ class AdminController extends Controller
             'caption' => 'required|string|max:3500',
             'scheduled_at' => 'nullable|date',
             'poster' => 'nullable|image|max:10240',
+            'posters' => 'nullable|array|max:10',
+            'posters.*' => 'image|max:10240',
         ]);
 
         $update = [
@@ -1992,9 +1994,28 @@ class AdminController extends Controller
             $update['scheduled_date'] = $dt->copy()->setTimezone(EditorialCalendarService::TIMEZONE)->format('Y-m-d');
         }
 
-        $newPoster = $this->saveEditorialPoster($request, 'poster');
-        if ($newPoster) {
-            $update['image_url'] = $newPoster;
+        if ($request->hasFile('posters')) {
+            $urls = [];
+            foreach ($request->file('posters') as $idx => $file) {
+                $dir = public_path('promo-media');
+                if (!is_dir($dir)) mkdir($dir, 0755, true);
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+                $fileName = 'editorial_slide_' . date('Ymd_His') . '_' . ($idx + 1) . '_' . Str::random(4) . '.' . $ext;
+                $file->move($dir, $fileName);
+                $urls[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
+            }
+            if (!empty($urls)) {
+                $update['media_urls'] = $urls;
+                $update['image_url'] = $urls[0];
+                $update['carousel_status'] = count($urls) > 1 ? 'ready' : null;
+            }
+        } else {
+            $newPoster = $this->saveEditorialPoster($request, 'poster');
+            if ($newPoster) {
+                $update['image_url'] = $newPoster;
+                $update['media_urls'] = [$newPoster];
+            }
         }
 
         $socialPost->update($update);
@@ -2003,11 +2024,137 @@ class AdminController extends Controller
             ->with('success', "Perubahan konten \"{$socialPost->title}\" berhasil disimpan.");
     }
 
+    public function storeBookCarousel(Request $request)
+    {
+        $data = $request->validate([
+            'book_id' => 'nullable|integer|exists:books,id',
+            'book_title' => 'nullable|string|max:200',
+            'book_author' => 'nullable|string|max:160',
+            'carousel_style' => 'required|in:quotes,takeaways',
+            'platform' => 'required|in:instagram,facebook,both',
+            'scheduled_at' => 'nullable|date',
+            'caption' => 'nullable|string|max:3500',
+            'manuscript' => 'nullable|file|mimes:docx,pdf,txt|max:30720',
+            'cover' => 'nullable|image|max:10240',
+            'slides' => 'nullable|array|max:10',
+            'slides.*' => 'image|max:10240',
+        ]);
+
+        $book = !empty($data['book_id']) ? Book::find($data['book_id']) : null;
+        $bookTitle = trim((string) (($data['book_title'] ?? '') ?: ($book?->title ?? '')));
+        $bookAuthor = trim((string) (($data['book_author'] ?? '') ?: ($book?->author ?? '')));
+
+        if ($bookTitle === '') {
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('error', 'Pilih buku dari katalog website atau tuliskan judul buku terlebih dahulu.');
+        }
+
+        // Simpan naskah yang diunggah (atau cari otomatis dari proyek naskah yang cocok di website)
+        $manuscriptPath = null;
+        if ($request->hasFile('manuscript')) {
+            $dir = storage_path('app/editorial_sources/manuscripts');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $ext = strtolower($request->file('manuscript')->getClientOriginalExtension() ?: 'docx');
+            $fname = Str::slug($bookTitle) . '_' . time() . '.' . $ext;
+            $request->file('manuscript')->move($dir, $fname);
+            $manuscriptPath = $dir . DIRECTORY_SEPARATOR . $fname;
+        } elseif ($book) {
+            $matchedProject = ManuscriptProject::where('slug', $book->slug)
+                ->orWhere('title', $book->title)
+                ->latest('id')
+                ->first();
+            if ($matchedProject) {
+                foreach ([$matchedProject->clean_docx_path, $matchedProject->manuscript_docx_path, $matchedProject->clean_pdf_path] as $cand) {
+                    if ($cand && file_exists($cand)) {
+                        $manuscriptPath = $cand;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Simpan cover yang diunggah (atau gunakan cover buku katalog yang sudah ada di website)
+        $coverPath = null;
+        $coverUrl = null;
+        if ($request->hasFile('cover')) {
+            $dir = public_path('promo-media');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            $ext = strtolower($request->file('cover')->getClientOriginalExtension() ?: 'jpg');
+            if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+            $fname = 'book_cover_' . Str::slug($bookTitle) . '_' . time() . '.' . $ext;
+            $request->file('cover')->move($dir, $fname);
+            $coverPath = $dir . DIRECTORY_SEPARATOR . $fname;
+            $coverUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+        } elseif ($book && !empty($book->cover_image)) {
+            $ci = (string) $book->cover_image;
+            $coverUrl = str_starts_with($ci, 'http') ? $ci : (rtrim((string) config('app.url'), '/') . '/' . ltrim($ci, '/'));
+            $localCand = public_path(ltrim($ci, '/'));
+            if (file_exists($localCand)) {
+                $coverPath = $localCand;
+            }
+        }
+
+        // Jika Admin langsung mengunggah slide carousel sendiri
+        $slideUrls = [];
+        if ($request->hasFile('slides')) {
+            $dir = public_path('promo-media');
+            if (!is_dir($dir)) mkdir($dir, 0755, true);
+            foreach ($request->file('slides') as $idx => $file) {
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+                $fname = 'carousel_' . Str::slug($bookTitle) . '_s' . ($idx + 1) . '_' . Str::random(4) . '.' . $ext;
+                $file->move($dir, $fname);
+                $slideUrls[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+            }
+        }
+
+        $styleLabel = $data['carousel_style'] === 'takeaways' ? 'Intisari Buku' : 'Kutipan Pilihan';
+        $title = "Sorotan Buku ({$styleLabel}): {$bookTitle}" . ($bookAuthor ? " — {$bookAuthor}" : '');
+
+        $catalogLink = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');
+        $defaultCaption = "📚 {$styleLabel} dari Buku \"{$bookTitle}\"" . ($bookAuthor ? "\n✍️ Karya: {$bookAuthor}" : '') . "\n\n"
+            . "Geser slide untuk menyimak petikan inspiratif dari dalam buku ini. Simpan postingan ini agar bisa dibaca ulang kapan saja!\n\n"
+            . "📖 Tertarik membaca selengkapnya? Miliki buku cetaknya melalui katalog resmi kami:\n"
+            . "🌐 {$catalogLink}\n\n"
+            . "#FaqihPublishing #SorotanLiterasi #KutipanBuku #RekomendasiBuku #PenerbitBukuIndonesia";
+
+        $scheduledAt = !empty($data['scheduled_at'])
+            ? Carbon::parse($data['scheduled_at'], EditorialCalendarService::TIMEZONE)->setTimezone(config('app.timezone', 'UTC'))
+            : Carbon::now(EditorialCalendarService::TIMEZONE)->next(Carbon::WEDNESDAY)->setTime(8, 0)->setTimezone(config('app.timezone', 'UTC'));
+
+        $post = SocialPost::create([
+            'project_id' => null,
+            'book_id' => $book?->id,
+            'content_type' => 'daily',
+            'pillar' => 'Sorotan Literasi & Katalog',
+            'carousel_style' => $data['carousel_style'],
+            'carousel_status' => count($slideUrls) > 0 ? 'ready' : 'queued_for_design',
+            'source_manuscript_path' => $manuscriptPath,
+            'source_cover_path' => $coverPath,
+            'title' => $title,
+            'scheduled_date' => $scheduledAt->copy()->setTimezone(EditorialCalendarService::TIMEZONE)->format('Y-m-d'),
+            'platform' => $data['platform'],
+            'caption' => trim((string) (($data['caption'] ?? '') ?: $defaultCaption)),
+            'image_kind' => 'carousel',
+            'image_url' => $slideUrls[0] ?? $coverUrl,
+            'media_urls' => !empty($slideUrls) ? $slideUrls : null,
+            'status' => 'pending_approval',
+            'scheduled_at' => $scheduledAt,
+            'created_by' => Auth::user()->name ?? 'Admin Redaksi',
+        ]);
+
+        $msg = !empty($slideUrls)
+            ? "Carousel \"{$bookTitle}\" (" . count($slideUrls) . " slide) siap ditinjau di tab Menunggu Persetujuan."
+            : "Permintaan Carousel 5 Slide untuk \"{$bookTitle}\" berhasil masuk antrean Tim Kreatif Redaksi" . ($manuscriptPath ? ' (naskah terlampir).' : ' (tanpa file naskah, akan memakai sinopsis katalog).');
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')->with('success', $msg);
+    }
+
     public function approveEditorialPost(Request $request, SocialPost $socialPost)
     {
-        if (empty($socialPost->image_url)) {
+        if (empty($socialPost->allMediaUrls())) {
             return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
-                ->with('error', 'Unggah poster visual terlebih dahulu sebelum menyetujui & menjadwalkan konten.');
+                ->with('error', 'Unggah poster visual / slide carousel terlebih dahulu sebelum menyetujui & menjadwalkan konten.');
         }
 
         $socialPost->update([

@@ -89,24 +89,26 @@ class SocialPublisherService
             return $post;
         }
 
-        $imageUrl = $post->image_url;
-        if (!$imageUrl && $post->project) {
+        $mediaUrls = $post->allMediaUrls();
+        if (empty($mediaUrls) && $post->project) {
             try {
                 $imageUrl = self::stagePublicPromoImage($post->project, $post->image_kind ?: 'photo');
                 $post->update(['image_url' => $imageUrl]);
+                $mediaUrls = [$imageUrl];
             } catch (\Throwable $e) {
                 $post->update(['status' => 'failed', 'error_message' => $e->getMessage()]);
                 return $post;
             }
         }
-        if (!$imageUrl) {
+        if (empty($mediaUrls)) {
             $post->update([
                 'status' => 'failed',
-                'error_message' => 'Poster visual belum tersedia. Unggah gambar poster terlebih dahulu sebelum menerbitkan ke Instagram/Facebook.',
+                'error_message' => 'Poster visual / slide carousel belum tersedia. Unggah gambar terlebih dahulu sebelum menerbitkan ke Instagram/Facebook.',
             ]);
             return $post;
         }
 
+        $isCarousel = count($mediaUrls) > 1;
         $wantIg = in_array($post->platform, ['instagram', 'both'], true);
         $wantFb = in_array($post->platform, ['facebook', 'both'], true);
         $errors = [];
@@ -117,7 +119,9 @@ class SocialPublisherService
             if ($creds['ig_business_id'] === '') {
                 $errors[] = 'Instagram Business Account ID belum diisi.';
             } else {
-                $igRes = self::publishToInstagram($creds['ig_business_id'], $creds['access_token'], $imageUrl, $post->caption);
+                $igRes = $isCarousel
+                    ? self::publishCarouselToInstagram($creds['ig_business_id'], $creds['access_token'], $mediaUrls, $post->caption)
+                    : self::publishToInstagram($creds['ig_business_id'], $creds['access_token'], $mediaUrls[0], $post->caption);
                 if ($igRes['ok']) {
                     $igId = $igRes['id'];
                 } else {
@@ -130,7 +134,9 @@ class SocialPublisherService
             if ($creds['page_id'] === '') {
                 $errors[] = 'Facebook Page ID belum diisi.';
             } else {
-                $fbRes = self::publishToFacebookPage($creds['page_id'], $creds['access_token'], $imageUrl, $post->caption);
+                $fbRes = $isCarousel
+                    ? self::publishCarouselToFacebookPage($creds['page_id'], $creds['access_token'], $mediaUrls, $post->caption)
+                    : self::publishToFacebookPage($creds['page_id'], $creds['access_token'], $mediaUrls[0], $post->caption);
                 if ($fbRes['ok']) {
                     $fbId = $fbRes['id'];
                 } else {
@@ -235,6 +241,118 @@ class SocialPublisherService
                 return ['ok' => false, 'error' => $resp->json('error.message') ?: ('HTTP ' . $resp->status())];
             }
             return ['ok' => true, 'id' => (string) $resp->json('post_id', $resp->json('id'))];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Publikasikan Multi-Slide Carousel (2–10 slide) ke Instagram Business via Meta Graph API v21.0.
+     */
+    protected static function publishCarouselToInstagram(string $igUserId, string $token, array $imageUrls, string $caption): array
+    {
+        try {
+            $isTest = app()->runningUnitTests();
+            $childIds = [];
+            foreach (array_slice($imageUrls, 0, 10) as $idx => $url) {
+                $childResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$igUserId}/media", [
+                    'image_url' => $url,
+                    'is_carousel_item' => 'true',
+                    'access_token' => $token,
+                ]);
+                if (!$childResp->ok() || empty($childResp->json('id'))) {
+                    return ['ok' => false, 'error' => 'Slide ' . ($idx + 1) . ': ' . ($childResp->json('error.message') ?: ('HTTP ' . $childResp->status()))];
+                }
+                $childIds[] = (string) $childResp->json('id');
+            }
+
+            if (!$isTest) {
+                sleep(3);
+            }
+
+            $parentResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$igUserId}/media", [
+                'media_type' => 'CAROUSEL',
+                'children' => implode(',', $childIds),
+                'caption' => $caption,
+                'access_token' => $token,
+            ]);
+            if (!$parentResp->ok() || empty($parentResp->json('id'))) {
+                return ['ok' => false, 'error' => 'Carousel parent: ' . ($parentResp->json('error.message') ?: ('HTTP ' . $parentResp->status()))];
+            }
+            $parentId = (string) $parentResp->json('id');
+
+            if (!$isTest) {
+                for ($attempt = 0; $attempt < 8; $attempt++) {
+                    sleep(2);
+                    $statusResp = Http::timeout(15)->get(self::GRAPH_BASE . "/{$parentId}", [
+                        'fields' => 'status_code,status',
+                        'access_token' => $token,
+                    ]);
+                    $code = strtoupper((string) $statusResp->json('status_code', ''));
+                    if ($code === 'FINISHED' || $code === 'PUBLISHED') {
+                        break;
+                    }
+                    if ($code === 'ERROR' || $code === 'EXPIRED') {
+                        return ['ok' => false, 'error' => 'Instagram gagal memproses carousel (' . ($statusResp->json('status') ?: $code) . ').'];
+                    }
+                }
+            }
+
+            $pubResp = null;
+            for ($try = 0; $try < 2; $try++) {
+                $pubResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$igUserId}/media_publish", [
+                    'creation_id' => $parentId,
+                    'access_token' => $token,
+                ]);
+                if ($pubResp->ok() && !empty($pubResp->json('id'))) {
+                    return ['ok' => true, 'id' => (string) $pubResp->json('id')];
+                }
+                $errMsg = (string) ($pubResp->json('error.message') ?: '');
+                if (!$isTest && $try === 0 && (stripos($errMsg, 'not available') !== false || stripos($errMsg, 'not ready') !== false)) {
+                    sleep(3);
+                    continue;
+                }
+                break;
+            }
+
+            return ['ok' => false, 'error' => $pubResp?->json('error.message') ?: ('Publish Carousel HTTP ' . ($pubResp?->status() ?? 0))];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Publikasikan Multi-Foto (Carousel) ke Facebook Page via unpublished photos + attached_media feed post.
+     */
+    protected static function publishCarouselToFacebookPage(string $pageId, string $token, array $imageUrls, string $caption): array
+    {
+        try {
+            $attached = [];
+            foreach (array_slice($imageUrls, 0, 10) as $idx => $url) {
+                $photoResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$pageId}/photos", [
+                    'url' => $url,
+                    'published' => 'false',
+                    'access_token' => $token,
+                ]);
+                if (!$photoResp->ok() || empty($photoResp->json('id'))) {
+                    return ['ok' => false, 'error' => 'Foto ' . ($idx + 1) . ': ' . ($photoResp->json('error.message') ?: ('HTTP ' . $photoResp->status()))];
+                }
+                $attached[] = ['media_fbid' => (string) $photoResp->json('id')];
+            }
+
+            $payload = [
+                'message' => $caption,
+                'access_token' => $token,
+            ];
+            foreach ($attached as $i => $item) {
+                $payload["attached_media[{$i}]"] = json_encode($item);
+            }
+
+            $feedResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$pageId}/feed", $payload);
+            if (!$feedResp->ok() || empty($feedResp->json('id'))) {
+                return ['ok' => false, 'error' => $feedResp->json('error.message') ?: ('Feed HTTP ' . $feedResp->status())];
+            }
+            return ['ok' => true, 'id' => (string) $feedResp->json('id')];
         } catch (\Throwable $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
         }

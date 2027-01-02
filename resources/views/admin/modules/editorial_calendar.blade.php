@@ -32,6 +32,10 @@
                         Siapkan Draf 7 Hari
                     </button>
                 </form>
+                <button type="button" onclick="document.getElementById('modal-editorial-carousel').classList.remove('hidden')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    Carousel Sorotan Buku
+                </button>
                 <button type="button" onclick="document.getElementById('modal-editorial-create').classList.remove('hidden')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold shadow-xs transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                     Buat Konten Manual
@@ -91,6 +95,8 @@
                     @php
                         $localDt = $post->scheduled_at ? $post->scheduled_at->copy()->setTimezone($tz) : null;
                         $isHoliday = $post->content_type === 'holiday';
+                        $slides = $post->allMediaUrls();
+                        $slideCount = count($slides);
                     @endphp
                     <div class="bg-white rounded-3xl border {{ $isHoliday ? 'border-gold-400/70' : 'border-ivory-200' }} p-5 shadow-xs flex flex-col justify-between gap-4">
                         <form method="POST" action="{{ route('admin.editorial.update', $post) }}" enctype="multipart/form-data" class="space-y-4">
@@ -100,6 +106,15 @@
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider {{ $isHoliday ? 'bg-gold-500/20 text-gold-700' : 'bg-navy-900/10 text-navy-900' }}">
                                         {{ $post->pillar ?: ($isHoliday ? 'Hari Besar' : 'Konten Harian') }}
                                     </span>
+                                    @if($slideCount > 1)
+                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                                            Carousel {{ $slideCount }} Slide
+                                        </span>
+                                    @elseif($post->carousel_status === 'queued_for_design')
+                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                                            Antrean Desain Carousel 5 Slide
+                                        </span>
+                                    @endif
                                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
                                         Menunggu Persetujuan
                                     </span>
@@ -109,22 +124,41 @@
                                 </span>
                             </div>
 
-                            <!-- Preview Poster -->
+                            <!-- Preview Poster / Carousel -->
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
                                 <div class="sm:col-span-4">
-                                    @if($post->image_url)
-                                        <a href="{{ $post->image_url }}" target="_blank" class="block rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5]">
-                                            <img src="{{ $post->image_url }}" alt="{{ $post->title }}" class="w-full h-full object-contain">
+                                    @if($slideCount > 1)
+                                        <div class="relative rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5]" data-carousel-slides='@json($slides)' data-carousel-idx="0">
+                                            <a href="{{ $slides[0] }}" target="_blank" class="carousel-link block w-full h-full">
+                                                <img src="{{ $slides[0] }}" alt="{{ $post->title }}" class="carousel-img w-full h-full object-contain">
+                                            </a>
+                                            <button type="button" onclick="stepEditorialCarousel(this, -1)" class="absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-navy-900/80 text-white text-xs font-bold hover:bg-navy-900">‹</button>
+                                            <button type="button" onclick="stepEditorialCarousel(this, 1)" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-navy-900/80 text-white text-xs font-bold hover:bg-navy-900">›</button>
+                                            <span class="carousel-counter absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-navy-900/80 text-white text-[10px] font-bold">1 / {{ $slideCount }}</span>
+                                        </div>
+                                    @elseif($slideCount === 1)
+                                        <a href="{{ $slides[0] }}" target="_blank" class="block rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5]">
+                                            <img src="{{ $slides[0] }}" alt="{{ $post->title }}" class="w-full h-full object-contain">
                                         </a>
                                     @else
                                         <div class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/50 aspect-[4/5] flex flex-col items-center justify-center p-3 text-center">
-                                            <span class="text-[11px] font-bold text-amber-700">Poster Belum Ada</span>
-                                            <span class="text-[10px] text-amber-600 mt-1">Unggah gambar di bawah sebelum disetujui.</span>
+                                            <span class="text-[11px] font-bold text-amber-700">{{ $post->carousel_status === 'queued_for_design' ? 'Menunggu Slide Carousel' : 'Poster Belum Ada' }}</span>
+                                            <span class="text-[10px] text-amber-600 mt-1">Unggah gambar di bawah atau tunggu Tim Kreatif.</span>
+                                        </div>
+                                    @endif
+                                    @if($post->source_manuscript_path || $post->source_cover_path)
+                                        <div class="flex flex-wrap gap-1 mt-1.5">
+                                            @if($post->source_manuscript_path)
+                                                <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Naskah Terlampir</span>
+                                            @endif
+                                            @if($post->source_cover_path)
+                                                <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10px] font-semibold">Cover Terlampir</span>
+                                            @endif
                                         </div>
                                     @endif
                                     <label class="block mt-2">
-                                        <span class="text-[10px] font-semibold text-slate-500 block mb-1">Ganti / Unggah Poster (PNG/JPG)</span>
-                                        <input type="file" name="poster" accept="image/png,image/jpeg" class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-ivory-100 file:text-navy-900 hover:file:bg-ivory-200">
+                                        <span class="text-[10px] font-semibold text-slate-500 block mb-1">Ganti Poster / Unggah Multi-Slide</span>
+                                        <input type="file" name="posters[]" accept="image/png,image/jpeg" multiple class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-ivory-100 file:text-navy-900 hover:file:bg-ivory-200">
                                     </label>
                                 </div>
                                 <div class="sm:col-span-8 space-y-2.5">
@@ -343,6 +377,98 @@
     </div>
 </div>
 
+<!-- Modal Buat Carousel Sorotan Buku (5 Slide) -->
+<div id="modal-editorial-carousel" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-widest text-gold-600">Sorotan Literasi &amp; Katalog</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Buat Carousel Kutipan Buku (5 Slide)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Pilih buku dari katalog website atau unggah naskah &amp; cover buku yang belum tersedia di website.</p>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-editorial-carousel').classList.add('hidden')" class="w-9 h-9 rounded-full bg-ivory-100 hover:bg-ivory-200 font-bold text-slate-600">✕</button>
+        </div>
+        <form method="POST" action="{{ route('admin.editorial.carousel.store') }}" enctype="multipart/form-data" class="space-y-4">
+            @csrf
+            <div>
+                <label class="text-xs font-bold text-navy-900">Pilih Buku dari Katalog Website (Opsional)</label>
+                <select name="book_id" id="carousel-book-select" onchange="fillCarouselBookMeta(this)" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                    <option value="">— Buku Baru / Belum Tersedia di Katalog —</option>
+                    @foreach($books as $b)
+                        <option value="{{ $b->id }}" data-title="{{ $b->title }}" data-author="{{ $b->author }}">
+                            {{ $b->title }} — {{ $b->author }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Judul Buku</label>
+                    <input type="text" name="book_title" id="carousel-book-title" required placeholder="Otomatis terisi atau ketik judul buku..." class="mt-1 w-full rounded-xl border border-ivory-200 px-3.5 py-2.5 text-xs">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Nama Penulis</label>
+                    <input type="text" name="book_author" id="carousel-book-author" placeholder="Otomatis terisi atau ketik nama penulis..." class="mt-1 w-full rounded-xl border border-ivory-200 px-3.5 py-2.5 text-xs">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Gaya Carousel</label>
+                    <select name="carousel_style" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                        <option value="quotes">Carousel Kutipan (Fiksi / Refleksi)</option>
+                        <option value="takeaways">Carousel Intisari (Non-Fiksi / Ajar)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Platform</label>
+                    <select name="platform" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                        <option value="both">Instagram &amp; Facebook</option>
+                        <option value="instagram">Instagram saja</option>
+                        <option value="facebook">Facebook saja</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Jadwal Tayang (WITA)</label>
+                    <input type="datetime-local" name="scheduled_at" value="{{ now()->setTimezone($tz)->next(\Carbon\Carbon::WEDNESDAY)->setTime(8, 0)->format('Y-m-d\TH:i') }}" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                </div>
+            </div>
+
+            <!-- Upload Naskah & Cover untuk buku yang belum ada berkasnya di website -->
+            <div class="rounded-2xl border border-gold-400/50 bg-gold-500/5 p-4 space-y-3">
+                <div class="text-xs font-bold text-navy-900">Unggah Naskah &amp; Cover Buku (Jika Belum Ada di Website)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700 block mb-1">File Naskah Buku (.docx / .pdf / .txt)</label>
+                        <input type="file" name="manuscript" accept=".docx,.pdf,.txt" class="block w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-white file:text-navy-900">
+                        <span class="text-[10px] text-slate-500">Dipakai Tim Kreatif untuk memetik kutipan asli dari isi buku.</span>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700 block mb-1">File Cover Buku (.png / .jpg)</label>
+                        <input type="file" name="cover" accept="image/png,image/jpeg" class="block w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-white file:text-navy-900">
+                        <span class="text-[10px] text-slate-500">Ditampilkan di slide penutup ajakan baca/beli buku.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <label class="text-xs font-bold text-navy-900">Atau Unggah Slide Carousel Sendiri (Opsional, 2–10 Gambar)</label>
+                <input type="file" name="slides[]" accept="image/png,image/jpeg" multiple class="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-ivory-100 file:text-navy-900">
+                <span class="text-[10px] text-slate-500">Kosongkan bila ingin Tim Kreatif Redaksi merancang 5 slide carousel secara otomatis dari naskah.</span>
+            </div>
+
+            <div>
+                <label class="text-xs font-bold text-navy-900">Caption (Opsional — Otomatis Disiapkan Jika Kosong)</label>
+                <textarea name="caption" rows="3" placeholder="Biarkan kosong agar sistem menyusun caption & ajakan baca otomatis..." class="mt-1 w-full rounded-xl border border-ivory-200 px-3.5 py-2.5 text-xs"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-editorial-carousel').classList.add('hidden')" class="px-4 py-2.5 rounded-xl bg-ivory-100 text-slate-700 text-xs font-bold">Batal</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan &amp; Masukkan Antrean Carousel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal Buat Konten Manual -->
 <div id="modal-editorial-create" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto">
@@ -411,6 +537,31 @@
 </div>
 
 <script>
+function fillCarouselBookMeta(sel) {
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt) return;
+    const t = opt.getAttribute('data-title') || '';
+    const a = opt.getAttribute('data-author') || '';
+    if (t) document.getElementById('carousel-book-title').value = t;
+    if (a) document.getElementById('carousel-book-author').value = a;
+}
+
+function stepEditorialCarousel(btn, delta) {
+    const box = btn.closest('[data-carousel-slides]');
+    if (!box) return;
+    const slides = JSON.parse(box.getAttribute('data-carousel-slides') || '[]');
+    if (!slides.length) return;
+    let idx = parseInt(box.getAttribute('data-carousel-idx') || '0', 10);
+    idx = (idx + delta + slides.length) % slides.length;
+    box.setAttribute('data-carousel-idx', String(idx));
+    const img = box.querySelector('.carousel-img');
+    const link = box.querySelector('.carousel-link');
+    const counter = box.querySelector('.carousel-counter');
+    if (img) img.src = slides[idx];
+    if (link) link.href = slides[idx];
+    if (counter) counter.textContent = (idx + 1) + ' / ' + slides.length;
+}
+
 function switchEditorialSubtab(name, btn) {
     document.querySelectorAll('.editorial-subtab-panel').forEach(el => el.classList.add('hidden'));
     const target = document.getElementById('editorial-subtab-' + name);

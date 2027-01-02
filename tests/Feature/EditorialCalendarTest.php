@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\EditorialCalendarService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -102,5 +103,85 @@ class EditorialCalendarTest extends TestCase
 
         $this->assertGreaterThanOrEqual(5, SocialPost::whereIn('content_type', ['daily', 'holiday'])->count());
         $this->assertSame(0, SocialPost::whereIn('content_type', ['daily', 'holiday'])->where('status', 'scheduled')->count());
+    }
+
+    public function test_book_carousel_upload_and_multi_slide_publish_to_ig_and_fb(): void
+    {
+        config(['faqih.studio_sync_token' => 'test-studio-secret']);
+        SiteSetting::setValue('metaPageId', '107730491196524');
+        SiteSetting::setValue('metaIgBusinessId', '17841442910944865');
+        SiteSetting::setValue('metaAccessToken', 'fake-page-token');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $manuscript = UploadedFile::fake()->createWithContent('naskah_contoh.txt', 'Kutipan 1: Ilmu adalah cahaya.');
+
+        // 1. Admin unggah naskah buku baru untuk antrean Carousel 5 Slide
+        $this->actingAs($admin)
+            ->post(route('admin.editorial.carousel.store'), [
+                'book_title' => 'Jejak Aksara di Langit Palu',
+                'book_author' => 'Habil Zakiyyurajul',
+                'carousel_style' => 'quotes',
+                'platform' => 'both',
+                'manuscript' => $manuscript,
+            ])
+            ->assertRedirect(route('admin.dashboard') . '#editorial-calendar');
+
+        $post = SocialPost::where('carousel_status', 'queued_for_design')->firstOrFail();
+        $this->assertNotNull($post->source_manuscript_path);
+        $this->assertFileExists($post->source_manuscript_path);
+
+        // 2. Studio Sync API melihat antrean carousel_requests
+        $slotsResp = $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
+            ->getJson('/api/studio-sync/editorial-slots?days=7')
+            ->assertOk();
+        $this->assertCount(1, $slotsResp->json('carousel_requests'));
+        $this->assertTrue($slotsResp->json('carousel_requests.0.has_manuscript'));
+
+        // 3. Studio Sync API mengunggah 5 slide carousel ke post_id tersebut
+        $slides = [
+            'https://faqihpublishing.web.id/promo-media/slide1.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide2.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide3.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide4.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide5.jpg',
+        ];
+        $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
+            ->postJson('/api/studio-sync/editorial-draft', [
+                'post_id' => $post->id,
+                'scheduled_date' => '2027-01-06',
+                'content_type' => 'daily',
+                'pillar' => 'Sorotan Literasi & Katalog',
+                'title' => $post->title,
+                'caption' => $post->caption,
+                'media_urls' => $slides,
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'is_carousel' => true, 'slides_count' => 5]);
+
+        $post->refresh();
+        $this->assertSame('ready', $post->carousel_status);
+        $this->assertTrue($post->isCarousel());
+
+        // 4. Publikasikan Carousel ke Instagram & Facebook (Multi-Foto)
+        Http::fake([
+            'graph.facebook.com/v21.0/17841442910944865/media' => Http::response(['id' => 'ig_item_or_parent'], 200),
+            'graph.facebook.com/v21.0/17841442910944865/media_publish' => Http::response(['id' => 'ig_carousel_777'], 200),
+            'graph.facebook.com/v21.0/107730491196524/photos' => Http::response(['id' => 'fb_unpub_photo'], 200),
+            'graph.facebook.com/v21.0/107730491196524/feed' => Http::response(['id' => 'fb_carousel_888'], 200),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.editorial.publish-now', $post))
+            ->assertRedirect(route('admin.dashboard') . '#editorial-calendar');
+
+        $post->refresh();
+        $this->assertSame('published', $post->status);
+        $this->assertSame('ig_carousel_777', $post->ig_post_id);
+        $this->assertSame('fb_carousel_888', $post->fb_post_id);
+
+        // Bersihkan file dummy tes
+        if ($post->source_manuscript_path && file_exists($post->source_manuscript_path)) {
+            @unlink($post->source_manuscript_path);
+        }
     }
 }

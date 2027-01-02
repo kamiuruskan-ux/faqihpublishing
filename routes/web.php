@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
 
         // Kalender Konten Harian & Hari Besar Nasional/Islam (Di luar proyek buku)
         Route::post('/kalender-konten/siapkan-draf', [AdminController::class, 'generateEditorialDrafts'])->name('editorial.generate');
+        Route::post('/kalender-konten/carousel-buku', [AdminController::class, 'storeBookCarousel'])->name('editorial.carousel.store');
         Route::post('/kalender-konten', [AdminController::class, 'storeEditorialPost'])->name('editorial.store');
         Route::post('/kalender-konten/{socialPost}/update', [AdminController::class, 'updateEditorialPost'])->name('editorial.update');
         Route::post('/kalender-konten/{socialPost}/setujui', [AdminController::class, 'approveEditorialPost'])->name('editorial.approve');

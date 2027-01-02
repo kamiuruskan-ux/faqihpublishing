@@ -235,22 +235,58 @@ class StudioSyncController extends Controller
             $slots = array_values(array_filter($slots, fn (array $s) => !$s['already_queued'] || !empty($s['needs_poster'])));
         }
 
+        $carouselRequests = SocialPost::with('book')
+            ->where('carousel_status', 'queued_for_design')
+            ->orderBy('scheduled_at')
+            ->get()
+            ->map(function (SocialPost $p) {
+                return [
+                    'post_id' => $p->id,
+                    'title' => $p->title,
+                    'book_id' => $p->book_id,
+                    'book_title' => $p->book?->title,
+                    'book_author' => $p->book?->author,
+                    'book_synopsis' => $p->book?->synopsis,
+                    'carousel_style' => $p->carousel_style ?: 'quotes',
+                    'scheduled_date' => $p->scheduled_date?->format('Y-m-d'),
+                    'scheduled_at' => $p->scheduled_at?->toIso8601String(),
+                    'has_manuscript' => (bool) ($p->source_manuscript_path && file_exists($p->source_manuscript_path)),
+                    'manuscript_url' => ($p->source_manuscript_path && file_exists($p->source_manuscript_path))
+                        ? route('studio.sync.editorial.file', [$p, 'manuscript'])
+                        : null,
+                    'has_cover' => (bool) ($p->source_cover_path && file_exists($p->source_cover_path)),
+                    'cover_url' => ($p->source_cover_path && file_exists($p->source_cover_path))
+                        ? route('studio.sync.editorial.file', [$p, 'cover'])
+                        : $p->image_url,
+                ];
+            });
+
         return response()->json([
             'timezone' => EditorialCalendarService::TIMEZONE,
             'default_publish_hour' => EditorialCalendarService::DEFAULT_PUBLISH_HOUR,
             'slots' => $slots,
+            'carousel_requests' => $carouselRequests,
             'upcoming_holidays' => EditorialCalendarService::upcomingHolidays(30),
         ]);
     }
 
+    public function downloadEditorialFile(Request $request, SocialPost $socialPost, string $kind)
+    {
+        $this->authorizeBridge($request);
+        $path = $kind === 'manuscript' ? $socialPost->source_manuscript_path : $socialPost->source_cover_path;
+        abort_unless($path && file_exists($path), 404);
+        return response()->download($path);
+    }
+
     /**
-     * Unggah draf poster visual & caption konten harian/Hari Besar dari Studio Kreatif (status: pending_approval).
+     * Unggah draf poster visual (1 gambar atau multi-slide Carousel) & caption dari Studio Kreatif (status: pending_approval).
      */
     public function uploadEditorialDraft(Request $request)
     {
         $this->authorizeBridge($request);
 
         $data = $request->validate([
+            'post_id' => 'nullable|integer|exists:social_posts,id',
             'scheduled_date' => 'required|date',
             'scheduled_at' => 'nullable|date',
             'content_type' => 'required|in:daily,holiday',
@@ -259,15 +295,42 @@ class StudioSyncController extends Controller
             'caption' => 'required|string|max:3500',
             'platform' => 'nullable|in:instagram,facebook,both',
             'poster' => 'nullable|image|max:10240',
+            'slides' => 'nullable|array|max:10',
+            'slides.*' => 'image|max:10240',
             'image_url' => 'nullable|url|max:500',
+            'media_urls' => 'nullable|array|max:10',
+            'media_urls.*' => 'url|max:500',
         ]);
 
-        $imageUrl = $data['image_url'] ?? null;
-        if ($request->hasFile('poster')) {
-            $dir = public_path('promo-media');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
+        $dir = public_path('promo-media');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $uploadedSlides = [];
+        if ($request->hasFile('slides')) {
+            foreach ($request->file('slides') as $idx => $file) {
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+                $fileName = 'editorial_' . $data['scheduled_date'] . '_s' . ($idx + 1) . '_' . Str::random(5) . '.' . $ext;
+                $file->move($dir, $fileName);
+                $uploadedSlides[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
             }
+        } else {
+            for ($i = 0; $i < 10; $i++) {
+                if ($request->hasFile("slide_{$i}")) {
+                    $file = $request->file("slide_{$i}");
+                    $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                    if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+                    $fileName = 'editorial_' . $data['scheduled_date'] . '_s' . ($i + 1) . '_' . Str::random(5) . '.' . $ext;
+                    $file->move($dir, $fileName);
+                    $uploadedSlides[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
+                }
+            }
+        }
+
+        $imageUrl = $data['image_url'] ?? null;
+        if (empty($uploadedSlides) && $request->hasFile('poster')) {
             $ext = strtolower($request->file('poster')->getClientOriginalExtension() ?: 'png');
             if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
                 $ext = 'png';
@@ -277,16 +340,22 @@ class StudioSyncController extends Controller
             $imageUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
         }
 
+        $mediaUrls = !empty($uploadedSlides)
+            ? $uploadedSlides
+            : (!empty($data['media_urls']) ? array_values($data['media_urls']) : ($imageUrl ? [$imageUrl] : null));
+        $primaryImage = is_array($mediaUrls) && !empty($mediaUrls) ? $mediaUrls[0] : $imageUrl;
+
         $scheduledAt = !empty($data['scheduled_at'])
             ? Carbon::parse($data['scheduled_at'])->setTimezone(config('app.timezone', 'UTC'))
             : Carbon::parse($data['scheduled_date'] . ' ' . EditorialCalendarService::DEFAULT_PUBLISH_HOUR . ':00', EditorialCalendarService::TIMEZONE)
                 ->setTimezone(config('app.timezone', 'UTC'));
 
-        // Update jika sudah ada draf pending untuk tanggal sama, atau buat baru
-        $existing = SocialPost::whereIn('content_type', ['daily', 'holiday'])
-            ->whereDate('scheduled_date', $data['scheduled_date'])
-            ->where('status', 'pending_approval')
-            ->first();
+        $existing = !empty($data['post_id'])
+            ? SocialPost::find($data['post_id'])
+            : SocialPost::whereIn('content_type', ['daily', 'holiday'])
+                ->whereDate('scheduled_date', $data['scheduled_date'])
+                ->where('status', 'pending_approval')
+                ->first();
 
         if ($existing) {
             $existing->update([
@@ -294,9 +363,11 @@ class StudioSyncController extends Controller
                 'pillar' => $data['pillar'],
                 'title' => $data['title'],
                 'caption' => $data['caption'],
-                'platform' => $data['platform'] ?? 'both',
-                'image_kind' => 'editorial',
-                'image_url' => $imageUrl ?: $existing->image_url,
+                'platform' => $data['platform'] ?? $existing->platform ?? 'both',
+                'image_kind' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'carousel' : 'editorial',
+                'image_url' => $primaryImage ?: $existing->image_url,
+                'media_urls' => $mediaUrls ?: $existing->media_urls,
+                'carousel_status' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'ready' : $existing->carousel_status,
                 'scheduled_at' => $scheduledAt,
             ]);
             $post = $existing->fresh();
@@ -309,8 +380,10 @@ class StudioSyncController extends Controller
                 'scheduled_date' => $data['scheduled_date'],
                 'platform' => $data['platform'] ?? 'both',
                 'caption' => $data['caption'],
-                'image_kind' => 'editorial',
-                'image_url' => $imageUrl,
+                'image_kind' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'carousel' : 'editorial',
+                'image_url' => $primaryImage,
+                'media_urls' => $mediaUrls,
+                'carousel_status' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'ready' : null,
                 'status' => 'pending_approval',
                 'scheduled_at' => $scheduledAt,
                 'created_by' => 'Tim Kreatif Redaksi',
@@ -321,6 +394,8 @@ class StudioSyncController extends Controller
             'ok' => true,
             'post_id' => $post->id,
             'status' => $post->status,
+            'is_carousel' => $post->isCarousel(),
+            'slides_count' => count($post->allMediaUrls()),
             'image_url' => $post->image_url,
             'scheduled_date' => $post->scheduled_date?->format('Y-m-d'),
         ]);
