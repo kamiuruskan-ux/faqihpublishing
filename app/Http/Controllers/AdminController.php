@@ -19,10 +19,12 @@ use App\Models\SiteSetting;
 use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\CmsConfigService;
+use App\Services\EditorialCalendarService;
 use App\Services\FaqihAgentService;
 use App\Services\FinanceLedgerService;
 use App\Services\PromoKitService;
 use App\Services\SocialPublisherService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -56,6 +58,14 @@ class AdminController extends Controller
 
         $finance = FinanceLedgerService::build($projects, $royalties, $invoices, $bookOrders, $expenses, $printOrders);
 
+        $editorialPosts = SocialPost::whereIn('content_type', ['daily', 'holiday'])
+            ->orderByRaw("CASE status WHEN 'pending_approval' THEN 1 WHEN 'scheduled' THEN 2 WHEN 'failed' THEN 3 ELSE 4 END")
+            ->orderBy('scheduled_at')
+            ->get();
+        $upcomingSlots = EditorialCalendarService::upcomingSlots(14);
+        $upcomingHolidays = EditorialCalendarService::upcomingHolidays(90);
+        $metaConfigured = SocialPublisherService::isConfigured();
+
         $stats = [
             'total_projects' => $projects->count(),
             'waiting_cover' => $projects->whereIn('status', ['NASKAH_MASUK', 'PROSES_COVER', 'MENUNGGU_PILIHAN_PENULIS', 'REVISI_COVER', 'COVER_DISETUJUI_PENULIS'])->count(),
@@ -64,6 +74,7 @@ class AdminController extends Controller
             'ready_print' => $projects->whereIn('status', ['SIAP_CETAK', 'TERBIT'])->count(),
             'books' => $books->count(),
             'articles' => $articles->count(),
+            'pending_editorial' => $editorialPosts->where('status', 'pending_approval')->count(),
             'sla_overdue' => $slaOverdue,
             'sla_warning' => $slaWarning,
             'unread_chats' => $unreadChats,
@@ -75,7 +86,8 @@ class AdminController extends Controller
         ];
 
         return view('admin.dashboard', compact(
-            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'printOrders', 'expenses', 'users', 'cms', 'stats', 'finance'
+            'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'printOrders', 'expenses', 'users', 'cms', 'stats', 'finance',
+            'editorialPosts', 'upcomingSlots', 'upcomingHolidays', 'metaConfigured'
         ));
     }
 
@@ -554,7 +566,12 @@ class AdminController extends Controller
 
     public function deleteSocialPost(SocialPost $socialPost)
     {
+        $isEditorial = $socialPost->project_id === null;
         $socialPost->delete();
+        if ($isEditorial) {
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('success', 'Konten kalender media sosial berhasil dihapus.');
+        }
         return back()->with('success', 'Riwayat / jadwal publikasi media sosial dihapus.');
     }
 
@@ -1862,5 +1879,166 @@ class AdminController extends Controller
         $user->delete();
         return redirect()->to(route('admin.dashboard') . '#users')
             ->with('success', "Akun {$email} berhasil dihapus dari sistem.");
+    }
+
+    // ── KALENDER KONTEN HARIAN & HARI BESAR NASIONAL/ISLAM (SEMI-OTOMATIS) ──
+
+    protected function saveEditorialPoster(Request $request, string $field = 'poster'): ?string
+    {
+        if (!$request->hasFile($field)) {
+            return null;
+        }
+        $dir = public_path('promo-media');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $ext = strtolower($request->file($field)->getClientOriginalExtension() ?: 'png');
+        if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
+            $ext = 'png';
+        }
+        $fileName = 'editorial_' . date('Ymd_His') . '_' . Str::random(5) . '.' . $ext;
+        $request->file($field)->move($dir, $fileName);
+        return rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
+    }
+
+    public function generateEditorialDrafts(Request $request)
+    {
+        $days = min(14, max(1, (int) $request->input('days', 7)));
+        $created = EditorialCalendarService::ensureUpcomingDrafts($days, Auth::user()->name ?? 'Tim Redaksi');
+
+        $count = count($created);
+        $msg = $count > 0
+            ? "{$count} draf konten harian & Hari Besar untuk {$days} hari ke depan berhasil disiapkan (status Menunggu Persetujuan). Silakan tinjau, unggah poster bila perlu, lalu klik Setujui & Jadwalkan."
+            : "Seluruh slot jadwal Senin–Jumat & Hari Besar untuk {$days} hari ke depan sudah memiliki draf di antrean.";
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')->with('success', $msg);
+    }
+
+    public function storeEditorialPost(Request $request)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'content_type' => 'required|in:daily,holiday',
+            'pillar' => 'nullable|string|max:80',
+            'platform' => 'required|in:instagram,facebook,both',
+            'caption' => 'required|string|max:3500',
+            'scheduled_at' => 'nullable|date',
+            'mode' => 'required|in:pending,schedule,now',
+            'poster' => 'nullable|image|max:10240',
+        ]);
+
+        $imageUrl = $this->saveEditorialPoster($request, 'poster');
+        $scheduledAt = !empty($data['scheduled_at'])
+            ? Carbon::parse($data['scheduled_at'], EditorialCalendarService::TIMEZONE)->setTimezone(config('app.timezone', 'UTC'))
+            : now();
+
+        $status = match ($data['mode']) {
+            'schedule' => 'scheduled',
+            'now' => 'scheduled',
+            default => 'pending_approval',
+        };
+
+        $post = SocialPost::create([
+            'project_id' => null,
+            'content_type' => $data['content_type'],
+            'pillar' => $data['pillar'] ?: ($data['content_type'] === 'holiday' ? 'Hari Besar Nasional' : 'Konten Harian'),
+            'title' => $data['title'],
+            'scheduled_date' => $scheduledAt->copy()->setTimezone(EditorialCalendarService::TIMEZONE)->format('Y-m-d'),
+            'platform' => $data['platform'],
+            'caption' => $data['caption'],
+            'image_kind' => 'editorial',
+            'image_url' => $imageUrl,
+            'status' => $status,
+            'scheduled_at' => $scheduledAt,
+            'created_by' => Auth::user()->name ?? 'Admin Redaksi',
+            'approved_by' => $data['mode'] !== 'pending' ? (Auth::user()->name ?? 'Admin Redaksi') : null,
+            'approved_at' => $data['mode'] !== 'pending' ? now() : null,
+        ]);
+
+        if ($data['mode'] === 'now') {
+            $res = SocialPublisherService::publish($post);
+            if ($res->status === 'published') {
+                return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                    ->with('success', "Konten \"{$post->title}\" berhasil dipublikasikan langsung ke media sosial!");
+            }
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('error', 'Publikasi belum berhasil: ' . ($res->error_message ?: 'Periksa koneksi Meta di Edit CMS.'));
+        }
+
+        $label = $status === 'scheduled' ? 'disetujui & dijadwalkan' : 'disimpan sebagai Menunggu Persetujuan';
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+            ->with('success', "Konten \"{$post->title}\" berhasil {$label}.");
+    }
+
+    public function updateEditorialPost(Request $request, SocialPost $socialPost)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'platform' => 'required|in:instagram,facebook,both',
+            'caption' => 'required|string|max:3500',
+            'scheduled_at' => 'nullable|date',
+            'poster' => 'nullable|image|max:10240',
+        ]);
+
+        $update = [
+            'title' => $data['title'],
+            'platform' => $data['platform'],
+            'caption' => $data['caption'],
+        ];
+
+        if (!empty($data['scheduled_at'])) {
+            $dt = Carbon::parse($data['scheduled_at'], EditorialCalendarService::TIMEZONE)->setTimezone(config('app.timezone', 'UTC'));
+            $update['scheduled_at'] = $dt;
+            $update['scheduled_date'] = $dt->copy()->setTimezone(EditorialCalendarService::TIMEZONE)->format('Y-m-d');
+        }
+
+        $newPoster = $this->saveEditorialPoster($request, 'poster');
+        if ($newPoster) {
+            $update['image_url'] = $newPoster;
+        }
+
+        $socialPost->update($update);
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+            ->with('success', "Perubahan konten \"{$socialPost->title}\" berhasil disimpan.");
+    }
+
+    public function approveEditorialPost(Request $request, SocialPost $socialPost)
+    {
+        if (empty($socialPost->image_url)) {
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('error', 'Unggah poster visual terlebih dahulu sebelum menyetujui & menjadwalkan konten.');
+        }
+
+        $socialPost->update([
+            'status' => 'scheduled',
+            'approved_by' => Auth::user()->name ?? 'Admin Redaksi',
+            'approved_at' => now(),
+            'error_message' => null,
+        ]);
+
+        $when = $socialPost->scheduled_at
+            ? $socialPost->scheduled_at->copy()->setTimezone(EditorialCalendarService::TIMEZONE)->format('d M Y H:i') . ' WITA'
+            : 'segera';
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+            ->with('success', "Konten \"{$socialPost->title}\" disetujui & dijadwalkan tayang pada {$when}.");
+    }
+
+    public function publishEditorialPostNow(SocialPost $socialPost)
+    {
+        $socialPost->update([
+            'approved_by' => $socialPost->approved_by ?: (Auth::user()->name ?? 'Admin Redaksi'),
+            'approved_at' => $socialPost->approved_at ?: now(),
+        ]);
+
+        $res = SocialPublisherService::publish($socialPost);
+        if ($res->status === 'published') {
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('success', "Konten \"{$socialPost->title}\" berhasil dipublikasikan langsung ke Instagram/Facebook!");
+        }
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+            ->with('error', 'Publikasi gagal: ' . ($res->error_message ?: 'Periksa kredensial Meta di Edit CMS.'));
     }
 }

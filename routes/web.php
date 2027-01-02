@@ -68,6 +68,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/promo-artikel', [AdminController::class, 'publishPromoArticle'])->name('project.promo-article');
         Route::post('/proyek/{project}/social-post', [AdminController::class, 'publishSocialPost'])->name('project.social-post');
         Route::delete('/social-post/{socialPost}', [AdminController::class, 'deleteSocialPost'])->name('social-post.delete');
+
+        // Kalender Konten Harian & Hari Besar Nasional/Islam (Di luar proyek buku)
+        Route::post('/kalender-konten/siapkan-draf', [AdminController::class, 'generateEditorialDrafts'])->name('editorial.generate');
+        Route::post('/kalender-konten', [AdminController::class, 'storeEditorialPost'])->name('editorial.store');
+        Route::post('/kalender-konten/{socialPost}/update', [AdminController::class, 'updateEditorialPost'])->name('editorial.update');
+        Route::post('/kalender-konten/{socialPost}/setujui', [AdminController::class, 'approveEditorialPost'])->name('editorial.approve');
+        Route::post('/kalender-konten/{socialPost}/terbitkan', [AdminController::class, 'publishEditorialPostNow'])->name('editorial.publish-now');
+
         Route::delete('/proyek/{project}', [AdminController::class, 'deleteProject'])->name('project.delete');
 
         Route::post('/order-cetak/{printOrder}/verifikasi', [AdminController::class, 'verifyPrintOrder'])->name('print-order.verify');

@@ -99,6 +99,13 @@ class SocialPublisherService
                 return $post;
             }
         }
+        if (!$imageUrl) {
+            $post->update([
+                'status' => 'failed',
+                'error_message' => 'Poster visual belum tersedia. Unggah gambar poster terlebih dahulu sebelum menerbitkan ke Instagram/Facebook.',
+            ]);
+            return $post;
+        }
 
         $wantIg = in_array($post->platform, ['instagram', 'both'], true);
         $wantFb = in_array($post->platform, ['facebook', 'both'], true);

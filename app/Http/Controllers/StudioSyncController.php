@@ -6,6 +6,9 @@ use App\Models\CoverProposal;
 use App\Models\ManuscriptProject;
 use App\Models\ProductionJob;
 use App\Models\ProjectLog;
+use App\Models\SocialPost;
+use App\Services\EditorialCalendarService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -216,5 +219,110 @@ class StudioSyncController extends Controller
         ]);
 
         return response()->json(['ok' => true, 'project_status' => $project->fresh()->status]);
+    }
+
+    /**
+     * Daftar slot kalender konten harian (Senin–Jumat) & Hari Besar Nasional/Islam yang belum memiliki draf.
+     */
+    public function editorialSlots(Request $request)
+    {
+        $this->authorizeBridge($request);
+        $days = min(30, max(1, (int) $request->query('days', 7)));
+        $onlyOpen = $request->boolean('only_open', true);
+
+        $slots = EditorialCalendarService::upcomingSlots($days);
+        if ($onlyOpen) {
+            $slots = array_values(array_filter($slots, fn (array $s) => !$s['already_queued']));
+        }
+
+        return response()->json([
+            'timezone' => EditorialCalendarService::TIMEZONE,
+            'default_publish_hour' => EditorialCalendarService::DEFAULT_PUBLISH_HOUR,
+            'slots' => $slots,
+            'upcoming_holidays' => EditorialCalendarService::upcomingHolidays(30),
+        ]);
+    }
+
+    /**
+     * Unggah draf poster visual & caption konten harian/Hari Besar dari Studio Kreatif (status: pending_approval).
+     */
+    public function uploadEditorialDraft(Request $request)
+    {
+        $this->authorizeBridge($request);
+
+        $data = $request->validate([
+            'scheduled_date' => 'required|date',
+            'scheduled_at' => 'nullable|date',
+            'content_type' => 'required|in:daily,holiday',
+            'pillar' => 'required|string|max:80',
+            'title' => 'required|string|max:200',
+            'caption' => 'required|string|max:3500',
+            'platform' => 'nullable|in:instagram,facebook,both',
+            'poster' => 'nullable|image|max:10240',
+            'image_url' => 'nullable|url|max:500',
+        ]);
+
+        $imageUrl = $data['image_url'] ?? null;
+        if ($request->hasFile('poster')) {
+            $dir = public_path('promo-media');
+            if (!is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+            $ext = strtolower($request->file('poster')->getClientOriginalExtension() ?: 'png');
+            if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) {
+                $ext = 'png';
+            }
+            $fileName = 'editorial_' . $data['scheduled_date'] . '_' . Str::random(6) . '.' . $ext;
+            $request->file('poster')->move($dir, $fileName);
+            $imageUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fileName;
+        }
+
+        $scheduledAt = !empty($data['scheduled_at'])
+            ? Carbon::parse($data['scheduled_at'])
+            : Carbon::parse($data['scheduled_date'] . ' ' . EditorialCalendarService::DEFAULT_PUBLISH_HOUR . ':00', EditorialCalendarService::TIMEZONE)
+                ->setTimezone(config('app.timezone', 'UTC'));
+
+        // Update jika sudah ada draf pending untuk tanggal sama, atau buat baru
+        $existing = SocialPost::whereIn('content_type', ['daily', 'holiday'])
+            ->whereDate('scheduled_date', $data['scheduled_date'])
+            ->where('status', 'pending_approval')
+            ->first();
+
+        if ($existing) {
+            $existing->update([
+                'content_type' => $data['content_type'],
+                'pillar' => $data['pillar'],
+                'title' => $data['title'],
+                'caption' => $data['caption'],
+                'platform' => $data['platform'] ?? 'both',
+                'image_kind' => 'editorial',
+                'image_url' => $imageUrl ?: $existing->image_url,
+                'scheduled_at' => $scheduledAt,
+            ]);
+            $post = $existing->fresh();
+        } else {
+            $post = SocialPost::create([
+                'project_id' => null,
+                'content_type' => $data['content_type'],
+                'pillar' => $data['pillar'],
+                'title' => $data['title'],
+                'scheduled_date' => $data['scheduled_date'],
+                'platform' => $data['platform'] ?? 'both',
+                'caption' => $data['caption'],
+                'image_kind' => 'editorial',
+                'image_url' => $imageUrl,
+                'status' => 'pending_approval',
+                'scheduled_at' => $scheduledAt,
+                'created_by' => 'Tim Kreatif Redaksi',
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'post_id' => $post->id,
+            'status' => $post->status,
+            'image_url' => $post->image_url,
+            'scheduled_date' => $post->scheduled_date?->format('Y-m-d'),
+        ]);
     }
 }

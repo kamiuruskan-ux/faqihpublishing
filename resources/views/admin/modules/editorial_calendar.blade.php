@@ -1,0 +1,428 @@
+@php
+    $pendingEditorial = $editorialPosts->where('status', 'pending_approval');
+    $scheduledEditorial = $editorialPosts->where('status', 'scheduled');
+    $historyEditorial = $editorialPosts->whereIn('status', ['published', 'failed']);
+    $tz = \App\Services\EditorialCalendarService::TIMEZONE;
+@endphp
+
+<div class="space-y-6">
+    <!-- Header & Ringkasan Kalender Konten -->
+    <div class="bg-white rounded-3xl border border-ivory-200 p-6 sm:p-8 shadow-xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-navy-900 text-gold-400">
+                        Mode Semi-Otomatis
+                    </span>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-semibold {{ $metaConfigured ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200' }}">
+                        {{ $metaConfigured ? 'Instagram & Facebook Terhubung' : 'Koneksi Meta Belum Diatur (Edit CMS)' }}
+                    </span>
+                </div>
+                <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-900 mt-2">Kalender Konten Harian & Hari Besar</h2>
+                <p class="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl">
+                    Jadwal rutin <strong>Senin–Jumat (08:00 WITA)</strong> plus peringatan <strong>Hari Besar Nasional & Hari Besar Islam</strong> (termasuk jika jatuh di akhir pekan). Setiap draf menunggu persetujuan redaksi sebelum ditayangkan otomatis ke Instagram &amp; Facebook.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <form method="POST" action="{{ route('admin.editorial.generate') }}">
+                    @csrf
+                    <input type="hidden" name="days" value="7">
+                    <button type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-navy-900/20 bg-ivory-50 hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                        <svg class="w-4 h-4 text-gold-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        Siapkan Draf 7 Hari
+                    </button>
+                </form>
+                <button type="button" onclick="document.getElementById('modal-editorial-create').classList.remove('hidden')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    Buat Konten Manual
+                </button>
+            </div>
+        </div>
+
+        <!-- Ringkasan Statistik -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Menunggu Persetujuan</div>
+                <div class="font-display text-2xl font-bold text-navy-900 mt-1">{{ $pendingEditorial->count() }}</div>
+            </div>
+            <div class="rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-sky-700">Disetujui &amp; Terjadwal</div>
+                <div class="font-display text-2xl font-bold text-navy-900 mt-1">{{ $scheduledEditorial->count() }}</div>
+            </div>
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Sudah Tayang</div>
+                <div class="font-display text-2xl font-bold text-navy-900 mt-1">{{ $editorialPosts->where('status', 'published')->count() }}</div>
+            </div>
+            <div class="rounded-2xl border border-ivory-200 bg-ivory-50 p-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Hari Besar (90 Hari)</div>
+                <div class="font-display text-2xl font-bold text-navy-900 mt-1">{{ count($upcomingHolidays) }}</div>
+            </div>
+        </div>
+
+        <!-- Sub-Tab Navigasi -->
+        <div class="flex flex-wrap items-center gap-2 mt-6 pt-5 border-t border-ivory-200">
+            <button type="button" onclick="switchEditorialSubtab('pending', this)" class="editorial-subtab-btn px-4 py-2 rounded-xl text-xs font-bold bg-navy-900 text-white transition">
+                Menunggu Persetujuan ({{ $pendingEditorial->count() }})
+            </button>
+            <button type="button" onclick="switchEditorialSubtab('scheduled', this)" class="editorial-subtab-btn px-4 py-2 rounded-xl text-xs font-semibold bg-ivory-100 text-slate-700 hover:bg-ivory-200 transition">
+                Terjadwal &amp; Riwayat ({{ $scheduledEditorial->count() + $historyEditorial->count() }})
+            </button>
+            <button type="button" onclick="switchEditorialSubtab('calendar', this)" class="editorial-subtab-btn px-4 py-2 rounded-xl text-xs font-semibold bg-ivory-100 text-slate-700 hover:bg-ivory-200 transition">
+                Peta 14 Hari &amp; Hari Besar
+            </button>
+        </div>
+    </div>
+
+    <!-- SUBTAB 1: MENUNGGU PERSETUJUAN REDAKSI -->
+    <div id="editorial-subtab-pending" class="editorial-subtab-panel space-y-4">
+        @if($pendingEditorial->isEmpty())
+            <div class="bg-white rounded-3xl border border-ivory-200 p-10 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-ivory-100 text-navy-900 flex items-center justify-center mx-auto">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <h3 class="font-display text-xl font-bold text-navy-900 mt-3">Antrean Persetujuan Bersih</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Belum ada draf yang menunggu persetujuan. Klik <strong>Siapkan Draf 7 Hari</strong> untuk membuat jadwal Senin–Jumat &amp; Hari Besar, atau tunggu tim kreatif mengunggah poster mingguan.
+                </p>
+            </div>
+        @else
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                @foreach($pendingEditorial as $post)
+                    @php
+                        $localDt = $post->scheduled_at ? $post->scheduled_at->copy()->setTimezone($tz) : null;
+                        $isHoliday = $post->content_type === 'holiday';
+                    @endphp
+                    <div class="bg-white rounded-3xl border {{ $isHoliday ? 'border-gold-400/70' : 'border-ivory-200' }} p-5 shadow-xs flex flex-col justify-between gap-4">
+                        <form method="POST" action="{{ route('admin.editorial.update', $post) }}" enctype="multipart/form-data" class="space-y-4">
+                            @csrf
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider {{ $isHoliday ? 'bg-gold-500/20 text-gold-700' : 'bg-navy-900/10 text-navy-900' }}">
+                                        {{ $post->pillar ?: ($isHoliday ? 'Hari Besar' : 'Konten Harian') }}
+                                    </span>
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                        Menunggu Persetujuan
+                                    </span>
+                                </div>
+                                <span class="text-[11px] font-semibold text-slate-500 shrink-0">
+                                    {{ $localDt ? $localDt->format('d M Y, H:i') . ' WITA' : 'Belum dijadwalkan' }}
+                                </span>
+                            </div>
+
+                            <!-- Preview Poster -->
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+                                <div class="sm:col-span-4">
+                                    @if($post->image_url)
+                                        <a href="{{ $post->image_url }}" target="_blank" class="block rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5]">
+                                            <img src="{{ $post->image_url }}" alt="{{ $post->title }}" class="w-full h-full object-contain">
+                                        </a>
+                                    @else
+                                        <div class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/50 aspect-[4/5] flex flex-col items-center justify-center p-3 text-center">
+                                            <span class="text-[11px] font-bold text-amber-700">Poster Belum Ada</span>
+                                            <span class="text-[10px] text-amber-600 mt-1">Unggah gambar di bawah sebelum disetujui.</span>
+                                        </div>
+                                    @endif
+                                    <label class="block mt-2">
+                                        <span class="text-[10px] font-semibold text-slate-500 block mb-1">Ganti / Unggah Poster (PNG/JPG)</span>
+                                        <input type="file" name="poster" accept="image/png,image/jpeg" class="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-ivory-100 file:text-navy-900 hover:file:bg-ivory-200">
+                                    </label>
+                                </div>
+                                <div class="sm:col-span-8 space-y-2.5">
+                                    <div>
+                                        <label class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Judul / Tema Konten</label>
+                                        <input type="text" name="title" value="{{ $post->title }}" required class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2 text-xs font-semibold text-navy-900 focus:border-navy-900 focus:outline-none">
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Platform</label>
+                                            <select name="platform" class="mt-1 w-full rounded-xl border border-ivory-200 px-2.5 py-2 text-xs text-navy-900">
+                                                <option value="both" {{ $post->platform === 'both' ? 'selected' : '' }}>IG &amp; Facebook</option>
+                                                <option value="instagram" {{ $post->platform === 'instagram' ? 'selected' : '' }}>Instagram saja</option>
+                                                <option value="facebook" {{ $post->platform === 'facebook' ? 'selected' : '' }}>Facebook saja</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Jadwal Tayang (WITA)</label>
+                                            <input type="datetime-local" name="scheduled_at" value="{{ $localDt ? $localDt->format('Y-m-d\TH:i') : '' }}" class="mt-1 w-full rounded-xl border border-ivory-200 px-2.5 py-2 text-xs text-navy-900">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Caption &amp; Hashtag</label>
+                                        <textarea name="caption" rows="5" required class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2 text-xs text-slate-700 leading-relaxed focus:border-navy-900 focus:outline-none">{{ $post->caption }}</textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-ivory-100">
+                                <button type="submit" class="px-3.5 py-2 rounded-xl border border-ivory-200 bg-ivory-50 hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                                    Simpan Perubahan
+                                </button>
+                            </div>
+                        </form>
+
+                        <!-- Tombol Aksi Persetujuan & Publikasi -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-ivory-200">
+                            <form method="POST" action="{{ route('admin.social-post.delete', $post) }}" onsubmit="return confirm('Hapus draf konten ini?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">
+                                    Hapus
+                                </button>
+                            </form>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <form method="POST" action="{{ route('admin.editorial.publish-now', $post) }}" onsubmit="return confirm('Publikasikan konten ini sekarang ke media sosial?')">
+                                    @csrf
+                                    <button type="submit" class="px-3.5 py-2 rounded-xl border border-navy-900/20 bg-white hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                                        Terbitkan Sekarang
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ route('admin.editorial.approve', $post) }}">
+                                    @csrf
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                                        Setujui &amp; Jadwalkan
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    <!-- SUBTAB 2: TERJADWAL & RIWAYAT TAYANG -->
+    <div id="editorial-subtab-scheduled" class="editorial-subtab-panel hidden space-y-4">
+        <div class="bg-white rounded-3xl border border-ivory-200 p-6 shadow-xs overflow-x-auto">
+            <h3 class="font-display text-lg font-bold text-navy-900 mb-4">Antrean Terjadwal &amp; Riwayat Publikasi</h3>
+            @php $list = $scheduledEditorial->concat($historyEditorial); @endphp
+            @if($list->isEmpty())
+                <p class="text-xs text-slate-500 py-6 text-center">Belum ada konten yang disetujui atau ditayangkan.</p>
+            @else
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-ivory-200 text-[11px] uppercase tracking-wider text-slate-500">
+                            <th class="py-2.5 pr-3">Poster &amp; Tema</th>
+                            <th class="py-2.5 px-3">Kategori</th>
+                            <th class="py-2.5 px-3">Platform</th>
+                            <th class="py-2.5 px-3">Jadwal / Terbit (WITA)</th>
+                            <th class="py-2.5 px-3">Status</th>
+                            <th class="py-2.5 pl-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @foreach($list as $post)
+                            @php
+                                $when = ($post->published_at ?? $post->scheduled_at)?->copy()->setTimezone($tz);
+                                $badgeClass = match ($post->status) {
+                                    'published' => 'bg-emerald-100 text-emerald-800',
+                                    'scheduled' => 'bg-sky-100 text-sky-800',
+                                    'failed' => 'bg-rose-100 text-rose-800',
+                                    default => 'bg-amber-100 text-amber-800',
+                                };
+                                $statusLabel = match ($post->status) {
+                                    'published' => 'Terbit',
+                                    'scheduled' => 'Terjadwal',
+                                    'failed' => 'Gagal',
+                                    default => $post->status,
+                                };
+                            @endphp
+                            <tr class="align-top">
+                                <td class="py-3 pr-3">
+                                    <div class="flex items-start gap-3">
+                                        @if($post->image_url)
+                                            <a href="{{ $post->image_url }}" target="_blank" class="w-12 h-14 rounded-lg overflow-hidden border border-ivory-200 bg-ivory-50 shrink-0 block">
+                                                <img src="{{ $post->image_url }}" alt="" class="w-full h-full object-cover">
+                                            </a>
+                                        @endif
+                                        <div>
+                                            <div class="font-bold text-navy-900">{{ $post->title ?: 'Konten Media Sosial' }}</div>
+                                            <div class="text-[11px] text-slate-500 line-clamp-2 max-w-md mt-0.5">{{ $post->caption }}</div>
+                                            @if($post->error_message)
+                                                <div class="text-[11px] text-rose-600 mt-1 font-medium">{{ $post->error_message }}</div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-3 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $post->content_type === 'holiday' ? 'bg-gold-500/20 text-gold-700' : 'bg-ivory-100 text-slate-700' }}">
+                                        {{ $post->pillar ?: 'Konten Harian' }}
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3 whitespace-nowrap uppercase font-semibold text-slate-600">
+                                    {{ $post->platform === 'both' ? 'IG & FB' : $post->platform }}
+                                </td>
+                                <td class="py-3 px-3 whitespace-nowrap text-slate-600">
+                                    {{ $when ? $when->format('d M Y, H:i') : '-' }}
+                                </td>
+                                <td class="py-3 px-3 whitespace-nowrap">
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold {{ $badgeClass }}">{{ $statusLabel }}</span>
+                                    @if($post->approved_by)
+                                        <div class="text-[10px] text-slate-400 mt-1">ACC: {{ $post->approved_by }}</div>
+                                    @endif
+                                </td>
+                                <td class="py-3 pl-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        @if($post->status !== 'published')
+                                            <form method="POST" action="{{ route('admin.editorial.publish-now', $post) }}">
+                                                @csrf
+                                                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-[11px] font-bold transition">
+                                                    {{ $post->status === 'failed' ? 'Coba Lagi' : 'Terbitkan' }}
+                                                </button>
+                                            </form>
+                                        @endif
+                                        <form method="POST" action="{{ route('admin.social-post.delete', $post) }}" onsubmit="return confirm('Hapus catatan ini?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </div>
+    </div>
+
+    <!-- SUBTAB 3: PETA 14 HARI & DAFTAR HARI BESAR NASIONAL / ISLAM -->
+    <div id="editorial-subtab-calendar" class="editorial-subtab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-white rounded-3xl border border-ivory-200 p-6 shadow-xs">
+            <h3 class="font-display text-lg font-bold text-navy-900">Peta Jadwal 14 Hari Mendatang</h3>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Aktif Senin–Jumat, ditambah otomatis bila ada Hari Besar Nasional atau Hari Besar Islam di akhir pekan.</p>
+            <div class="space-y-2.5">
+                @foreach($upcomingSlots as $slot)
+                    <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border {{ $slot['content_type'] === 'holiday' ? 'border-gold-400/70 bg-gold-500/5' : 'border-ivory-200 bg-ivory-50/40' }}">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-bold text-navy-900">{{ $slot['day_name'] }}, {{ \Carbon\Carbon::parse($slot['date'])->format('d M Y') }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $slot['content_type'] === 'holiday' ? 'bg-gold-500/20 text-gold-700' : 'bg-navy-900/10 text-navy-900' }}">
+                                    {{ $slot['pillar'] }}
+                                </span>
+                            </div>
+                            <div class="text-xs text-slate-700 font-medium mt-1">{{ $slot['title'] }}</div>
+                        </div>
+                        <div class="shrink-0">
+                            @if($slot['already_queued'])
+                                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold {{ $slot['existing_status'] === 'published' ? 'bg-emerald-100 text-emerald-800' : ($slot['existing_status'] === 'scheduled' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800') }}">
+                                    {{ $slot['existing_status'] === 'published' ? 'Terbit' : ($slot['existing_status'] === 'scheduled' ? 'Terjadwal' : 'Draf Siap') }}
+                                </span>
+                            @else
+                                <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Slot Terbuka</span>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-3xl border border-ivory-200 p-6 shadow-xs">
+            <h3 class="font-display text-lg font-bold text-navy-900">Hari Besar Nasional &amp; Islam (90 Hari)</h3>
+            <p class="text-xs text-slate-500 mt-0.5 mb-4">Hanya mencakup Hari Besar Nasional umum &amp; Hari Besar Agama Islam.</p>
+            @if(empty($upcomingHolidays))
+                <p class="text-xs text-slate-500 py-4">Tidak ada Hari Besar dalam 90 hari ke depan.</p>
+            @else
+                <div class="space-y-2.5">
+                    @foreach($upcomingHolidays as $h)
+                        <div class="p-3.5 rounded-2xl border border-ivory-200 bg-ivory-50/50">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $h['pillar'] === 'Hari Besar Islam' ? 'bg-emerald-100 text-emerald-800' : 'bg-gold-500/20 text-gold-700' }}">
+                                    {{ $h['pillar'] }}
+                                </span>
+                                <span class="text-[11px] font-bold text-navy-900">{{ $h['days_left'] === 0 ? 'Hari Ini' : 'H-' . $h['days_left'] }}</span>
+                            </div>
+                            <div class="font-bold text-xs text-navy-900 mt-1.5">{{ $h['name'] }}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">{{ \Carbon\Carbon::parse($h['date'])->format('d M Y') }}</div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
+
+<!-- Modal Buat Konten Manual -->
+<div id="modal-editorial-create" class="hidden fixed inset-0 z-50 bg-navy-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-widest text-gold-600">Kalender Redaksi</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Buat Konten Media Sosial</h3>
+            </div>
+            <button type="button" onclick="document.getElementById('modal-editorial-create').classList.add('hidden')" class="w-9 h-9 rounded-full bg-ivory-100 hover:bg-ivory-200 font-bold text-slate-600">✕</button>
+        </div>
+        <form method="POST" action="{{ route('admin.editorial.store') }}" enctype="multipart/form-data" class="space-y-4">
+            @csrf
+            <div>
+                <label class="text-xs font-bold text-navy-900">Judul / Tema Konten</label>
+                <input type="text" name="title" required placeholder="Contoh: Tips Menulis Buku Ajar untuk Dosen" class="mt-1 w-full rounded-xl border border-ivory-200 px-3.5 py-2.5 text-xs">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Jenis Konten</label>
+                    <select name="content_type" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                        <option value="daily">Konten Harian</option>
+                        <option value="holiday">Hari Besar Nasional / Islam</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Kategori / Pilar</label>
+                    <input type="text" name="pillar" placeholder="Tips Menulis / Hari Besar Islam" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Platform Tujuan</label>
+                    <select name="platform" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                        <option value="both">Instagram &amp; Facebook</option>
+                        <option value="instagram">Instagram saja</option>
+                        <option value="facebook">Facebook saja</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-navy-900">Jadwal Tayang (WITA)</label>
+                    <input type="datetime-local" name="scheduled_at" value="{{ now()->setTimezone($tz)->addDay()->format('Y-m-d\T08:00') }}" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                </div>
+            </div>
+            <div>
+                <label class="text-xs font-bold text-navy-900">Unggah Poster Visual (PNG/JPG)</label>
+                <input type="file" name="poster" accept="image/png,image/jpeg" class="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-ivory-100 file:text-navy-900">
+            </div>
+            <div>
+                <label class="text-xs font-bold text-navy-900">Caption &amp; Hashtag</label>
+                <textarea name="caption" rows="5" required placeholder="Tulis caption elegan untuk Instagram & Facebook..." class="mt-1 w-full rounded-xl border border-ivory-200 px-3.5 py-2.5 text-xs leading-relaxed"></textarea>
+            </div>
+            <div>
+                <label class="text-xs font-bold text-navy-900">Tindakan</label>
+                <select name="mode" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                    <option value="pending">Simpan ke Antrean Persetujuan</option>
+                    <option value="schedule">Langsung Setujui &amp; Jadwalkan</option>
+                    <option value="now">Terbitkan Sekarang</option>
+                </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-editorial-create').classList.add('hidden')" class="px-4 py-2.5 rounded-xl bg-ivory-100 text-slate-700 text-xs font-bold">Batal</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan Konten</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function switchEditorialSubtab(name, btn) {
+    document.querySelectorAll('.editorial-subtab-panel').forEach(el => el.classList.add('hidden'));
+    const target = document.getElementById('editorial-subtab-' + name);
+    if (target) target.classList.remove('hidden');
+
+    document.querySelectorAll('.editorial-subtab-btn').forEach(b => {
+        b.classList.remove('bg-navy-900', 'text-white', 'font-bold');
+        b.classList.add('bg-ivory-100', 'text-slate-700', 'font-semibold');
+    });
+    if (btn) {
+        btn.classList.remove('bg-ivory-100', 'text-slate-700', 'font-semibold');
+        btn.classList.add('bg-navy-900', 'text-white', 'font-bold');
+    }
+}
+</script>
