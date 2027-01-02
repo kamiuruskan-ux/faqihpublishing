@@ -122,7 +122,7 @@ class EditorialCalendarTest extends TestCase
             . "Doa dengan hati yang hadir, meski singkat dan sederhana, lebih utama daripada doa panjang tanpa kesadaran.\n"
         );
 
-        // 1. Admin unggah naskah buku baru -> otomatis terdaftar di katalog (ISBN & kategori otomatis) + LANGSUNG generate 5 slide & caption!
+        // 1. Admin unggah naskah buku baru -> otomatis terdaftar di katalog + masuk antrean Tim Kreatif (Antigravity)
         $this->actingAs($admin)
             ->post(route('admin.editorial.carousel.store'), [
                 'book_title' => 'Jejak Aksara di Langit Palu',
@@ -139,14 +139,50 @@ class EditorialCalendarTest extends TestCase
         $this->assertNotNull($post->book_id);
         $this->assertSame('Keislaman & Refleksi', $post->book->category);
         $this->assertSame('978-623-888-123-4', $post->book->isbn);
-        $this->assertSame('ready', $post->carousel_status);
-        $this->assertTrue($post->isCarousel());
-        $this->assertCount(5, $post->allMediaUrls());
+        $this->assertSame('queued_for_design', $post->carousel_status);
         $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', $post->caption);
         $this->assertNotNull($post->source_manuscript_path);
         $this->assertFileExists($post->source_manuscript_path);
+        $this->assertSame($post->source_manuscript_path, $post->book->manuscript_path);
 
-        // 2. Publikasikan Carousel 5 Slide ke Instagram & Facebook (Multi-Foto)
+        // 2. Antigravity mengambil antrean carousel_requests, lalu mengirim 5 slide + metadata buku (ISBN, halaman, sinopsis, kutipan)
+        $slotsResp = $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
+            ->getJson('/api/studio-sync/editorial-slots?days=7')
+            ->assertOk();
+        $this->assertCount(1, $slotsResp->json('carousel_requests'));
+        $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', (string) $slotsResp->json('carousel_requests.0.book_url'));
+
+        $slides = [
+            'https://faqihpublishing.web.id/promo-media/slide1.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide2.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide3.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide4.jpg',
+            'https://faqihpublishing.web.id/promo-media/slide5.jpg',
+        ];
+        $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
+            ->postJson('/api/studio-sync/editorial-draft', [
+                'post_id' => $post->id,
+                'scheduled_date' => '2027-01-06',
+                'content_type' => 'daily',
+                'pillar' => 'Sorotan Literasi & Katalog',
+                'title' => $post->title,
+                'caption' => 'Caption kontekstual khas buku Jejak Aksara. https://faqihpublishing.web.id/buku/jejak-aksara-di-langit-palu',
+                'media_urls' => $slides,
+                'book_isbn' => '978-623-999-001-2',
+                'book_pages' => 254,
+                'carousel_quotes_json' => json_encode(['Kutipan 1 utuh.', 'Kutipan 2 utuh.', 'Kutipan 3 utuh.']),
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'is_carousel' => true, 'slides_count' => 5]);
+
+        $post->refresh();
+        $this->assertSame('ready', $post->carousel_status);
+        $this->assertTrue($post->isCarousel());
+        $this->assertCount(3, $post->carousel_quotes);
+        $this->assertSame('978-623-999-001-2', $post->book->fresh()->isbn);
+        $this->assertSame(254, $post->book->fresh()->page_count);
+
+        // 3. Publikasikan Carousel 5 Slide ke Instagram & Facebook (Multi-Foto)
         Http::fake([
             'graph.facebook.com/v21.0/17841442910944865/media' => Http::response(['id' => 'ig_item_or_parent'], 200),
             'graph.facebook.com/v21.0/17841442910944865/media_publish' => Http::response(['id' => 'ig_carousel_777'], 200),

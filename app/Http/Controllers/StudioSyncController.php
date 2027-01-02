@@ -242,6 +242,10 @@ class StudioSyncController extends Controller
             ->orderBy('scheduled_at')
             ->get()
             ->map(function (SocialPost $p) {
+                $msPath = ($p->source_manuscript_path && file_exists($p->source_manuscript_path))
+                    ? $p->source_manuscript_path
+                    : (($p->book?->manuscript_path && file_exists($p->book->manuscript_path)) ? $p->book->manuscript_path : null);
+
                 return [
                     'post_id' => $p->id,
                     'title' => $p->title,
@@ -250,12 +254,15 @@ class StudioSyncController extends Controller
                     'book_url' => $p->book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $p->book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog'),
                     'book_title' => $p->book?->title,
                     'book_author' => $p->book?->author_name,
+                    'book_category' => $p->book?->category,
+                    'book_isbn' => $p->book?->isbn,
+                    'book_pages' => $p->book?->page_count,
                     'book_synopsis' => $p->book?->synopsis,
                     'carousel_style' => $p->carousel_style ?: 'quotes',
                     'scheduled_date' => $p->scheduled_date?->format('Y-m-d'),
                     'scheduled_at' => $p->scheduled_at?->toIso8601String(),
-                    'has_manuscript' => (bool) ($p->source_manuscript_path && file_exists($p->source_manuscript_path)),
-                    'manuscript_url' => ($p->source_manuscript_path && file_exists($p->source_manuscript_path))
+                    'has_manuscript' => (bool) $msPath,
+                    'manuscript_url' => $msPath
                         ? route('studio.sync.editorial.file', [$p, 'manuscript'])
                         : null,
                     'has_cover' => (bool) ($p->source_cover_path && file_exists($p->source_cover_path)),
@@ -277,7 +284,9 @@ class StudioSyncController extends Controller
     public function downloadEditorialFile(Request $request, SocialPost $socialPost, string $kind)
     {
         $this->authorizeBridge($request);
-        $path = $kind === 'manuscript' ? $socialPost->source_manuscript_path : $socialPost->source_cover_path;
+        $path = $kind === 'manuscript'
+            ? ($socialPost->source_manuscript_path ?: $socialPost->book?->manuscript_path)
+            : $socialPost->source_cover_path;
         abort_unless($path && file_exists($path), 404);
         return response()->download($path);
     }
@@ -402,6 +411,34 @@ class StudioSyncController extends Controller
             }
         }
 
+        // Perbarui metadata & Mockup Foto Studio pada Buku Katalog yang terhubung (ISBN, halaman, kategori, sinopsis, cover studio)
+        $targetBook = $linkedBook ?: $existing?->book;
+        if ($targetBook) {
+            $bPatch = [];
+            if ($request->filled('book_isbn')) $bPatch['isbn'] = trim((string) $request->input('book_isbn'));
+            if ($request->filled('book_pages') && (int) $request->input('book_pages') >= 20) $bPatch['page_count'] = (int) $request->input('book_pages');
+            if ($request->filled('book_category')) $bPatch['category'] = trim((string) $request->input('book_category'));
+            if ($request->filled('book_synopsis')) $bPatch['synopsis'] = trim((string) $request->input('book_synopsis'));
+            if ($request->hasFile('studio_cover')) {
+                $coversDir = public_path('covers');
+                if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
+                $ext = strtolower($request->file('studio_cover')->getClientOriginalExtension() ?: 'jpg');
+                if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'jpg';
+                $scName = $targetBook->slug . '_studio_' . time() . '.' . $ext;
+                $request->file('studio_cover')->move($coversDir, $scName);
+                $bPatch['cover_image'] = '/covers/' . $scName;
+            }
+            if (!empty($bPatch)) {
+                $targetBook->update($bPatch);
+            }
+        }
+
+        $parsedQuotes = null;
+        if ($request->filled('carousel_quotes_json')) {
+            $decodedQ = json_decode((string) $request->input('carousel_quotes_json'), true);
+            if (is_array($decodedQ)) $parsedQuotes = array_values($decodedQ);
+        }
+
         if ($existing) {
             $existing->update([
                 'book_id' => $linkedBook?->id ?? $existing->book_id,
@@ -413,6 +450,7 @@ class StudioSyncController extends Controller
                 'image_kind' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'carousel' : 'editorial',
                 'image_url' => $primaryImage ?: $existing->image_url,
                 'media_urls' => $mediaUrls ?: $existing->media_urls,
+                'carousel_quotes' => $parsedQuotes ?: $existing->carousel_quotes,
                 'carousel_status' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'ready' : $existing->carousel_status,
                 'scheduled_at' => $scheduledAt,
             ]);
@@ -420,6 +458,7 @@ class StudioSyncController extends Controller
         } else {
             $post = SocialPost::create([
                 'project_id' => null,
+                'book_id' => $linkedBook?->id,
                 'content_type' => $data['content_type'],
                 'pillar' => $data['pillar'],
                 'title' => $data['title'],
@@ -429,6 +468,7 @@ class StudioSyncController extends Controller
                 'image_kind' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'carousel' : 'editorial',
                 'image_url' => $primaryImage,
                 'media_urls' => $mediaUrls,
+                'carousel_quotes' => $parsedQuotes,
                 'carousel_status' => (is_array($mediaUrls) && count($mediaUrls) > 1) ? 'ready' : null,
                 'status' => 'pending_approval',
                 'scheduled_at' => $scheduledAt,

@@ -10,6 +10,7 @@ class SocialPost extends Model
 
     protected $casts = [
         'media_urls' => 'array',
+        'carousel_quotes' => 'array',
         'scheduled_date' => 'date',
         'scheduled_at' => 'datetime',
         'published_at' => 'datetime',

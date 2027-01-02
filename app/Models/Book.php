@@ -16,6 +16,7 @@ class Book extends Model
         'author_avatar',
         'author_bio',
         'cover_image',
+        'manuscript_path',
         'isbn',
         'publishing_type',
         'book_size',

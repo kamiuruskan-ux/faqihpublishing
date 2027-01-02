@@ -61,7 +61,39 @@ class BookCarouselGeneratorService
     }
 
     /**
-     * Susun caption Instagram & Facebook yang kontekstual sesuai isi buku + link langsung halaman buku.
+     * Potong teks hanya di akhir kalimat utuh (tidak pernah memotong di tengah kata seperti "...s...").
+     */
+    public static function trimToWholeSentence(string $text, int $maxLen = 220): string
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', $text));
+        if (mb_strlen($clean) <= $maxLen) {
+            return $clean;
+        }
+        $sentences = preg_split('/(?<=[.!?])\s+/', $clean) ?: [];
+        $out = '';
+        foreach ($sentences as $s) {
+            $s = trim($s);
+            if ($s === '') continue;
+            if ($out === '') {
+                if (mb_strlen($s) <= $maxLen) {
+                    $out = $s;
+                } else {
+                    // Potong di batas kata terakhir + titik rapi
+                    $cut = mb_substr($s, 0, $maxLen - 1);
+                    $lastSpace = mb_strrpos($cut, ' ');
+                    return rtrim($lastSpace ? mb_substr($cut, 0, $lastSpace) : $cut, " ,;:-") . '.';
+                }
+            } elseif (mb_strlen($out . ' ' . $s) <= $maxLen) {
+                $out .= ' ' . $s;
+            } else {
+                break;
+            }
+        }
+        return $out !== '' ? $out : $clean;
+    }
+
+    /**
+     * Susun caption Instagram & Facebook yang kontekstual sesuai isi buku + link langsung halaman buku (anti-duplikasi & anti-potong kata).
      */
     public static function buildCaption(
         string $bookTitle,
@@ -78,8 +110,16 @@ class BookCarouselGeneratorService
             : "📚 3 Kutipan Pilihan dari Buku \"{$bookTitle}\"";
 
         $authorLine = $bookAuthor !== '' ? "\n✍️ Karya: {$bookAuthor}" : '';
-        $shortSyn = Str::limit(preg_replace('/\s+/', ' ', trim($synopsis)), 220);
-        $teaser = !empty($highlights[0]) ? "\n\n“" . Str::limit($highlights[0], 170) . "”" : '';
+        $shortSyn = self::trimToWholeSentence($synopsis, 260);
+
+        $teaser = '';
+        if (!empty($highlights[0])) {
+            $h0 = self::trimToWholeSentence((string) $highlights[0], 220);
+            similar_text(mb_strtolower($shortSyn), mb_strtolower($h0), $pct);
+            if ($pct < 55) {
+                $teaser = "\n\n“{$h0}”";
+            }
+        }
 
         $catTag = '#' . preg_replace('/[^A-Za-z0-9]/', '', $category ?: 'LiterasiIndonesia');
         $titleTag = '#' . Str::limit(preg_replace('/[^A-Za-z0-9]/', '', Str::title($bookTitle)), 26, '');
@@ -345,17 +385,17 @@ class BookCarouselGeneratorService
             }
         }
 
-        // Fallback elegan bila naskah belum ada / berupa PDF scan gambar
+        // Fallback elegan bila naskah belum ada / berupa PDF scan gambar (selalu kalimat utuh, tidak pernah terpotong!)
         if (count($picked) < 3) {
-            $syn = trim($fallbackSynopsis);
+            $syn = self::trimToWholeSentence($fallbackSynopsis, 210);
             $defaults = $style === 'takeaways'
                 ? [
-                    $syn !== '' ? Str::limit($syn, 190) : "Buku \"{$title}\" menyajikan kerangka pemikiran sistematis yang mudah diterapkan dalam praktik akademik maupun keseharian.",
+                    $syn !== '' ? $syn : "Buku \"{$title}\" menyajikan kerangka pemikiran sistematis yang mudah diterapkan dalam praktik akademik maupun keseharian.",
                     "Setiap bab disusun runtut dengan rujukan terpercaya sehingga relevan sebagai bahan bacaan, referensi ilmiah, sekaligus panduan praktis.",
                     "Karya {$author} ini mengajak pembaca melihat persoalan lebih jernih dan menemukan solusi yang terukur.",
                 ]
                 : [
-                    $syn !== '' ? Str::limit($syn, 190) : "Buku \"{$title}\" hadir sebagai sahabat perenungan yang menemani pembaca menemukan ketenangan dan kejernihan hati.",
+                    $syn !== '' ? $syn : "Buku \"{$title}\" hadir sebagai sahabat perenungan yang menemani pembaca menemukan ketenangan dan kejernihan hati.",
                     "Setiap kalimat di dalamnya ditulis dengan bahasa yang lembut, hangat, namun menyimpan kedalaman makna untuk direnungkan.",
                     "Sebuah warisan aksara dari {$author} yang layak disimpan, dibaca perlahan, dan dibagikan manfaatnya.",
                 ];

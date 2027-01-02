@@ -207,8 +207,9 @@
                                 @if($post->pillar === 'Sorotan Literasi & Katalog' || $post->book_id || $post->source_manuscript_path)
                                     <form method="POST" action="{{ route('admin.editorial.carousel.regenerate', $post) }}">
                                         @csrf
+                                        <input type="hidden" name="mode" value="queue_studio">
                                         <button type="submit" class="px-3.5 py-2 rounded-xl border border-gold-500/40 bg-gold-500/10 hover:bg-gold-500/20 text-navy-900 text-xs font-bold transition">
-                                            {{ $slideCount > 1 ? 'Buat Ulang 5 Slide' : 'Buat 5 Slide Otomatis' }}
+                                            {{ $post->carousel_status === 'queued_for_design' ? 'Menunggu Tim Kreatif...' : 'Proses Ulang Tim Kreatif' }}
                                         </button>
                                     </form>
                                 @endif
@@ -572,7 +573,7 @@
 
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="document.getElementById('modal-editorial-carousel').classList.add('hidden')" class="px-4 py-2.5 rounded-xl bg-ivory-100 text-slate-700 text-xs font-bold">Batal</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan &amp; Buat 5 Slide Carousel</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan &amp; Kirim ke Tim Kreatif</button>
             </div>
         </form>
     </div>
