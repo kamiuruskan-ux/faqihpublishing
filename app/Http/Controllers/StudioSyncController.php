@@ -278,7 +278,7 @@ class StudioSyncController extends Controller
         }
 
         $scheduledAt = !empty($data['scheduled_at'])
-            ? Carbon::parse($data['scheduled_at'])
+            ? Carbon::parse($data['scheduled_at'])->setTimezone(config('app.timezone', 'UTC'))
             : Carbon::parse($data['scheduled_date'] . ' ' . EditorialCalendarService::DEFAULT_PUBLISH_HOUR . ':00', EditorialCalendarService::TIMEZONE)
                 ->setTimezone(config('app.timezone', 'UTC'));
 

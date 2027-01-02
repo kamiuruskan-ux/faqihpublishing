@@ -262,11 +262,11 @@
                                 </td>
                                 <td class="py-3 pl-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center gap-1.5">
-                                        @if($post->status !== 'published')
+                                        @if($post->status !== 'published' || !empty($post->error_message))
                                             <form method="POST" action="{{ route('admin.editorial.publish-now', $post) }}">
                                                 @csrf
                                                 <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-[11px] font-bold transition">
-                                                    {{ $post->status === 'failed' ? 'Coba Lagi' : 'Terbitkan' }}
+                                                    {{ $post->status === 'published' ? 'Kirim Ulang IG/FB' : ($post->status === 'failed' ? 'Coba Lagi' : 'Terbitkan') }}
                                                 </button>
                                             </form>
                                         @endif

@@ -113,7 +113,7 @@ class SocialPublisherService
         $igId = $post->ig_post_id;
         $fbId = $post->fb_post_id;
 
-        if ($wantIg) {
+        if ($wantIg && empty($igId)) {
             if ($creds['ig_business_id'] === '') {
                 $errors[] = 'Instagram Business Account ID belum diisi.';
             } else {
@@ -126,7 +126,7 @@ class SocialPublisherService
             }
         }
 
-        if ($wantFb) {
+        if ($wantFb && empty($fbId)) {
             if ($creds['page_id'] === '') {
                 $errors[] = 'Facebook Page ID belum diisi.';
             } else {
@@ -179,16 +179,44 @@ class SocialPublisherService
             }
             $creationId = (string) $createResp->json('id');
 
-            // Langkah 2: Publikasikan Container
-            $pubResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$igUserId}/media_publish", [
-                'creation_id' => $creationId,
-                'access_token' => $token,
-            ]);
-            if (!$pubResp->ok() || empty($pubResp->json('id'))) {
-                return ['ok' => false, 'error' => $pubResp->json('error.message') ?: ('Publish HTTP ' . $pubResp->status())];
+            // Langkah 1b: Tunggu Instagram selesai memproses container (cegah error "Media ID is not available")
+            $isTest = app()->runningUnitTests();
+            if (!$isTest) {
+                for ($attempt = 0; $attempt < 8; $attempt++) {
+                    sleep(2);
+                    $statusResp = Http::timeout(15)->get(self::GRAPH_BASE . "/{$creationId}", [
+                        'fields' => 'status_code,status',
+                        'access_token' => $token,
+                    ]);
+                    $code = strtoupper((string) $statusResp->json('status_code', ''));
+                    if ($code === 'FINISHED' || $code === 'PUBLISHED') {
+                        break;
+                    }
+                    if ($code === 'ERROR' || $code === 'EXPIRED') {
+                        return ['ok' => false, 'error' => 'Instagram gagal memproses gambar (' . ($statusResp->json('status') ?: $code) . ').'];
+                    }
+                }
             }
 
-            return ['ok' => true, 'id' => (string) $pubResp->json('id')];
+            // Langkah 2: Publikasikan Container (dengan 1x retry jika masih belum siap)
+            $pubResp = null;
+            for ($try = 0; $try < 2; $try++) {
+                $pubResp = Http::timeout(30)->asForm()->post(self::GRAPH_BASE . "/{$igUserId}/media_publish", [
+                    'creation_id' => $creationId,
+                    'access_token' => $token,
+                ]);
+                if ($pubResp->ok() && !empty($pubResp->json('id'))) {
+                    return ['ok' => true, 'id' => (string) $pubResp->json('id')];
+                }
+                $errMsg = (string) ($pubResp->json('error.message') ?: '');
+                if (!$isTest && $try === 0 && (stripos($errMsg, 'not available') !== false || stripos($errMsg, 'not ready') !== false)) {
+                    sleep(3);
+                    continue;
+                }
+                break;
+            }
+
+            return ['ok' => false, 'error' => $pubResp?->json('error.message') ?: ('Publish HTTP ' . ($pubResp?->status() ?? 0))];
         } catch (\Throwable $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
         }
