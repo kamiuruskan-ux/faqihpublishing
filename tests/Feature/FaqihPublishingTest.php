@@ -1069,4 +1069,51 @@ class FaqihPublishingTest extends TestCase
             }
         }
     }
+
+    public function test_admin_can_set_and_edit_book_specifications_on_publish_and_catalog_edit(): void
+    {
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $proj = ManuscriptProject::where('slug', 'dua-jarak-3bahasa')->firstOrFail();
+
+        // 1. Rilis ke Katalog dengan spesifikasi buku lengkap (paper_type, cover_type, book_size, page_count, discount_price)
+        $this->actingAs($admin)->post(route('admin.project.publish', $proj), [
+            'price' => 100000,
+            'discount_price' => 90000,
+            'category' => 'Buku Anak Islami',
+            'page_count' => 64,
+            'book_size' => '15 x 15 cm',
+            'paper_type' => 'Art Paper 150gr Full Color',
+            'cover_type' => 'Boardbook Hardcover',
+            'synopsis' => 'Sinopsis buku cerita anak bergambar Islami.',
+        ])->assertSessionHas('success');
+
+        $book = Book::where('slug', $proj->slug)->firstOrFail();
+        $this->assertEquals('Art Paper 150gr Full Color', $book->paper_type);
+        $this->assertEquals('Boardbook Hardcover', $book->cover_type);
+        $this->assertEquals('15 x 15 cm', $book->book_size);
+        $this->assertEquals(64, $book->page_count);
+        $this->assertEquals(90000, $book->discount_price);
+
+        // 2. Edit spesifikasi buku dari tab Katalog Buku
+        $this->actingAs($admin)->post(route('admin.books.update', $book), [
+            'title' => $book->title,
+            'author_name' => $book->author_name,
+            'category' => 'Buku Anak Islami',
+            'publishing_type' => 'QRCBN',
+            'isbn' => '62-547-1772-585',
+            'book_size' => 'custom',
+            'custom_book_size' => '15 x 15 cm',
+            'paper_type' => 'Ivory 260gr (Boardbook)',
+            'cover_type' => 'Hardcover Glossy',
+            'page_count' => 72,
+            'price' => 100000,
+            'discount_price' => 90000,
+            'synopsis' => 'Sinopsis diperbarui.',
+        ])->assertRedirect();
+
+        $book->refresh();
+        $this->assertEquals('Ivory 260gr (Boardbook)', $book->paper_type);
+        $this->assertEquals('Hardcover Glossy', $book->cover_type);
+        $this->assertEquals(72, $book->page_count);
+    }
 }

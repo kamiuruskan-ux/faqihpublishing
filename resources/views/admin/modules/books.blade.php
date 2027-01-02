@@ -8,6 +8,8 @@
         'publishing_type' => $b->publishing_type ?: 'ISBN',
         'isbn' => $b->isbn,
         'book_size' => $b->book_size,
+        'paper_type' => $b->paper_type ?: 'Bookpaper Premium 55gr',
+        'cover_type' => $b->cover_type ?: 'Softcover Doff',
         'page_count' => $b->page_count,
         'publish_year' => $b->publish_year ?: (int) date('Y'),
         'price' => $b->price,
@@ -160,6 +162,30 @@
                     <div><label class="block font-bold text-navy-900 mb-1">Halaman *</label><input type="number" name="page_count" id="bf-pages" value="160" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
                     <div><label class="block font-bold text-navy-900 mb-1">Tahun Terbit</label><input type="number" name="publish_year" id="bf-year" value="{{ date('Y') }}" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
                 </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Jenis Kertas *</label>
+                    <input type="text" name="paper_type" id="bf-paper-type" list="book-paper-presets" value="Bookpaper Premium 55gr" required placeholder="Contoh: Art Paper 150gr Full Color" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                    <datalist id="book-paper-presets">
+                        <option value="Bookpaper Premium 55gr"></option>
+                        <option value="Bookpaper 70gr"></option>
+                        <option value="HVS 70gr"></option>
+                        <option value="HVS 80gr"></option>
+                        <option value="Art Paper 120gr Full Color"></option>
+                        <option value="Art Paper 150gr Full Color"></option>
+                        <option value="Ivory 260gr (Boardbook)"></option>
+                    </datalist>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Jenis Sampul *</label>
+                    <input type="text" name="cover_type" id="bf-cover-type" list="book-cover-presets" value="Softcover Doff" required placeholder="Contoh: Hardcover Glossy" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                    <datalist id="book-cover-presets">
+                        <option value="Softcover Doff"></option>
+                        <option value="Softcover Glossy"></option>
+                        <option value="Hardcover Doff"></option>
+                        <option value="Hardcover Glossy"></option>
+                        <option value="Boardbook Hardcover"></option>
+                    </datalist>
+                </div>
                 <div class="grid grid-cols-3 gap-2">
                     <div><label class="block font-bold text-navy-900 mb-1">Harga Normal *</label><input type="number" name="price" id="bf-price" value="85000" required class="w-full px-2.5 py-2.5 rounded-xl border border-ivory-200"></div>
                     <div><label class="block font-bold text-navy-900 mb-1">Harga Promo</label><input type="number" name="discount_price" id="bf-discount" placeholder="75000" class="w-full px-2.5 py-2.5 rounded-xl border border-ivory-200"></div>
@@ -220,6 +246,8 @@ function openAddBookModal() {
     document.getElementById('bf-size-select').value = '14,8 x 21 cm (A5)';
     document.getElementById('bf-custom-size').value = '';
     toggleCustomBookSize('bf-size-select', 'bf-custom-size-wrap');
+    document.getElementById('bf-paper-type').value = 'Bookpaper Premium 55gr';
+    document.getElementById('bf-cover-type').value = 'Softcover Doff';
     document.getElementById('bf-pages').value = 160;
     document.getElementById('bf-price').value = 85000;
     document.getElementById('bf-stock').value = 25;
@@ -254,6 +282,8 @@ function openEditBookModal(bookId) {
         customInput.value = rawSize;
     }
     toggleCustomBookSize('bf-size-select', 'bf-custom-size-wrap');
+    document.getElementById('bf-paper-type').value = b.paper_type || 'Bookpaper Premium 55gr';
+    document.getElementById('bf-cover-type').value = b.cover_type || 'Softcover Doff';
     document.getElementById('bf-pages').value = b.page_count || 160;
     document.getElementById('bf-year').value = b.publish_year || new Date().getFullYear();
     document.getElementById('bf-price').value = b.price || 85000;
