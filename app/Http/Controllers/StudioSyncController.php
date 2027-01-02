@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Book;
 use App\Models\CoverProposal;
 use App\Models\ManuscriptProject;
 use App\Models\ProductionJob;
 use App\Models\ProjectLog;
 use App\Models\SocialPost;
+use App\Services\CmsConfigService;
 use App\Services\EditorialCalendarService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -244,8 +246,10 @@ class StudioSyncController extends Controller
                     'post_id' => $p->id,
                     'title' => $p->title,
                     'book_id' => $p->book_id,
+                    'book_slug' => $p->book?->slug,
+                    'book_url' => $p->book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $p->book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog'),
                     'book_title' => $p->book?->title,
-                    'book_author' => $p->book?->author,
+                    'book_author' => $p->book?->author_name,
                     'book_synopsis' => $p->book?->synopsis,
                     'carousel_style' => $p->carousel_style ?: 'quotes',
                     'scheduled_date' => $p->scheduled_date?->format('Y-m-d'),
@@ -357,8 +361,50 @@ class StudioSyncController extends Controller
                 ->where('status', 'pending_approval')
                 ->first();
 
+        // Opsional: daftarkan buku ke Katalog Buku langsung dari Studio Sync jika belum ada
+        $linkedBook = null;
+        if ($request->boolean('register_book') && $request->filled('book_title')) {
+            $bTitle = trim((string) $request->input('book_title'));
+            $bSlug = Str::slug($bTitle) ?: ('buku-' . time());
+            $linkedBook = Book::where('slug', $bSlug)->first();
+            if (!$linkedBook) {
+                $catCover = '/covers/sujud-yang-menuntun.jpg';
+                if ($existing && $existing->source_cover_path && file_exists($existing->source_cover_path)) {
+                    $coversDir = public_path('covers');
+                    if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
+                    $ext = strtolower(pathinfo($existing->source_cover_path, PATHINFO_EXTENSION) ?: 'jpg');
+                    $catFile = $bSlug . '.' . $ext;
+                    copy($existing->source_cover_path, $coversDir . DIRECTORY_SEPARATOR . $catFile);
+                    $catCover = '/covers/' . $catFile;
+                }
+                $cms = CmsConfigService::all();
+                $defaultWa = 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp', '6285340212420'))
+                    . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$bTitle}\"");
+                $linkedBook = Book::create([
+                    'slug' => $bSlug,
+                    'title' => $bTitle,
+                    'author_name' => trim((string) $request->input('book_author', 'Penulis Faqih Publishing')),
+                    'cover_image' => $catCover,
+                    'isbn' => trim((string) $request->input('book_isbn', 'Sementara Proses')) ?: 'Sementara Proses',
+                    'publishing_type' => 'ISBN',
+                    'book_size' => '14,8 x 21 cm',
+                    'paper_type' => 'Bookpaper Premium 55gr',
+                    'cover_type' => 'Softcover Doff',
+                    'page_count' => max(20, (int) $request->input('book_pages', 150)),
+                    'publish_year' => (int) date('Y'),
+                    'price' => max(10000, (int) $request->input('book_price', 75000)),
+                    'category' => trim((string) $request->input('book_category', 'Keislaman & Refleksi')),
+                    'synopsis' => trim((string) $request->input('book_synopsis', "Buku \"{$bTitle}\" terbitan resmi CV. Faqih Karya Publishing.")),
+                    'whatsapp_buy_url' => $defaultWa,
+                    'is_new_release' => true,
+                    'stock_count' => 50,
+                ]);
+            }
+        }
+
         if ($existing) {
             $existing->update([
+                'book_id' => $linkedBook?->id ?? $existing->book_id,
                 'content_type' => $data['content_type'],
                 'pillar' => $data['pillar'],
                 'title' => $data['title'],
@@ -393,6 +439,8 @@ class StudioSyncController extends Controller
         return response()->json([
             'ok' => true,
             'post_id' => $post->id,
+            'book_id' => $post->book_id,
+            'book_url' => $post->book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $post->book->slug) : null,
             'status' => $post->status,
             'is_carousel' => $post->isCarousel(),
             'slides_count' => count($post->allMediaUrls()),

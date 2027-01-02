@@ -115,11 +115,15 @@ class EditorialCalendarTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $manuscript = UploadedFile::fake()->createWithContent('naskah_contoh.txt', 'Kutipan 1: Ilmu adalah cahaya.');
 
-        // 1. Admin unggah naskah buku baru untuk antrean Carousel 5 Slide
+        // 1. Admin unggah naskah buku baru untuk antrean Carousel 5 Slide (otomatis terdaftar di katalog)
         $this->actingAs($admin)
             ->post(route('admin.editorial.carousel.store'), [
                 'book_title' => 'Jejak Aksara di Langit Palu',
                 'book_author' => 'Habil Zakiyyurajul',
+                'auto_register_catalog' => 1,
+                'book_price' => 89000,
+                'book_category' => 'Keislaman & Refleksi',
+                'book_pages' => 210,
                 'carousel_style' => 'quotes',
                 'platform' => 'both',
                 'manuscript' => $manuscript,
@@ -127,15 +131,18 @@ class EditorialCalendarTest extends TestCase
             ->assertRedirect(route('admin.dashboard') . '#editorial-calendar');
 
         $post = SocialPost::where('carousel_status', 'queued_for_design')->firstOrFail();
+        $this->assertNotNull($post->book_id);
+        $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', $post->caption);
         $this->assertNotNull($post->source_manuscript_path);
         $this->assertFileExists($post->source_manuscript_path);
 
-        // 2. Studio Sync API melihat antrean carousel_requests
+        // 2. Studio Sync API melihat antrean carousel_requests beserta direct book_url
         $slotsResp = $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
             ->getJson('/api/studio-sync/editorial-slots?days=7')
             ->assertOk();
         $this->assertCount(1, $slotsResp->json('carousel_requests'));
         $this->assertTrue($slotsResp->json('carousel_requests.0.has_manuscript'));
+        $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', (string) $slotsResp->json('carousel_requests.0.book_url'));
 
         // 3. Studio Sync API mengunggah 5 slide carousel ke post_id tersebut
         $slides = [

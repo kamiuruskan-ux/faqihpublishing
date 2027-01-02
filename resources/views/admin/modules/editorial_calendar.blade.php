@@ -458,8 +458,8 @@
                 <select name="book_id" id="carousel-book-select" onchange="fillCarouselBookMeta(this)" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
                     <option value="">— Buku Baru / Belum Tersedia di Katalog —</option>
                     @foreach($books as $b)
-                        <option value="{{ $b->id }}" data-title="{{ $b->title }}" data-author="{{ $b->author }}">
-                            {{ $b->title }} — {{ $b->author }}
+                        <option value="{{ $b->id }}" data-title="{{ $b->title }}" data-author="{{ $b->author_name }}">
+                            {{ $b->title }} — {{ $b->author_name }}
                         </option>
                     @endforeach
                 </select>
@@ -493,6 +493,42 @@
                 <div>
                     <label class="text-xs font-bold text-navy-900">Jadwal Tayang (WITA)</label>
                     <input type="datetime-local" name="scheduled_at" value="{{ now()->setTimezone($tz)->next(\Carbon\Carbon::WEDNESDAY)->setTime(8, 0)->format('Y-m-d\TH:i') }}" class="mt-1 w-full rounded-xl border border-ivory-200 px-3 py-2.5 text-xs">
+                </div>
+            </div>
+
+            <!-- Pendaftaran Otomatis ke Katalog Buku (untuk buku baru yang belum ada di katalog) -->
+            <div id="carousel-catalog-fields" class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="auto_register_catalog" value="1" checked class="rounded border-emerald-400 text-navy-900">
+                    <span class="text-xs font-bold text-navy-900">Daftarkan buku ini secara otomatis ke Katalog Buku website (agar link langsung mengarah ke halaman buku)</span>
+                </label>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Harga (Rp)</label>
+                        <input type="number" name="book_price" value="85000" min="10000" step="1000" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Kategori</label>
+                        <select name="book_category" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                            <option value="Keislaman & Refleksi">Keislaman &amp; Refleksi</option>
+                            <option value="Fiksi & Sastra">Fiksi &amp; Sastra</option>
+                            <option value="Akademik & Referensi">Akademik &amp; Referensi</option>
+                            <option value="Pengembangan Diri">Pengembangan Diri</option>
+                            <option value="Pendidikan & Ajar">Pendidikan &amp; Ajar</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Jml. Halaman</label>
+                        <input type="number" name="book_pages" value="150" min="20" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">ISBN (Opsional)</label>
+                        <input type="text" name="book_isbn" placeholder="Sementara Proses" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[11px] font-semibold text-slate-700">Sinopsis Singkat untuk Halaman Katalog (Opsional)</label>
+                    <textarea name="book_synopsis" rows="2" placeholder="Ringkasan singkat isi buku untuk ditampilkan di halaman katalog..." class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-3 py-2 text-xs"></textarea>
                 </div>
             </div>
 
@@ -689,6 +725,11 @@ function copyEditorialPreviewCaption() {
 
 function fillCarouselBookMeta(sel) {
     const opt = sel.options[sel.selectedIndex];
+    const catBox = document.getElementById('carousel-catalog-fields');
+    if (catBox) {
+        if (sel.value) catBox.classList.add('hidden');
+        else catBox.classList.remove('hidden');
+    }
     if (!opt) return;
     const t = opt.getAttribute('data-title') || '';
     const a = opt.getAttribute('data-author') || '';

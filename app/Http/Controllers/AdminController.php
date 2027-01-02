@@ -2030,6 +2030,12 @@ class AdminController extends Controller
             'book_id' => 'nullable|integer|exists:books,id',
             'book_title' => 'nullable|string|max:200',
             'book_author' => 'nullable|string|max:160',
+            'auto_register_catalog' => 'nullable|boolean',
+            'book_category' => 'nullable|string|max:80',
+            'book_price' => 'nullable|integer|min:10000',
+            'book_pages' => 'nullable|integer|min:20',
+            'book_isbn' => 'nullable|string|max:60',
+            'book_synopsis' => 'nullable|string|max:3000',
             'carousel_style' => 'required|in:quotes,takeaways',
             'platform' => 'required|in:instagram,facebook,both',
             'scheduled_at' => 'nullable|date',
@@ -2042,7 +2048,7 @@ class AdminController extends Controller
 
         $book = !empty($data['book_id']) ? Book::find($data['book_id']) : null;
         $bookTitle = trim((string) (($data['book_title'] ?? '') ?: ($book?->title ?? '')));
-        $bookAuthor = trim((string) (($data['book_author'] ?? '') ?: ($book?->author ?? '')));
+        $bookAuthor = trim((string) (($data['book_author'] ?? '') ?: ($book?->author_name ?? '')));
 
         if ($bookTitle === '') {
             return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
@@ -2076,6 +2082,7 @@ class AdminController extends Controller
         // Simpan cover yang diunggah (atau gunakan cover buku katalog yang sudah ada di website)
         $coverPath = null;
         $coverUrl = null;
+        $catalogCoverRel = null;
         if ($request->hasFile('cover')) {
             $dir = public_path('promo-media');
             if (!is_dir($dir)) mkdir($dir, 0755, true);
@@ -2085,12 +2092,61 @@ class AdminController extends Controller
             $request->file('cover')->move($dir, $fname);
             $coverPath = $dir . DIRECTORY_SEPARATOR . $fname;
             $coverUrl = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+
+            // Salin juga ke public/covers/ bila akan didaftarkan ke Katalog Buku
+            $coversDir = public_path('covers');
+            if (!is_dir($coversDir)) mkdir($coversDir, 0755, true);
+            $catName = Str::slug($bookTitle) . '.' . $ext;
+            if (file_exists($coversDir . DIRECTORY_SEPARATOR . $catName)) {
+                $catName = Str::slug($bookTitle) . '-' . time() . '.' . $ext;
+            }
+            copy($coverPath, $coversDir . DIRECTORY_SEPARATOR . $catName);
+            $catalogCoverRel = '/covers/' . $catName;
         } elseif ($book && !empty($book->cover_image)) {
             $ci = (string) $book->cover_image;
             $coverUrl = str_starts_with($ci, 'http') ? $ci : (rtrim((string) config('app.url'), '/') . '/' . ltrim($ci, '/'));
             $localCand = public_path(ltrim($ci, '/'));
             if (file_exists($localCand)) {
                 $coverPath = $localCand;
+            }
+        }
+
+        // Daftarkan buku baru secara otomatis ke Katalog Buku website bila belum terdaftar
+        $autoRegistered = false;
+        if (!$book && $request->boolean('auto_register_catalog', true)) {
+            $existingBySlug = Book::where('slug', Str::slug($bookTitle))->first();
+            if ($existingBySlug) {
+                $book = $existingBySlug;
+            } else {
+                $slug = Str::slug($bookTitle) ?: ('buku-' . time());
+                if (Book::where('slug', $slug)->exists()) {
+                    $slug .= '-' . time();
+                }
+                $cms = CmsConfigService::all();
+                $defaultWa = 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp', '6285340212420'))
+                    . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$bookTitle}\"");
+
+                $book = Book::create([
+                    'slug' => $slug,
+                    'title' => $bookTitle,
+                    'author_name' => $bookAuthor ?: 'Penulis Faqih Publishing',
+                    'cover_image' => $catalogCoverRel ?: '/covers/sujud-yang-menuntun.jpg',
+                    'isbn' => trim((string) ($data['book_isbn'] ?? '')) ?: 'Sementara Proses',
+                    'publishing_type' => 'ISBN',
+                    'book_size' => '14,8 x 21 cm',
+                    'paper_type' => 'Bookpaper Premium 55gr',
+                    'cover_type' => 'Softcover Doff',
+                    'page_count' => (int) ($data['book_pages'] ?? 150),
+                    'publish_year' => (int) date('Y'),
+                    'price' => (int) ($data['book_price'] ?? 75000),
+                    'category' => trim((string) ($data['book_category'] ?? '')) ?: 'Keislaman & Refleksi',
+                    'synopsis' => trim((string) ($data['book_synopsis'] ?? ''))
+                        ?: "Buku \"{$bookTitle}\"" . ($bookAuthor ? " karya {$bookAuthor}" : '') . ' terbitan resmi CV. Faqih Karya Publishing. Tersedia untuk pemesanan langsung melalui katalog resmi website.',
+                    'whatsapp_buy_url' => $defaultWa,
+                    'is_new_release' => true,
+                    'stock_count' => 50,
+                ]);
+                $autoRegistered = true;
             }
         }
 
@@ -2114,7 +2170,7 @@ class AdminController extends Controller
         $catalogLink = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');
         $defaultCaption = "📚 {$styleLabel} dari Buku \"{$bookTitle}\"" . ($bookAuthor ? "\n✍️ Karya: {$bookAuthor}" : '') . "\n\n"
             . "Geser slide untuk menyimak petikan inspiratif dari dalam buku ini. Simpan postingan ini agar bisa dibaca ulang kapan saja!\n\n"
-            . "📖 Tertarik membaca selengkapnya? Miliki buku cetaknya melalui katalog resmi kami:\n"
+            . "📖 Tertarik membaca selengkapnya? Miliki buku cetaknya langsung di sini:\n"
             . "🌐 {$catalogLink}\n\n"
             . "#FaqihPublishing #SorotanLiterasi #KutipanBuku #RekomendasiBuku #PenerbitBukuIndonesia";
 
@@ -2143,9 +2199,10 @@ class AdminController extends Controller
             'created_by' => Auth::user()->name ?? 'Admin Redaksi',
         ]);
 
+        $catNotice = $autoRegistered ? " Buku otomatis didaftarkan ke Katalog ({$catalogLink})." : '';
         $msg = !empty($slideUrls)
-            ? "Carousel \"{$bookTitle}\" (" . count($slideUrls) . " slide) siap ditinjau di tab Menunggu Persetujuan."
-            : "Permintaan Carousel 5 Slide untuk \"{$bookTitle}\" berhasil masuk antrean Tim Kreatif Redaksi" . ($manuscriptPath ? ' (naskah terlampir).' : ' (tanpa file naskah, akan memakai sinopsis katalog).');
+            ? "Carousel \"{$bookTitle}\" (" . count($slideUrls) . " slide) siap ditinjau di tab Menunggu Persetujuan.{$catNotice}"
+            : "Permintaan Carousel 5 Slide untuk \"{$bookTitle}\" masuk antrean Tim Kreatif Redaksi" . ($manuscriptPath ? ' (naskah terlampir).' : '.') . $catNotice;
 
         return redirect()->to(route('admin.dashboard') . '#editorial-calendar')->with('success', $msg);
     }
