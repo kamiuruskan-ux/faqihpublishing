@@ -9,6 +9,7 @@ Route::prefix('studio-sync')->group(function () {
     Route::post('/jobs/{job}/claim', [StudioSyncController::class, 'claimJob'])->name('studio.sync.claim');
     Route::get('/manuscript/{project}', [StudioSyncController::class, 'downloadManuscript'])->name('studio.sync.manuscript');
     Route::get('/cover/{project}', [StudioSyncController::class, 'downloadCover'])->name('studio.sync.cover');
+    Route::get('/project-cover/{project}', [StudioSyncController::class, 'downloadProjectCover'])->name('studio.sync.project-cover');
     Route::post('/jobs/{job}/upload', [StudioSyncController::class, 'uploadJobResult'])->name('studio.sync.upload');
 
     // Kalender Konten Harian & Hari Besar Nasional/Islam (Mode Semi-Otomatis)

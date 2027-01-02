@@ -536,6 +536,25 @@
             </form>
         </div>
 
+        @php
+            $pendingPromoJob = \App\Models\ProductionJob::where('project_id', $project->id)
+                ->where('job_type', 'generate_promo_kit')
+                ->whereIn('status', ['queued', 'processing'])
+                ->latest('id')
+                ->first();
+            $carouselMedia = array_values(array_filter((array) ($pk['carousel_media_urls'] ?? [])));
+        @endphp
+
+        @if($pendingPromoJob)
+            <div class="rounded-2xl border border-gold-400/60 bg-gold-500/10 px-4 py-3 flex items-center gap-3 text-xs text-navy-900">
+                <span class="w-2.5 h-2.5 rounded-full bg-gold-500 animate-pulse shrink-0"></span>
+                <div>
+                    <strong class="font-bold">Sedang Disusun Tim Promosi &amp; Redaksi:</strong>
+                    Membaca isi naskah buku untuk menyusun caption kontekstual, skrip Reels, deskripsi marketplace, artikel blog, serta <strong>desain visual Carousel 6 Slide</strong>.
+                </div>
+            </div>
+        @endif
+
         @if($pk)
             <div class="flex flex-wrap gap-1.5 border-b border-ivory-200 pb-3 text-xs font-bold">
                 <button type="button" onclick="switchPromoTab('ig', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-navy-900 text-white">Instagram Feed</button>
@@ -558,6 +577,16 @@
                         <span class="text-xs font-bold text-navy-900">{{ $pCfg['label'] }}</span>
                         <button type="button" onclick="copyPromoBox('promo-text-{{ $pKey }}', this)" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-700 text-xs font-bold transition">Salin Teks</button>
                     </div>
+                    @if($pKey === 'carousel' && count($carouselMedia) > 0)
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                            @foreach($carouselMedia as $sIdx => $sUrl)
+                                <a href="{{ $sUrl }}" target="_blank" class="group block rounded-xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5] relative shadow-xs hover:ring-2 hover:ring-gold-500 transition">
+                                    <img src="{{ $sUrl }}" alt="Slide {{ $sIdx + 1 }}" class="w-full h-full object-cover">
+                                    <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-navy-900/80 text-white text-[10px] font-bold">Slide {{ $sIdx + 1 }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
                     <textarea id="promo-text-{{ $pKey }}" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pCfg['text'] }}</textarea>
                 </div>
             @endforeach
@@ -601,6 +630,9 @@
                     <div class="md:col-span-4">
                         <label class="block font-bold text-navy-900 mb-1">Visual yang Diposting</label>
                         <select name="image_kind" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-semibold">
+                            @if(count($carouselMedia) >= 2)
+                                <option value="carousel">Carousel {{ count($carouselMedia) }} Slide Kontekstual (IG Carousel &amp; FB Multi-Foto)</option>
+                            @endif
                             <option value="photo">Foto Studio Sampul (Direkomendasikan)</option>
                             <option value="mockup">Mockup 3D Katalog</option>
                             <option value="front">Desain Datar Sampul</option>

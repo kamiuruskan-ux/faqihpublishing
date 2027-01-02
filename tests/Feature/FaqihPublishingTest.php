@@ -427,11 +427,39 @@ class FaqihPublishingTest extends TestCase
         $this->actingAs($admin)->get('/admin/ekspor-mutasi-csv')->assertStatus(403);
         $this->actingAs($superAdmin)->get('/admin/ekspor-mutasi-csv')->assertOk();
 
-        // Agent 7: Kit Promosi & 1-Klik Terbitkan Artikel Blog
+        // Agent 7: Kit Promosi Kontekstual (Antrean Tim Promosi & Upload Studio Sync + 1-Klik Terbitkan Artikel Blog)
+        config(['faqih.studio_sync_token' => 'test-promo-bridge']);
         $project = ManuscriptProject::firstOrFail();
         $this->actingAs($admin)
             ->post("/admin/proyek/{$project->id}/promo-kit", ['price' => 89000])
             ->assertSessionHas('success');
+
+        $promoJob = \App\Models\ProductionJob::where('project_id', $project->id)
+            ->where('job_type', 'generate_promo_kit')
+            ->where('status', 'queued')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->withHeaders(['X-Studio-Token' => 'test-promo-bridge'])
+            ->postJson("/api/studio-sync/jobs/{$promoJob->id}/upload", [
+                'promo_kit_json' => json_encode([
+                    'price' => 89000,
+                    'ig_caption' => 'Caption kontekstual sesuai isi buku.',
+                    'reels_script' => 'Skrip Reels kontekstual.',
+                    'carousel_slides' => "Slide 1: Hook\nSlide 2: Kutipan asli",
+                    'wa_broadcast' => 'Broadcast WA personal.',
+                    'marketplace_desc' => 'Deskripsi Shopee/Tokopedia sesuai isi buku.',
+                    'blog_article' => [
+                        'title' => 'Ulasan Buku ' . $project->title,
+                        'category' => 'Rilis Buku',
+                        'excerpt' => 'Ringkasan mendalam sesuai isi buku.',
+                        'content' => 'Artikel bedah buku kontekstual.',
+                    ],
+                ]),
+                'summary_message' => 'Kit Promosi kontekstual selesai.',
+            ])
+            ->assertOk();
+
         $this->assertNotEmpty($project->fresh()->promo_kit['ig_caption'] ?? null);
         $this->assertNotEmpty($project->fresh()->promo_kit['marketplace_desc'] ?? null);
 

@@ -49,8 +49,15 @@ class StudioSyncController extends Controller
                         'edition' => $p->edition,
                         'publish_year' => $p->publish_year,
                         'isbn_code' => $p->isbn_code,
-                        'has_manuscript' => (bool) ($p->manuscript_docx_path && file_exists($p->manuscript_docx_path)),
+                        'has_manuscript' => (bool) (
+                            ($p->clean_docx_path && file_exists($p->clean_docx_path))
+                            || ($p->manuscript_docx_path && file_exists($p->manuscript_docx_path))
+                            || ($p->clean_pdf_path && file_exists($p->clean_pdf_path))
+                        ),
                         'manuscript_url' => route('studio.sync.manuscript', $p),
+                        'cover_url' => route('studio.sync.project-cover', $p),
+                        'actual_pages' => $p->actual_pages,
+                        'book_url' => rtrim((string) config('app.url'), '/') . '/buku/' . $p->slug,
                         'has_cover' => (bool) ($p->approved_cover_front_path && file_exists($p->approved_cover_front_path)),
                         'cover_url' => route('studio.sync.cover', $p),
                     ] : null,
@@ -71,6 +78,7 @@ class StudioSyncController extends Controller
                 'render_mockup' => 'pembuatan Mockup 3D Katalog & Foto Studio dari cover final',
                 'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
                 'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
+                'generate_promo_kit' => 'penyusunan Kit Promosi kontekstual & desain Carousel 6 Slide sesuai isi buku',
                 default => 'tahap produksi pracetak',
             };
             ProjectLog::create([
@@ -86,8 +94,37 @@ class StudioSyncController extends Controller
     public function downloadManuscript(Request $request, ManuscriptProject $project)
     {
         $this->authorizeBridge($request);
-        abort_unless($project->manuscript_docx_path && file_exists($project->manuscript_docx_path), 404);
-        return response()->download($project->manuscript_docx_path);
+        $path = null;
+        foreach ([$project->clean_docx_path, $project->manuscript_docx_path, $project->clean_pdf_path] as $cand) {
+            if ($cand && file_exists($cand)) {
+                $path = $cand;
+                break;
+            }
+        }
+        abort_unless($path, 404);
+        return response()->download($path);
+    }
+
+    public function downloadProjectCover(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeBridge($request);
+        $proposal = $project->proposals()->where('is_approved', true)->first()
+            ?? $project->proposals()->latest('id')->first();
+        $candidates = [
+            $proposal?->front_path,
+            $proposal?->mockup_photo_path,
+            $proposal?->mockup_path,
+            $project->approved_cover_front_path,
+        ];
+        $path = null;
+        foreach ($candidates as $c) {
+            if ($c && file_exists($c)) {
+                $path = $c;
+                break;
+            }
+        }
+        abort_unless($path, 404);
+        return response()->download($path);
     }
 
     public function downloadCover(Request $request, ManuscriptProject $project)
@@ -263,6 +300,37 @@ class StudioSyncController extends Controller
                 'action' => strtoupper($job->job_type) . '_SELESAI',
                 'message' => $request->input('summary_message', 'Berkas pracetak & tata letak berhasil diperbarui dan siap ditinjau.'),
             ]);
+        }
+
+        // 3. Terima Kit Promosi Kontekstual & Slide Visual Carousel 6 Slide (generate_promo_kit)
+        if ($request->filled('promo_kit_json')) {
+            $promoKit = json_decode((string) $request->input('promo_kit_json'), true);
+            if (is_array($promoKit)) {
+                $promoSlides = [];
+                $promoDir = public_path('promo-media');
+                if (!is_dir($promoDir)) mkdir($promoDir, 0755, true);
+                for ($i = 0; $i < 10; $i++) {
+                    if ($request->hasFile("carousel_slide_{$i}")) {
+                        $file = $request->file("carousel_slide_{$i}");
+                        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+                        if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) $ext = 'png';
+                        $fname = 'promo_' . Str::limit($project->slug, 40, '') . '_s' . ($i + 1) . '_' . Str::random(4) . '.' . $ext;
+                        $file->move($promoDir, $fname);
+                        $promoSlides[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
+                    }
+                }
+                if (!empty($promoSlides)) {
+                    $promoKit['carousel_media_urls'] = $promoSlides;
+                }
+                $promoKit['generated_at'] = now()->toDateTimeString();
+                $project->update(['promo_kit' => $promoKit]);
+                ProjectLog::create([
+                    'project_id' => $project->id,
+                    'actor' => 'Divisi Promosi & Publikasi',
+                    'action' => 'KIT_PROMOSI_SELESAI',
+                    'message' => 'Kit Promosi kontekstual (IG, Reels, WA, Marketplace, Blog)' . (!empty($promoSlides) ? ' beserta ' . count($promoSlides) . ' slide visual Carousel' : '') . ' telah siap digunakan.',
+                ]);
+            }
         }
 
         $finalStatus = $request->input('status', 'completed');

@@ -650,17 +650,29 @@ class AdminController extends Controller
     public function generatePromoKit(Request $request, ManuscriptProject $project)
     {
         $price = max(10000, (int) $request->input('price', 85000));
-        $kit = PromoKitService::generate($project, $price);
-        $project->update(['promo_kit' => $kit]);
+
+        // Kirim tugas ke antrean Tim Promosi & Redaksi (Antigravity) agar naskah dibaca utuh,
+        // caption/skrip/artikel ditulis 100% sesuai konteks buku, dan 6 slide Carousel visual didesain serasi!
+        ProductionJob::where('project_id', $project->id)
+            ->where('job_type', 'generate_promo_kit')
+            ->whereIn('status', ['queued', 'processing'])
+            ->update(['status' => 'cancelled', 'result_message' => 'Digantikan permintaan terbaru.']);
+
+        ProductionJob::create([
+            'project_id' => $project->id,
+            'job_type' => 'generate_promo_kit',
+            'status' => 'queued',
+            'payload' => ['price' => $price, 'requested_by' => Auth::user()->name],
+        ]);
 
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => Auth::user()->name,
-            'action' => 'KIT_PROMOSI_SIAP',
-            'message' => 'Kit Promosi & Konten Publikasi (IG, Reels/TikTok, Carousel, WA Broadcast, Deskripsi Marketplace & Draf Blog) telah disiapkan.',
+            'action' => 'ANTREAN_KIT_PROMOSI',
+            'message' => 'Permintaan penyusunan Kit Promosi kontekstual & Desain Carousel 6 Slide sesuai isi buku telah dikirim ke Tim Promosi & Redaksi.',
         ]);
 
-        return back()->with('success', 'Kit Promosi & Konten Publikasi lengkap berhasil disiapkan! Silakan salin atau terbitkan ke Blog Website.');
+        return back()->with('success', 'Permintaan Kit Promosi kontekstual & Desain Carousel 6 Slide telah dikirim ke Tim Promosi & Redaksi. Hasil akan muncul otomatis di halaman ini setelah selesai disusun sesuai isi buku.');
     }
 
     public function publishPromoArticle(ManuscriptProject $project)
@@ -702,15 +714,25 @@ class AdminController extends Controller
     {
         $data = $request->validate([
             'platform' => 'required|in:both,instagram,facebook',
-            'image_kind' => 'required|in:photo,mockup,front',
+            'image_kind' => 'required|in:photo,mockup,front,carousel',
             'caption' => 'required|string|max:2200',
             'scheduled_at' => 'nullable|date',
         ]);
 
-        try {
-            $imageUrl = SocialPublisherService::stagePublicPromoImage($project, $data['image_kind']);
-        } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+        $mediaUrls = null;
+        if ($data['image_kind'] === 'carousel') {
+            $carouselSlides = array_values(array_filter((array) ($project->promo_kit['carousel_media_urls'] ?? [])));
+            if (count($carouselSlides) < 2) {
+                return back()->with('error', 'Desain visual Carousel 6 Slide belum tersedia untuk proyek ini. Klik Perbarui Kit Promosi terlebih dahulu.');
+            }
+            $mediaUrls = $carouselSlides;
+            $imageUrl = $carouselSlides[0];
+        } else {
+            try {
+                $imageUrl = SocialPublisherService::stagePublicPromoImage($project, $data['image_kind']);
+            } catch (\Throwable $e) {
+                return back()->with('error', $e->getMessage());
+            }
         }
 
         $scheduledAt = !empty($data['scheduled_at']) ? \Carbon\Carbon::parse($data['scheduled_at']) : null;
@@ -721,6 +743,7 @@ class AdminController extends Controller
             'platform' => $data['platform'],
             'image_kind' => $data['image_kind'],
             'image_url' => $imageUrl,
+            'media_urls' => $mediaUrls,
             'caption' => $data['caption'],
             'status' => $isFuture ? 'scheduled' : 'pending',
             'scheduled_at' => $isFuture ? $scheduledAt : null,
