@@ -416,12 +416,27 @@
                         </select>
                         <input type="text" name="code" required value="{{ $project->isbn_code }}" placeholder="978-623-8912-45-2" class="col-span-2 px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-mono">
                     </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-navy-900 mb-1">Blurb / Sinopsis Sampul Belakang (Full-Wrap)</label>
+                        <textarea name="back_blurb" rows="4" placeholder="Tulis blurb atau sinopsis menarik yang akan dicetak di sampul belakang buku (otomatis tersimpan ke proyek & katalog)..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs leading-relaxed">{{ $project->synopsis }}</textarea>
+                    </div>
                     <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
                         <input type="checkbox" name="skip_rebuild" value="1" @checked(($hasReadyPdf ?? false) && !$hasManuscript) class="rounded border-ivory-300 text-emerald-600">
                         <span>Simpan kode saja tanpa rebuild layout Word (cocok untuk buku PDF siap terbit)</span>
                     </label>
                     <button class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
-                        {{ (($hasReadyPdf ?? false) && !$hasManuscript) ? 'Simpan Kode ISBN / QRCBN' : 'Pasang Kode ke Naskah & Barcode Sampul' }}
+                        {{ (($hasReadyPdf ?? false) && !$hasManuscript) ? 'Simpan Kode ISBN / QRCBN & Blurb' : 'Pasang Kode ke Naskah & Barcode Sampul' }}
+                    </button>
+                </form>
+
+                <!-- Render Ulang Khusus Sampul Belakang Full-Wrap dengan Blurb/Sinopsis -->
+                <form method="POST" action="{{ route('admin.project.fullwrap', $project) }}" class="mt-4 pt-4 border-t border-ivory-200 space-y-2.5">
+                    @csrf
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Sampul Belakang Full-Wrap</div>
+                    <input type="hidden" name="isbn_code" value="{{ $project->isbn_code }}">
+                    <textarea name="back_blurb" rows="3" required placeholder="Masukkan teks blurb / sinopsis untuk dicetak di sampul belakang..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50/60 text-xs leading-relaxed">{{ $project->synopsis }}</textarea>
+                    <button class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">
+                        Simpan Blurb &amp; Render Sampul Belakang Full-Wrap
                     </button>
                 </form>
             </div>
@@ -430,19 +445,60 @@
                 <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Publikasi Etalase</span>
                 <h3 class="font-display text-xl font-bold text-navy-900 mt-1">Rilis ke Katalog Buku Publik</h3>
                 <p class="text-xs text-slate-600 mt-1 mb-4">Otomatis menggunakan <strong>Mockup 3D Katalog</strong> dari sampul terpilih agar seragam dengan etalase Faqih Publishing.</p>
-                <form method="POST" action="{{ route('admin.project.publish', $project) }}" class="grid grid-cols-2 gap-3">
+                @php $pubBook = $project->book; @endphp
+                <form method="POST" action="{{ route('admin.project.publish', $project) }}" class="grid grid-cols-2 gap-3 text-xs">
                     @csrf
                     <div>
-                        <label class="block text-xs font-bold text-navy-900 mb-1">Harga Jual (Rp)</label>
-                        <input type="number" name="price" value="85000" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
+                        <label class="block font-bold text-navy-900 mb-1">Harga Normal (Rp) *</label>
+                        <input type="number" name="price" value="{{ $pubBook?->price ?? 85000 }}" min="10000" required class="w-full px-3 py-2 rounded-xl border border-ivory-200">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-navy-900 mb-1">Kategori</label>
-                        <input type="text" name="category" value="{{ $project->genre === 'academic' ? 'Akademik & Hukum' : 'Fiksi & Sastra' }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200 text-xs">
+                        <label class="block font-bold text-navy-900 mb-1">Harga Promo / PO (Opsional)</label>
+                        <input type="number" name="discount_price" value="{{ $pubBook?->discount_price }}" min="10000" placeholder="Otomatis -Rp10rb" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Kategori *</label>
+                        <input type="text" name="category" value="{{ $pubBook?->category ?? ($project->genre === 'academic' ? 'Akademik & Hukum' : 'Fiksi & Sastra') }}" required class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Tebal (Halaman)</label>
+                        <input type="number" name="page_count" min="1" value="{{ $pubBook?->page_count ?? ($project->actual_pages ?: $project->estimated_pages) }}" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block font-bold text-navy-900 mb-1">Ukuran Buku</label>
+                        <input type="text" name="book_size" value="{{ $pubBook?->book_size ?? $project->displayBookSize() }}" placeholder="Contoh: 15×15 cm atau A5 (14,8 × 21 cm)" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Jenis Kertas</label>
+                        <input type="text" name="paper_type" list="pub-paper-presets" value="{{ $pubBook?->paper_type ?? 'Bookpaper Premium 55gr' }}" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                        <datalist id="pub-paper-presets">
+                            <option value="Bookpaper Premium 55gr"></option>
+                            <option value="Bookpaper 70gr"></option>
+                            <option value="HVS 70gr"></option>
+                            <option value="HVS 80gr"></option>
+                            <option value="Art Paper 120gr Full Color"></option>
+                            <option value="Art Paper 150gr Full Color"></option>
+                            <option value="Ivory 260gr (Boardbook)"></option>
+                        </datalist>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Jenis Sampul</label>
+                        <input type="text" name="cover_type" list="pub-cover-presets" value="{{ $pubBook?->cover_type ?? 'Softcover Doff' }}" class="w-full px-3 py-2 rounded-xl border border-ivory-200">
+                        <datalist id="pub-cover-presets">
+                            <option value="Softcover Doff"></option>
+                            <option value="Softcover Glossy"></option>
+                            <option value="Hardcover Doff"></option>
+                            <option value="Hardcover Glossy"></option>
+                            <option value="Boardbook Hardcover"></option>
+                        </datalist>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block font-bold text-navy-900 mb-1">Sinopsis Katalog (Opsional)</label>
+                        <textarea name="synopsis" rows="2" placeholder="Sinopsis singkat yang tampil di halaman buku..." class="w-full px-3 py-2 rounded-xl border border-ivory-200">{{ $pubBook?->synopsis ?: $project->notes }}</textarea>
                     </div>
                     <div class="col-span-2">
                         <button class="w-full py-3 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition">
-                            🚀 Rilis Buku ke Katalog Online
+                            🚀 {{ $pubBook ? 'Perbarui Spesifikasi & Katalog Online' : 'Rilis Buku ke Katalog Online' }}
                         </button>
                     </div>
                 </form>

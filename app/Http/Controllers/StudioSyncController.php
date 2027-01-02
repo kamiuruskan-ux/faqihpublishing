@@ -50,6 +50,7 @@ class StudioSyncController extends Controller
                         'edition' => $p->edition,
                         'publish_year' => $p->publish_year,
                         'isbn_code' => $p->isbn_code,
+                        'synopsis' => $p->synopsis,
                         'has_manuscript' => (bool) (
                             ($p->clean_docx_path && file_exists($p->clean_docx_path))
                             || ($p->manuscript_docx_path && file_exists($p->manuscript_docx_path))
@@ -79,6 +80,7 @@ class StudioSyncController extends Controller
                 'render_mockup' => 'pembuatan Mockup 3D Katalog & Foto Studio dari cover final',
                 'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
                 'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
+                'rebuild_fullwrap' => 'pembuatan Sampul Belakang Full-Wrap & pemasangan blurb/sinopsis',
                 'generate_promo_kit' => 'penyusunan Kit Promosi kontekstual & desain Carousel 6 Slide sesuai isi buku',
                 'revise_promo_slide' => 'revisi 1 slide Carousel promosi sesuai catatan redaksi',
                 default => 'tahap produksi pracetak',

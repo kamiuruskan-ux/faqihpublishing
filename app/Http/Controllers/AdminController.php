@@ -100,7 +100,7 @@ class AdminController extends Controller
 
     public function showProject(ManuscriptProject $project)
     {
-        $project->load(['proposals', 'logs', 'messages', 'package', 'printOrders', 'manualInvoices', 'socialPosts']);
+        $project->load(['proposals', 'logs', 'messages', 'package', 'printOrders', 'manualInvoices', 'socialPosts', 'book']);
 
         // Tandai pesan dari penulis sebagai sudah dibaca oleh Admin
         ProjectMessage::where('project_id', $project->id)
@@ -1438,10 +1438,18 @@ class AdminController extends Controller
         $data = $request->validate([
             'type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
             'code' => 'required|string|max:50',
+            'back_blurb' => 'nullable|string|max:3000',
             'skip_rebuild' => 'nullable|boolean',
         ]);
 
         $code = trim($data['code']);
+        $backBlurb = trim((string) ($data['back_blurb'] ?? ''));
+        if ($backBlurb !== '') {
+            $project->update(['synopsis' => $backBlurb]);
+            Book::where('project_id', $project->id)
+                ->orWhere('slug', $project->slug)
+                ->update(['synopsis' => $backBlurb]);
+        }
         $hasManuscript = (bool) ($project->manuscript_docx_path && file_exists($project->manuscript_docx_path));
         $hasReadyPdf = (bool) ($project->clean_pdf_path && file_exists($project->clean_pdf_path));
 
@@ -1484,11 +1492,56 @@ class AdminController extends Controller
         }
     }
 
+    public function rebuildFullwrapCover(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'back_blurb' => 'required|string|min:20|max:3000',
+            'isbn_code' => 'nullable|string|max:50',
+        ]);
+
+        $blurb = trim($data['back_blurb']);
+        $updates = ['synopsis' => $blurb];
+        if (!empty($data['isbn_code'])) {
+            $updates['isbn_code'] = trim($data['isbn_code']);
+        }
+        $project->update($updates);
+
+        Book::where('project_id', $project->id)
+            ->orWhere('slug', $project->slug)
+            ->update(['synopsis' => $blurb]);
+
+        ProductionJob::create([
+            'project_id' => $project->id,
+            'job_type' => 'rebuild_fullwrap',
+            'status' => 'queued',
+            'payload' => [
+                'back_blurb' => $blurb,
+                'isbn_code' => $project->fresh()->isbn_code,
+                'requested_by' => Auth::user()->name,
+            ],
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'ANTREAN_SAMPUL_BELAKANG',
+            'message' => 'Blurb / sinopsis sampul belakang disimpan dan permintaan render Sampul Belakang Full-Wrap telah dikirim ke Tim Desain & Pracetak.',
+        ]);
+
+        return back()->with('success', 'Blurb / sinopsis sampul belakang berhasil disimpan dan tugas render Sampul Belakang Full-Wrap telah dikirim ke antrean Tim Pracetak.');
+    }
+
     public function publishToCatalog(Request $request, ManuscriptProject $project)
     {
         $data = $request->validate([
-            'price' => 'required|integer|min:15000',
+            'price' => 'required|integer|min:10000',
+            'discount_price' => 'nullable|integer|min:10000',
             'category' => 'required|string|max:80',
+            'page_count' => 'nullable|integer|min:1',
+            'book_size' => 'nullable|string|max:60',
+            'paper_type' => 'nullable|string|max:120',
+            'cover_type' => 'nullable|string|max:120',
+            'synopsis' => 'nullable|string|max:5000',
         ]);
 
         $approvedProposal = $project->proposals()->where('is_approved', true)->first();
@@ -1505,6 +1558,18 @@ class AdminController extends Controller
             $coverUrl = '/covers/' . $destName;
         }
 
+        $resolvedBookSize = trim((string) ($data['book_size'] ?? '')) ?: $project->displayBookSize();
+        $resolvedPaperType = trim((string) ($data['paper_type'] ?? '')) ?: 'Bookpaper Premium 55gr';
+        $resolvedCoverType = trim((string) ($data['cover_type'] ?? '')) ?: 'Softcover Doff';
+        $resolvedPages = !empty($data['page_count'])
+            ? (int) $data['page_count']
+            : ($project->actual_pages ?: $project->estimated_pages);
+        $resolvedDiscount = array_key_exists('discount_price', $data) && $data['discount_price'] !== null
+            ? (int) $data['discount_price']
+            : max(15000, $data['price'] - 10000);
+        $resolvedSynopsis = trim((string) ($data['synopsis'] ?? ''))
+            ?: ($project->notes ?: "Buku terbitan resmi CV. Faqih Karya Publishing karya {$project->author_name}.");
+
         Book::updateOrCreate(['slug' => $project->slug], [
             'project_id' => $project->id,
             'user_id' => $project->user_id,
@@ -1513,20 +1578,24 @@ class AdminController extends Controller
             'cover_image' => $coverUrl,
             'isbn' => $project->isbn_code ?: 'Sementara Proses',
             'publishing_type' => $project->publishing_type,
-            'book_size' => $project->displayBookSize(),
-            'page_count' => $project->actual_pages ?: $project->estimated_pages,
+            'book_size' => $resolvedBookSize,
+            'paper_type' => $resolvedPaperType,
+            'cover_type' => $resolvedCoverType,
+            'page_count' => $resolvedPages,
             'publish_year' => (int) $project->publish_year,
             'price' => $data['price'],
-            'discount_price' => max(15000, $data['price'] - 10000),
+            'discount_price' => $resolvedDiscount,
             'category' => $data['category'],
-            'synopsis' => $project->notes ?: "Buku terbitan resmi CV. Faqih Karya Publishing karya {$project->author_name}.",
+            'synopsis' => $resolvedSynopsis,
             'shopee_url' => $project->shopee_link,
             'tokopedia_url' => $project->tokopedia_link,
             'whatsapp_buy_url' => 'https://wa.me/' . config('faqih.whatsapp') . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$project->title}\""),
             'is_new_release' => true,
         ]);
 
-        $project->update(['status' => 'TERBIT']);
+        $projPatch = ['status' => 'TERBIT'];
+        if (!empty($data['page_count'])) $projPatch['actual_pages'] = (int) $data['page_count'];
+        $project->update($projPatch);
 
         ProjectLog::create([
             'project_id' => $project->id,
@@ -1656,6 +1725,8 @@ class AdminController extends Controller
             'isbn' => 'nullable|string|max:60',
             'book_size' => 'required|string|max:60',
             'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
+            'paper_type' => 'nullable|string|max:120',
+            'cover_type' => 'nullable|string|max:120',
             'page_count' => 'required|integer|min:20',
             'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
@@ -1703,6 +1774,8 @@ class AdminController extends Controller
             'publishing_type' => $data['publishing_type'] ?? 'ISBN',
             'isbn' => ($data['isbn'] ?? null) ?: 'Sementara Proses',
             'book_size' => $resolvedBookSize,
+            'paper_type' => trim((string) ($data['paper_type'] ?? '')) ?: 'Bookpaper Premium 55gr',
+            'cover_type' => trim((string) ($data['cover_type'] ?? '')) ?: 'Softcover Doff',
             'page_count' => $data['page_count'],
             'publish_year' => $data['publish_year'] ?? (int) date('Y'),
             'price' => $data['price'],
@@ -1732,6 +1805,8 @@ class AdminController extends Controller
             'isbn' => 'nullable|string|max:60',
             'book_size' => 'nullable|string|max:60',
             'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
+            'paper_type' => 'nullable|string|max:120',
+            'cover_type' => 'nullable|string|max:120',
             'page_count' => 'nullable|integer|min:1',
             'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
@@ -1759,6 +1834,8 @@ class AdminController extends Controller
             'publishing_type' => $data['publishing_type'] ?? $book->publishing_type,
             'isbn' => ($data['isbn'] ?? null) ?: $book->isbn,
             'book_size' => $resolvedUpdateSize,
+            'paper_type' => trim((string) ($data['paper_type'] ?? '')) ?: $book->paper_type,
+            'cover_type' => trim((string) ($data['cover_type'] ?? '')) ?: $book->cover_type,
             'page_count' => $data['page_count'] ?? $book->page_count,
             'publish_year' => $data['publish_year'] ?? $book->publish_year,
             'price' => $data['price'],

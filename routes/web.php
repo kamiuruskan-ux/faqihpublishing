@@ -73,6 +73,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/verifikasi-bayar', [AdminController::class, 'verifyProjectPayment'])->name('project.verify-payment');
         Route::post('/proyek/{project}/tolak-bayar', [AdminController::class, 'rejectProjectPayment'])->name('project.reject-payment');
         Route::post('/proyek/{project}/inject-isbn', [AdminController::class, 'injectIsbn'])->name('project.inject-isbn');
+        Route::post('/proyek/{project}/fullwrap-cover', [AdminController::class, 'rebuildFullwrapCover'])->name('project.fullwrap');
         Route::post('/proyek/{project}/publish', [AdminController::class, 'publishToCatalog'])->name('project.publish');
         Route::post('/proyek/{project}/promo-kit', [AdminController::class, 'generatePromoKit'])->name('project.promo-kit');
         Route::post('/proyek/{project}/promo-kit/simpan', [AdminController::class, 'updatePromoKit'])->name('project.promo-kit.update');
