@@ -6,7 +6,9 @@
 
 @section('content')
 @php
-    $effectivePrice = (int) ($book->discount_price ?? $book->price);
+    $effectivePrice = $book->effectivePrice();
+    $showStrikePrice = ($book->is_preorder && $book->preorder_price && $book->preorder_price < $book->price)
+        || (!$book->is_preorder && $book->discount_price && $book->discount_price < $book->price);
     $bankAccounts = $cms['officialBankAccounts'] ?? [];
 @endphp
 
@@ -21,6 +23,9 @@
                 <div>
                     <div class="flex items-center gap-2 flex-wrap mb-3">
                         <span class="inline-block px-3 py-1 rounded-full bg-gold-500/15 text-gold-600 text-xs font-bold">{{ $book->category }}</span>
+                        @if($book->is_preorder)
+                            <span class="inline-block px-3 py-1 rounded-full bg-amber-500 text-navy-950 text-xs font-extrabold uppercase tracking-wider">Open Pre-Order</span>
+                        @endif
                         @if($book->is_best_seller)
                             <span class="inline-block px-3 py-1 rounded-full bg-navy-900 text-gold-400 text-xs font-bold">Best Seller</span>
                         @endif
@@ -28,17 +33,38 @@
                     <h1 class="font-display text-3xl sm:text-4xl font-bold text-navy-900">{{ $book->title }}</h1>
                     <p class="text-slate-600 font-semibold mt-2">Penulis: {{ $book->author_name }}</p>
 
-                    <div class="mt-5 flex items-baseline gap-3">
+                    <div class="mt-5 flex flex-wrap items-baseline gap-3">
                         <span class="font-display text-3xl font-extrabold text-navy-900">Rp {{ number_format($effectivePrice, 0, ',', '.') }}</span>
-                        @if($book->discount_price)
-                            <span class="text-sm line-through text-slate-400">Rp {{ number_format($book->price, 0, ',', '.') }}</span>
+                        @if($showStrikePrice)
+                            <span class="text-sm line-through text-slate-400">Harga Normal: Rp {{ number_format($book->price, 0, ',', '.') }}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                                Hemat Rp {{ number_format($book->price - $effectivePrice, 0, ',', '.') }}
+                            </span>
                         @endif
                     </div>
 
-                    <div class="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                        <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">{{ $book->publishing_type ?: 'ISBN' }}</span><strong class="text-navy-900">{{ $book->isbn }}</strong></div>
-                        <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Ukuran</span><strong class="text-navy-900">{{ $book->book_size }}</strong></div>
-                        <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Tebal</span><strong class="text-navy-900">{{ $book->page_count }} halaman</strong></div>
+                    @if($book->is_preorder)
+                        <div class="mt-4 rounded-2xl border border-amber-300 bg-amber-50/80 p-4 text-xs space-y-1">
+                            <div class="font-extrabold text-amber-900 uppercase tracking-wider">Informasi Pre-Order</div>
+                            <p class="text-amber-900/90 leading-relaxed">
+                                {{ $book->preorder_note ?: 'Buku ini sedang dalam masa Pre-Order eksklusif dengan harga khusus lebih hemat dari harga normal.' }}
+                            </p>
+                            @if($book->preorder_end_date)
+                                <div class="text-[11px] font-bold text-amber-800 pt-0.5">Batas Pre-Order: {{ $book->preorder_end_date->format('d M Y') }}</div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="mt-6">
+                        <h3 class="font-bold text-xs uppercase tracking-wider text-slate-500 mb-2.5">Spesifikasi Buku</h3>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">{{ $book->publishing_type ?: 'ISBN' }}</span><strong class="text-navy-900">{{ $book->isbn }}</strong></div>
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Ukuran</span><strong class="text-navy-900">{{ $book->book_size }}</strong></div>
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Tebal</span><strong class="text-navy-900">{{ $book->page_count }} halaman</strong></div>
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Jenis Kertas</span><strong class="text-navy-900">{{ $book->paper_type ?: 'Bookpaper Premium 55gr' }}</strong></div>
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Jenis Sampul</span><strong class="text-navy-900">{{ $book->cover_type ?: 'Softcover Doff' }}</strong></div>
+                            <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Tahun Terbit</span><strong class="text-navy-900">{{ $book->publish_year }}</strong></div>
+                        </div>
                     </div>
 
                     <div class="mt-6">
@@ -53,7 +79,7 @@
                         @if($book->direct_buy_available ?? true)
                             <button type="button" onclick="document.getElementById('modal-direct-order').classList.remove('hidden')" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold text-sm shadow-md transition">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
-                                Pesan Langsung dari Website
+                                {{ $book->is_preorder ? 'Pesan Pre-Order Sekarang' : 'Pesan Langsung dari Website' }}
                             </button>
                         @endif
                         <a href="{{ $book->whatsapp_buy_url ?: 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp')) }}" target="_blank" class="px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">

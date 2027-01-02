@@ -114,7 +114,7 @@ class PublicController extends Controller
             'Ambil di Kantor Redaksi Palu' => 0,
         ];
         $shippingCost = $shippingRates[$data['courier']] ?? 22000;
-        $unitPrice = (int) ($book->discount_price ?: $book->price);
+        $unitPrice = $book->effectivePrice();
         $subtotal = $unitPrice * $data['quantity'];
         $totalAmount = $subtotal + $shippingCost;
 

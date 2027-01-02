@@ -556,6 +556,35 @@
                         <label class="text-[11px] font-semibold text-slate-700">Ukuran Buku Custom</label>
                         <input type="text" name="custom_book_size" id="carousel-custom-size-input" maxlength="60" placeholder="Contoh: 14 × 20 cm (B6) atau 17,6 × 25 cm (B5)" class="mt-1 w-full rounded-xl border border-gold-400 bg-white px-3 py-2 text-xs">
                     </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Jenis Kertas</label>
+                        <input type="text" name="paper_type" value="Bookpaper Premium 55gr" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                    <div class="col-span-1 sm:col-span-2">
+                        <label class="text-[11px] font-semibold text-slate-700">Jenis Sampul</label>
+                        <input type="text" name="cover_type" value="Softcover Doff" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                </div>
+                <!-- Opsi Pre-Order (Harga Normal vs Harga Pre-Order & Keterangan PO) -->
+                <div class="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 space-y-2.5">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" name="is_preorder" value="1" onchange="document.getElementById('carousel-po-box').classList.toggle('hidden', !this.checked)" class="rounded border-amber-400 text-navy-900">
+                        <span class="text-xs font-bold text-amber-950">Aktifkan Mode Pre-Order (Harga Normal vs Harga Pre-Order + Keterangan PO)</span>
+                    </label>
+                    <div id="carousel-po-box" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="text-[11px] font-semibold text-amber-900">Harga Pre-Order (Rp)</label>
+                            <input type="number" name="preorder_price" min="10000" step="1000" placeholder="Contoh: 69000" class="mt-1 w-full rounded-xl border border-amber-300 bg-white px-2.5 py-2 text-xs">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-semibold text-amber-900">Batas Tanggal PO</label>
+                            <input type="date" name="preorder_end_date" class="mt-1 w-full rounded-xl border border-amber-300 bg-white px-2.5 py-2 text-xs">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-semibold text-amber-900">Keterangan PO / Bonus</label>
+                            <input type="text" name="preorder_note" placeholder="Contoh: Bonus TTD Penulis & Pembatas Buku" class="mt-1 w-full rounded-xl border border-amber-300 bg-white px-2.5 py-2 text-xs">
+                        </div>
+                    </div>
                 </div>
                 <div>
                     <label class="text-[11px] font-semibold text-slate-700">Sinopsis Singkat untuk Halaman Katalog (Opsional — Otomatis dari Naskah)</label>

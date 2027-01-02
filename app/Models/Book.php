@@ -26,6 +26,9 @@ class Book extends Model
         'publish_year',
         'price',
         'discount_price',
+        'preorder_price',
+        'preorder_note',
+        'preorder_end_date',
         'category',
         'synopsis',
         'sample_chapter_text',
@@ -36,6 +39,7 @@ class Book extends Model
         'direct_buy_available',
         'is_best_seller',
         'is_new_release',
+        'is_preorder',
         'stock_count',
         'sold_count',
     ];
@@ -43,8 +47,18 @@ class Book extends Model
     protected $casts = [
         'is_best_seller' => 'boolean',
         'is_new_release' => 'boolean',
+        'is_preorder' => 'boolean',
+        'preorder_end_date' => 'date',
         'direct_buy_available' => 'boolean',
     ];
+
+    public function effectivePrice(): int
+    {
+        if ($this->is_preorder && $this->preorder_price) {
+            return (int) $this->preorder_price;
+        }
+        return (int) ($this->discount_price ?: $this->price);
+    }
 
     public function project()
     {

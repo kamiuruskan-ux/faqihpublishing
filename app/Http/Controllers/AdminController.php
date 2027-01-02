@@ -660,9 +660,25 @@ class AdminController extends Controller
     public function generatePromoKit(Request $request, ManuscriptProject $project)
     {
         $price = max(10000, (int) $request->input('price', 85000));
+        $isPreorder = $request->boolean('is_preorder');
+        $preorderPrice = $isPreorder && $request->filled('preorder_price')
+            ? max(10000, (int) $request->input('preorder_price'))
+            : null;
+        $preorderNote = trim((string) $request->input('preorder_note', ''));
+        $preorderEndDate = $request->filled('preorder_end_date') ? (string) $request->input('preorder_end_date') : null;
 
-        // Kirim tugas ke antrean Tim Promosi & Redaksi (Antigravity) agar naskah dibaca utuh,
-        // caption/skrip/artikel ditulis 100% sesuai konteks buku, dan 6 slide Carousel visual didesain serasi!
+        // Sinkronkan status Pre-Order ke Katalog Buku bila proyek ini sudah terbit di katalog
+        $catalogBook = Book::where('project_id', $project->id)->orWhere('slug', $project->slug)->first();
+        if ($catalogBook) {
+            $catalogBook->update([
+                'price' => $price,
+                'is_preorder' => $isPreorder,
+                'preorder_price' => $preorderPrice,
+                'preorder_note' => $preorderNote ?: $catalogBook->preorder_note,
+                'preorder_end_date' => $preorderEndDate ?: $catalogBook->preorder_end_date,
+            ]);
+        }
+
         ProductionJob::where('project_id', $project->id)
             ->where('job_type', 'generate_promo_kit')
             ->whereIn('status', ['queued', 'processing'])
@@ -672,17 +688,25 @@ class AdminController extends Controller
             'project_id' => $project->id,
             'job_type' => 'generate_promo_kit',
             'status' => 'queued',
-            'payload' => ['price' => $price, 'requested_by' => Auth::user()->name],
+            'payload' => [
+                'price' => $price,
+                'is_preorder' => $isPreorder,
+                'preorder_price' => $preorderPrice,
+                'preorder_note' => $preorderNote,
+                'preorder_end_date' => $preorderEndDate,
+                'requested_by' => Auth::user()->name,
+            ],
         ]);
 
+        $poTag = $isPreorder ? ' (Mode Pre-Order)' : '';
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => Auth::user()->name,
             'action' => 'ANTREAN_KIT_PROMOSI',
-            'message' => 'Permintaan penyusunan Kit Promosi kontekstual & Desain Carousel 6 Slide sesuai isi buku telah dikirim ke Tim Promosi & Redaksi.',
+            'message' => "Permintaan penyusunan Kit Promosi kontekstual{$poTag} & Desain Carousel 6 Slide sesuai isi buku telah dikirim ke Tim Promosi & Redaksi.",
         ]);
 
-        return back()->with('success', 'Permintaan Kit Promosi kontekstual & Desain Carousel 6 Slide telah dikirim ke Tim Promosi & Redaksi. Hasil akan muncul otomatis di halaman ini setelah selesai disusun sesuai isi buku.');
+        return back()->with('success', "Permintaan Kit Promosi kontekstual{$poTag} & Desain Carousel 6 Slide telah dikirim ke Tim Promosi & Redaksi.");
     }
 
     public function updatePromoKit(Request $request, ManuscriptProject $project)
@@ -2607,6 +2631,12 @@ class AdminController extends Controller
             'auto_register_catalog' => 'nullable|boolean',
             'book_category' => 'nullable|string|max:80',
             'book_price' => 'nullable|integer|min:10000',
+            'is_preorder' => 'nullable|boolean',
+            'preorder_price' => 'nullable|integer|min:10000',
+            'preorder_note' => 'nullable|string|max:255',
+            'preorder_end_date' => 'nullable|date',
+            'paper_type' => 'nullable|string|max:80',
+            'cover_type' => 'nullable|string|max:80',
             'book_pages' => 'nullable|integer|min:20',
             'book_publishing_type' => 'nullable|in:ISBN,QRCBN,ISBN & QRCBN',
             'book_isbn' => 'nullable|string|max:60',
@@ -2758,11 +2788,15 @@ class AdminController extends Controller
                     'isbn' => $resolvedIsbn,
                     'publishing_type' => $resolvedPublishingType,
                     'book_size' => $resolvedBookSize,
-                    'paper_type' => 'Bookpaper Premium 55gr',
-                    'cover_type' => 'Softcover Doff',
+                    'paper_type' => trim((string) ($data['paper_type'] ?? '')) ?: 'Bookpaper Premium 55gr',
+                    'cover_type' => trim((string) ($data['cover_type'] ?? '')) ?: 'Softcover Doff',
                     'page_count' => $resolvedPages,
                     'publish_year' => (int) date('Y'),
                     'price' => (int) ($data['book_price'] ?? 85000),
+                    'is_preorder' => $request->boolean('is_preorder'),
+                    'preorder_price' => $request->boolean('is_preorder') && !empty($data['preorder_price']) ? (int) $data['preorder_price'] : null,
+                    'preorder_note' => trim((string) ($data['preorder_note'] ?? '')) ?: null,
+                    'preorder_end_date' => $data['preorder_end_date'] ?? null,
                     'category' => $resolvedCategory,
                     'synopsis' => $resolvedSynopsis,
                     'whatsapp_buy_url' => $defaultWa,
@@ -2771,6 +2805,16 @@ class AdminController extends Controller
                 ]);
                 $autoRegistered = true;
             }
+        } elseif ($book && $request->has('is_preorder')) {
+            $book->update([
+                'is_preorder' => $request->boolean('is_preorder'),
+                'price' => !empty($data['book_price']) ? (int) $data['book_price'] : $book->price,
+                'preorder_price' => $request->boolean('is_preorder') && !empty($data['preorder_price']) ? (int) $data['preorder_price'] : $book->preorder_price,
+                'preorder_note' => trim((string) ($data['preorder_note'] ?? '')) ?: $book->preorder_note,
+                'preorder_end_date' => $data['preorder_end_date'] ?? $book->preorder_end_date,
+                'paper_type' => trim((string) ($data['paper_type'] ?? '')) ?: $book->paper_type,
+                'cover_type' => trim((string) ($data['cover_type'] ?? '')) ?: $book->cover_type,
+            ]);
         }
 
         $catalogLink = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');

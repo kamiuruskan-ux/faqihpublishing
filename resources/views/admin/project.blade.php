@@ -531,9 +531,17 @@
                 <h2 class="font-display text-2xl font-bold text-navy-900">Kit Promosi, Konten Medsos &amp; Deskripsi Marketplace</h2>
                 <p class="text-xs text-slate-500 mt-1">Siapkan caption Instagram, skrip Reels/TikTok, 6 slide Carousel, broadcast WhatsApp, deskripsi Shopee/Tokopedia, dan draf artikel blog dalam 1 klik.</p>
             </div>
-            <form method="POST" action="{{ route('admin.project.promo-kit', $project) }}" class="flex items-center gap-2 shrink-0">
+            <form method="POST" action="{{ route('admin.project.promo-kit', $project) }}" class="w-full lg:w-auto flex flex-wrap items-center gap-2 shrink-0">
                 @csrf
-                <input type="number" name="price" min="10000" value="{{ $pk['price'] ?? 85000 }}" class="w-28 px-3 py-2 rounded-xl border border-ivory-200 text-xs font-bold" title="Harga Jual (Rp)">
+                <input type="number" name="price" min="10000" value="{{ $pk['price'] ?? 85000 }}" class="w-28 px-3 py-2 rounded-xl border border-ivory-200 text-xs font-bold" placeholder="Harga Normal" title="Harga Normal (Rp)">
+                <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-xs font-bold text-amber-900 cursor-pointer">
+                    <input type="checkbox" name="is_preorder" value="1" onchange="document.getElementById('promo-po-fields').classList.toggle('hidden', !this.checked)" class="rounded border-amber-400">
+                    Pre-Order
+                </label>
+                <div id="promo-po-fields" class="hidden flex flex-wrap items-center gap-2">
+                    <input type="number" name="preorder_price" min="10000" class="w-28 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs font-bold" placeholder="Harga PO (Rp)" title="Harga Khusus Pre-Order">
+                    <input type="text" name="preorder_note" class="w-52 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs" placeholder="Keterangan PO (periode/bonus)" title="Keterangan Pre-Order">
+                </div>
                 <button class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-extrabold transition shadow-xs">
                     {{ $pk ? 'Perbarui Kit Promosi' : 'Siapkan Kit Promosi' }}
                 </button>
