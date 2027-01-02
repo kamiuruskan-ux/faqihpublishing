@@ -426,6 +426,20 @@ class FaqihPublishingTest extends TestCase
         // Ekspor CSV Mutasi Bulanan hanya boleh diakses Super Admin
         $this->actingAs($admin)->get('/admin/ekspor-mutasi-csv')->assertStatus(403);
         $this->actingAs($superAdmin)->get('/admin/ekspor-mutasi-csv')->assertOk();
+
+        // Agent 7: Kit Promosi & 1-Klik Terbitkan Artikel Blog
+        $project = ManuscriptProject::firstOrFail();
+        $this->actingAs($admin)
+            ->post("/admin/proyek/{$project->id}/promo-kit", ['price' => 89000])
+            ->assertSessionHas('success');
+        $this->assertNotEmpty($project->fresh()->promo_kit['ig_caption'] ?? null);
+        $this->assertNotEmpty($project->fresh()->promo_kit['marketplace_desc'] ?? null);
+
+        $beforeArticles = \App\Models\Article::count();
+        $this->actingAs($admin)
+            ->post("/admin/proyek/{$project->id}/promo-artikel")
+            ->assertSessionHas('success');
+        $this->assertEquals($beforeArticles + 1, \App\Models\Article::count());
     }
 
     public function test_security_audit_fixes_prevent_account_takeover_and_cover_idor(): void

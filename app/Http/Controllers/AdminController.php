@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\CmsConfigService;
 use App\Services\FaqihAgentService;
 use App\Services\FinanceLedgerService;
+use App\Services\PromoKitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -447,6 +448,57 @@ class AdminController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memproses tata letak: ' . $e->getMessage());
         }
+    }
+
+    public function generatePromoKit(Request $request, ManuscriptProject $project)
+    {
+        $price = max(10000, (int) $request->input('price', 85000));
+        $kit = PromoKitService::generate($project, $price);
+        $project->update(['promo_kit' => $kit]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'KIT_PROMOSI_SIAP',
+            'message' => 'Kit Promosi & Konten Publikasi (IG, Reels/TikTok, Carousel, WA Broadcast, Deskripsi Marketplace & Draf Blog) telah disiapkan.',
+        ]);
+
+        return back()->with('success', 'Kit Promosi & Konten Publikasi lengkap berhasil disiapkan! Silakan salin atau terbitkan ke Blog Website.');
+    }
+
+    public function publishPromoArticle(ManuscriptProject $project)
+    {
+        $kit = $project->promo_kit ?: PromoKitService::generate($project);
+        $draft = $kit['blog_article'] ?? null;
+        if (!$draft || empty($draft['title'])) {
+            return back()->with('error', 'Draf artikel belum tersedia. Klik Siapkan Kit Promosi terlebih dahulu.');
+        }
+
+        $slug = Str::slug($draft['title']);
+        if (Article::where('slug', $slug)->exists()) {
+            $slug .= '-' . time();
+        }
+
+        Article::create([
+            'title' => $draft['title'],
+            'slug' => $slug,
+            'category' => $draft['category'] ?? 'Rilis Buku',
+            'author' => 'Tim Redaksi Faqih Publishing',
+            'author_role' => 'Divisi Publikasi & Literasi',
+            'read_time' => '3 menit baca',
+            'excerpt' => $draft['excerpt'] ?? Str::limit($draft['content'] ?? '', 180),
+            'content' => $draft['content'] ?? '',
+            'published_at' => now(),
+        ]);
+
+        ProjectLog::create([
+            'project_id' => $project->id,
+            'actor' => Auth::user()->name,
+            'action' => 'ARTIKEL_PROMOSI_TERBIT',
+            'message' => "Artikel ulasan buku \"{$project->title}\" berhasil diterbitkan ke halaman Artikel & Blog website.",
+        ]);
+
+        return back()->with('success', 'Artikel ulasan buku berhasil diterbitkan langsung ke halaman Artikel & Edukasi website!');
     }
 
     public function deleteProject(ManuscriptProject $project)

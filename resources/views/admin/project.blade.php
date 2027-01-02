@@ -487,6 +487,70 @@
         @endif
     </div>
 
+    <!-- KIT PROMOSI, KONTEN MEDSOS & DESKRIPSI MARKETPLACE -->
+    @php $pk = $project->promo_kit; @endphp
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-ivory-200 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Divisi Promosi &amp; Publikasi</span>
+                <h2 class="font-display text-2xl font-bold text-navy-900">Kit Promosi, Konten Medsos &amp; Deskripsi Marketplace</h2>
+                <p class="text-xs text-slate-500 mt-1">Siapkan caption Instagram, skrip Reels/TikTok, 6 slide Carousel, broadcast WhatsApp, deskripsi Shopee/Tokopedia, dan draf artikel blog dalam 1 klik.</p>
+            </div>
+            <form method="POST" action="{{ route('admin.project.promo-kit', $project) }}" class="flex items-center gap-2 shrink-0">
+                @csrf
+                <input type="number" name="price" min="10000" value="{{ $pk['price'] ?? 85000 }}" class="w-28 px-3 py-2 rounded-xl border border-ivory-200 text-xs font-bold" title="Harga Jual (Rp)">
+                <button class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-extrabold transition shadow-xs">
+                    {{ $pk ? 'Perbarui Kit Promosi' : 'Siapkan Kit Promosi' }}
+                </button>
+            </form>
+        </div>
+
+        @if($pk)
+            <div class="flex flex-wrap gap-1.5 border-b border-ivory-200 pb-3 text-xs font-bold">
+                <button type="button" onclick="switchPromoTab('ig', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-navy-900 text-white">Instagram Feed</button>
+                <button type="button" onclick="switchPromoTab('reels', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-ivory-100 text-slate-600">Skrip Reels / TikTok</button>
+                <button type="button" onclick="switchPromoTab('carousel', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-ivory-100 text-slate-600">Carousel 6 Slide</button>
+                <button type="button" onclick="switchPromoTab('wa', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-ivory-100 text-slate-600">Broadcast WA</button>
+                <button type="button" onclick="switchPromoTab('market', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-ivory-100 text-slate-600">Deskripsi Shopee / Tokopedia</button>
+                <button type="button" onclick="switchPromoTab('blog', this)" class="promo-tab-btn px-3 py-1.5 rounded-lg bg-ivory-100 text-slate-600">Draf Artikel Blog</button>
+            </div>
+
+            @foreach([
+                'ig' => ['label' => 'Caption Instagram Feed + Hashtag', 'text' => $pk['ig_caption'] ?? ''],
+                'reels' => ['label' => 'Skrip Video Pendek (TikTok / Instagram Reels)', 'text' => $pk['reels_script'] ?? ''],
+                'carousel' => ['label' => 'Konsep 6 Slide Carousel Instagram', 'text' => $pk['carousel_slides'] ?? ''],
+                'wa' => ['label' => 'Pesan Broadcast WhatsApp', 'text' => $pk['wa_broadcast'] ?? ''],
+                'market' => ['label' => 'Deskripsi Produk SEO (Shopee / Tokopedia / Google Play)', 'text' => $pk['marketplace_desc'] ?? ''],
+            ] as $pKey => $pCfg)
+                <div id="promotab-{{ $pKey }}" class="promo-tab-panel {{ $pKey !== 'ig' ? 'hidden' : '' }} space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-navy-900">{{ $pCfg['label'] }}</span>
+                        <button type="button" onclick="copyPromoBox('promo-text-{{ $pKey }}', this)" class="px-3 py-1.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-700 text-xs font-bold transition">Salin Teks</button>
+                    </div>
+                    <textarea id="promo-text-{{ $pKey }}" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pCfg['text'] }}</textarea>
+                </div>
+            @endforeach
+
+            <div id="promotab-blog" class="promo-tab-panel hidden space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-extrabold text-navy-900">{{ $pk['blog_article']['title'] ?? '' }}</div>
+                        <div class="text-[11px] text-slate-500">{{ $pk['blog_article']['excerpt'] ?? '' }}</div>
+                    </div>
+                    <form method="POST" action="{{ route('admin.project.promo-article', $project) }}" onsubmit="return confirm('Terbitkan artikel ulasan buku ini langsung ke halaman Artikel & Edukasi website?')">
+                        @csrf
+                        <button class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">Terbitkan ke Blog Website →</button>
+                    </form>
+                </div>
+                <textarea id="promo-text-blog" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pk['blog_article']['content'] ?? '' }}</textarea>
+            </div>
+        @else
+            <div class="p-6 rounded-2xl bg-ivory-50 border border-dashed border-ivory-200 text-center text-xs text-slate-500">
+                Belum ada Kit Promosi. Klik <strong>"Siapkan Kit Promosi"</strong> di kanan atas untuk langsung menyusun seluruh materi promosi buku ini.
+            </div>
+        @endif
+    </div>
+
     <!-- CHAT PENULIS & LOG AKTIVITAS -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-sm">
@@ -570,6 +634,28 @@ function openAdminCoverLightbox(url, title) {
 function closeAdminCoverLightbox() {
     const lb = document.getElementById('modal-acover-lightbox');
     if (lb) { lb.classList.add('hidden'); lb.classList.remove('flex'); }
+}
+function switchPromoTab(key, btn) {
+    document.querySelectorAll('.promo-tab-panel').forEach(el => el.classList.add('hidden'));
+    const target = document.getElementById('promotab-' + key);
+    if (target) target.classList.remove('hidden');
+    document.querySelectorAll('.promo-tab-btn').forEach(b => {
+        b.classList.remove('bg-navy-900', 'text-white');
+        b.classList.add('bg-ivory-100', 'text-slate-600');
+    });
+    if (btn) {
+        btn.classList.remove('bg-ivory-100', 'text-slate-600');
+        btn.classList.add('bg-navy-900', 'text-white');
+    }
+}
+function copyPromoBox(id, btn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    navigator.clipboard.writeText(el.value).then(() => {
+        const old = btn.textContent;
+        btn.textContent = '✓ Tersalin!';
+        setTimeout(() => btn.textContent = old, 1800);
+    });
 }
 
 (function initLiveStudioMonitor() {

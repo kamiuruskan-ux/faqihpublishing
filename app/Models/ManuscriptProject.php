@@ -16,6 +16,7 @@ class ManuscriptProject extends Model
         'stage_deadlines' => 'array',
         'current_stage_deadline' => 'date',
         'google_drive_files' => 'array',
+        'promo_kit' => 'array',
     ];
 
     public function package()
