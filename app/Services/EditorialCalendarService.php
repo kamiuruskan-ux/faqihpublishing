@@ -277,10 +277,10 @@ class EditorialCalendarService
     public static function ensureUpcomingDrafts(int $days = 7, string $createdBy = 'Tim Kreatif Redaksi'): array
     {
         $slots = self::upcomingSlots($days);
-        $featuredBook = Book::whereNotNull('cover_url')->latest('id')->first();
+        $featuredBook = Book::whereNotNull('cover_image')->where('cover_image', '!=', '')->latest('id')->first();
         $defaultImage = null;
-        if ($featuredBook && !empty($featuredBook->cover_url)) {
-            $coverUrl = (string) $featuredBook->cover_url;
+        if ($featuredBook && !empty($featuredBook->cover_image)) {
+            $coverUrl = (string) $featuredBook->cover_image;
             $defaultImage = str_starts_with($coverUrl, 'http')
                 ? $coverUrl
                 : rtrim((string) config('app.url'), '/') . '/' . ltrim($coverUrl, '/');

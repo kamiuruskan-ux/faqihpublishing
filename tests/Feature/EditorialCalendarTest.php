@@ -92,4 +92,15 @@ class EditorialCalendarTest extends TestCase
         $this->assertSame('ig_post_99', $fresh->ig_post_id);
         $this->assertSame('fb_post_88', $fresh->fb_post_id);
     }
+
+    public function test_admin_can_generate_weekly_drafts_via_dashboard_button(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)
+            ->post(route('admin.editorial.generate'), ['days' => 7])
+            ->assertRedirect(route('admin.dashboard') . '#editorial-calendar');
+
+        $this->assertGreaterThanOrEqual(5, SocialPost::whereIn('content_type', ['daily', 'holiday'])->count());
+        $this->assertSame(0, SocialPost::whereIn('content_type', ['daily', 'holiday'])->where('status', 'scheduled')->count());
+    }
 }
