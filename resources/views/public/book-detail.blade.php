@@ -1,5 +1,8 @@
 @extends('layouts.app')
 @section('title', $book->title . ' — ' . ($cms['brandName'] ?? 'Faqih Publishing'))
+@section('meta_description', $book->title . ' oleh ' . $book->author_name . '. ' . \Illuminate\Support\Str::limit(strip_tags((string) $book->synopsis), 140))
+@section('og_type', 'book')
+@section('og_image', str_starts_with((string) $book->cover_image, 'http') ? $book->cover_image : url($book->cover_image))
 
 @section('content')
 @php

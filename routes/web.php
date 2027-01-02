@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminStudioJobController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuthorPortalController;
@@ -11,19 +12,24 @@ Route::get('/', [PublicController::class, 'home'])->name('home');
 Route::get('/tentang-kami', [PublicController::class, 'about'])->name('about');
 Route::get('/katalog', [PublicController::class, 'catalog'])->name('catalog');
 Route::get('/buku/{slug}', [PublicController::class, 'bookDetail'])->name('book.detail');
-Route::post('/buku/{book}/pesan', [PublicController::class, 'storeBookOrder'])->name('book.order.store');
+Route::post('/buku/{book}/pesan', [PublicController::class, 'storeBookOrder'])->middleware('throttle:15,1')->name('book.order.store');
 Route::get('/pesanan/{invoiceNumber}', [PublicController::class, 'showBookOrder'])->where('invoiceNumber', '.*')->name('book.order.show');
 Route::get('/paket', [PublicController::class, 'packages'])->name('packages');
 Route::get('/artikel', [PublicController::class, 'articles'])->name('articles');
 Route::get('/artikel/{slug}', [PublicController::class, 'articleDetail'])->name('article.detail');
 Route::get('/kirim-naskah', [PublicController::class, 'submitForm'])->name('kirim-naskah');
-Route::post('/kirim-naskah', [PublicController::class, 'storeSubmission'])->name('kirim-naskah.store');
+Route::post('/kirim-naskah', [PublicController::class, 'storeSubmission'])->middleware('throttle:10,1')->name('kirim-naskah.store');
 Route::get('/unduh-template-surat', [PublicController::class, 'downloadStatementTemplate'])->name('template.statement.download');
+Route::get('/sitemap.xml', [PublicController::class, 'sitemap'])->name('sitemap');
 
 // Autentikasi (Super Admin, Admin Redaksi, Penulis)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.post');
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1')->name('register.post');
+Route::get('/lupa-sandi', [AuthController::class, 'showForgotPassword'])->name('password.request');
+Route::post('/lupa-sandi', [AuthController::class, 'sendResetLink'])->middleware('throttle:6,1')->name('password.email');
+Route::get('/reset-sandi/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
+Route::post('/reset-sandi', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1')->name('password.update');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Portal Penulis & Aset Produksi
@@ -60,6 +66,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/revise-cover', [AdminController::class, 'processCoverRevision'])->name('project.revise-cover');
         Route::post('/proyek/{project}/process-layout', [AdminController::class, 'processLayout'])->name('project.layout');
         Route::post('/proyek/{project}/penulis', [AdminController::class, 'updateProjectAuthor'])->name('project.update-author');
+        Route::post('/proyek/{project}/metadata', [AdminController::class, 'updateProjectMetadata'])->name('project.update-metadata');
+        Route::post('/studio-jobs/{job}/retry', [AdminStudioJobController::class, 'retry'])->name('studio-jobs.retry');
+        Route::post('/studio-jobs/{job}/cancel', [AdminStudioJobController::class, 'cancel'])->name('studio-jobs.cancel');
         Route::post('/proyek/{project}/operasional', [AdminController::class, 'updateOperational'])->name('project.operational');
         Route::post('/proyek/{project}/verifikasi-bayar', [AdminController::class, 'verifyProjectPayment'])->name('project.verify-payment');
         Route::post('/proyek/{project}/tolak-bayar', [AdminController::class, 'rejectProjectPayment'])->name('project.reject-payment');

@@ -24,5 +24,6 @@ class SiteSetting extends Model
             ['key' => $key],
             ['value' => is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : (string) $value]
         );
+        \App\Services\CmsConfigService::forgetCache();
     }
 }

@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\SiteSetting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class CmsConfigService
 {
+    public const CACHE_KEY = 'faqih_cms_config_v1';
     public static function defaults(): array
     {
         return [
@@ -73,25 +75,35 @@ class CmsConfigService
 
     public static function all(): array
     {
-        $config = self::defaults();
         try {
             if (!Schema::hasTable('site_settings')) {
-                return $config;
+                return self::defaults();
             }
-            $rows = SiteSetting::all();
-            foreach ($rows as $row) {
-                $val = $row->value;
-                $decoded = json_decode((string) $val, true);
-                if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_bool($decoded) || is_int($decoded))) {
-                    $config[$row->key] = $decoded;
-                } elseif ($val !== null && $val !== '') {
-                    $config[$row->key] = $val;
+            return Cache::remember(self::CACHE_KEY, 300, function () {
+                $config = self::defaults();
+                $rows = SiteSetting::all();
+                foreach ($rows as $row) {
+                    $val = $row->value;
+                    $decoded = json_decode((string) $val, true);
+                    if (json_last_error() === JSON_ERROR_NONE && (is_array($decoded) || is_bool($decoded) || is_int($decoded))) {
+                        $config[$row->key] = $decoded;
+                    } elseif ($val !== null && $val !== '') {
+                        $config[$row->key] = $val;
+                    }
                 }
-            }
+                return $config;
+            });
         } catch (\Throwable) {
-            return $config;
+            return self::defaults();
         }
-        return $config;
+    }
+
+    public static function forgetCache(): void
+    {
+        try {
+            Cache::forget(self::CACHE_KEY);
+        } catch (\Throwable) {
+        }
     }
 
     public static function saveMany(array $pairs): void
@@ -99,5 +111,6 @@ class CmsConfigService
         foreach ($pairs as $key => $value) {
             SiteSetting::setValue($key, $value);
         }
+        self::forgetCache();
     }
 }

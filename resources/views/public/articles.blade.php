@@ -13,5 +13,10 @@
             </a>
         @endforeach
     </div>
+    @if($articles->hasPages())
+        <div class="mt-10">
+            {{ $articles->links() }}
+        </div>
+    @endif
 </section>
 @endsection

@@ -18,6 +18,7 @@ use App\Models\RoyaltyRecord;
 use App\Models\SiteSetting;
 use App\Models\SocialPost;
 use App\Models\User;
+use App\Services\AuthorNotificationService;
 use App\Services\BookCarouselGeneratorService;
 use App\Services\CmsConfigService;
 use App\Services\EditorialCalendarService;
@@ -66,6 +67,10 @@ class AdminController extends Controller
         $upcomingSlots = EditorialCalendarService::upcomingSlots(14);
         $upcomingHolidays = EditorialCalendarService::upcomingHolidays(90);
         $metaConfigured = SocialPublisherService::isConfigured();
+        $productionJobs = ProductionJob::with('project')->latest('id')->take(25)->get();
+        $studioBridgeLastSeenRaw = SiteSetting::getValue('studioBridgeLastSeen');
+        $studioBridgeLastSeen = $studioBridgeLastSeenRaw ? \Carbon\Carbon::parse($studioBridgeLastSeenRaw) : null;
+        $studioBridgeOnline = $studioBridgeLastSeen ? $studioBridgeLastSeen->gt(now()->subSeconds(90)) : false;
 
         $stats = [
             'total_projects' => $projects->count(),
@@ -88,7 +93,8 @@ class AdminController extends Controller
 
         return view('admin.dashboard', compact(
             'projects', 'books', 'royalties', 'packages', 'articles', 'invoices', 'bookOrders', 'printOrders', 'expenses', 'users', 'cms', 'stats', 'finance',
-            'editorialPosts', 'upcomingSlots', 'upcomingHolidays', 'metaConfigured'
+            'editorialPosts', 'upcomingSlots', 'upcomingHolidays', 'metaConfigured',
+            'productionJobs', 'studioBridgeLastSeen', 'studioBridgeOnline'
         ));
     }
 
@@ -107,6 +113,7 @@ class AdminController extends Controller
         $latestJob = ProductionJob::where('project_id', $project->id)->latest('id')->first();
         $hasManuscript = (bool) ($project->manuscript_docx_path && file_exists($project->manuscript_docx_path));
         $hasReadyPdf = (bool) ($project->clean_pdf_path && file_exists($project->clean_pdf_path));
+        $packages = PublishingPackage::orderBy('sort_order')->get();
 
         return view('admin.project', [
             'project' => $project,
@@ -114,6 +121,7 @@ class AdminController extends Controller
             'latestJob' => $latestJob,
             'hasManuscript' => $hasManuscript,
             'hasReadyPdf' => $hasReadyPdf,
+            'packages' => $packages,
             'metaConfigured' => SocialPublisherService::isConfigured(),
             'perpusnasAudit' => $readFile($project->perpusnas_audit_md),
             'perpusnasMetadata' => $readFile($project->perpusnas_metadata_md),
@@ -772,12 +780,36 @@ class AdminController extends Controller
     public function deleteSocialPost(SocialPost $socialPost)
     {
         $isEditorial = $socialPost->project_id === null;
+        $publicRoot = realpath(public_path()) ?: '';
+        $storageRoot = realpath(storage_path('app')) ?: '';
+
+        $urls = array_values(array_unique(array_filter(array_merge(
+            [$socialPost->image_url],
+            is_array($socialPost->media_urls) ? $socialPost->media_urls : []
+        ))));
+        foreach ($urls as $url) {
+            if (is_string($url) && preg_match('#/promo-media/([^/?\#]+)$#', $url, $m)) {
+                $cand = public_path('promo-media' . DIRECTORY_SEPARATOR . basename($m[1]));
+                if (file_exists($cand) && $publicRoot !== '' && str_starts_with((string) realpath($cand), $publicRoot)) {
+                    @unlink($cand);
+                }
+            }
+        }
+        foreach ([$socialPost->source_manuscript_path, $socialPost->source_cover_path] as $srcPath) {
+            if (is_string($srcPath) && $srcPath !== '' && file_exists($srcPath)) {
+                $real = (string) realpath($srcPath);
+                if (($storageRoot !== '' && str_starts_with($real, $storageRoot)) || ($publicRoot !== '' && str_starts_with($real, $publicRoot) && str_contains($real, 'promo-media'))) {
+                    @unlink($srcPath);
+                }
+            }
+        }
+
         $socialPost->delete();
         if ($isEditorial) {
             return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
-                ->with('success', 'Konten kalender media sosial berhasil dihapus.');
+                ->with('success', 'Konten kalender media sosial & berkas medianya berhasil dihapus.');
         }
-        return back()->with('success', 'Riwayat / jadwal publikasi media sosial dihapus.');
+        return back()->with('success', 'Riwayat / jadwal publikasi media sosial & berkas medianya berhasil dihapus.');
     }
 
     public function updateMetaCredentials(Request $request)
@@ -930,6 +962,96 @@ class AdminController extends Controller
         return back()->with('success', "Nama penulis berhasil diperbarui menjadi \"{$newName}\". Jika desain sampul atau tata letak sudah dibuat sebelumnya, silakan proses ulang agar nama terbaru tampil di sampul & halaman hak cipta.");
     }
 
+    public function updateProjectMetadata(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:200',
+            'author_name' => 'required|string|max:200',
+            'author_email' => 'nullable|email|max:160',
+            'author_phone' => 'nullable|string|max:40',
+            'book_size' => 'required|string|max:60',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
+            'publishing_type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
+            'package_id' => 'nullable|exists:publishing_packages,id',
+        ]);
+
+        $newTitle = trim($data['title']);
+        $newName = trim($data['author_name']);
+        $newEmail = isset($data['author_email']) && trim($data['author_email']) !== ''
+            ? strtolower(trim($data['author_email']))
+            : $project->author_email;
+        $newPhone = isset($data['author_phone']) && trim($data['author_phone']) !== ''
+            ? trim($data['author_phone'])
+            : $project->author_phone;
+        $resolvedSize = strtolower(trim($data['book_size'])) === 'custom'
+            ? trim((string) ($data['custom_book_size'] ?? $project->book_size))
+            : trim($data['book_size']);
+
+        DB::transaction(function () use ($project, $data, $newTitle, $newName, $newEmail, $newPhone, $resolvedSize) {
+            $update = [
+                'title' => $newTitle,
+                'author_name' => $newName,
+                'author_email' => $newEmail,
+                'author_phone' => $newPhone,
+                'book_size' => $resolvedSize,
+                'publishing_type' => $data['publishing_type'],
+            ];
+            if (!empty($data['package_id'])) {
+                $update['package_id'] = (int) $data['package_id'];
+            }
+            $project->update($update);
+
+            Book::where('project_id', $project->id)
+                ->orWhere('slug', $project->slug)
+                ->update([
+                    'title' => $newTitle,
+                    'author_name' => $newName,
+                    'book_size' => $project->displayBookSize(),
+                    'publishing_type' => $data['publishing_type'],
+                ]);
+
+            RoyaltyRecord::where('project_id', $project->id)->update([
+                'book_title' => $newTitle,
+                'author_name' => $newName,
+                'author_email' => $newEmail,
+            ]);
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'UPDATE_METADATA',
+                'message' => "Metadata proyek diperbarui — Judul: \"{$newTitle}\", Penulis: \"{$newName}\", Ukuran: {$project->displayBookSize()}, Legalitas: {$data['publishing_type']}.",
+            ]);
+        });
+
+        return back()->with('success', "Metadata proyek \"{$newTitle}\" berhasil diperbarui dan disinkronkan ke katalog & royalti.");
+    }
+
+    public function retryProductionJob(ProductionJob $job)
+    {
+        $job->update([
+            'status' => 'queued',
+            'started_at' => null,
+            'completed_at' => null,
+            'result_message' => 'Dimasukkan ulang ke antrean oleh ' . Auth::user()->name,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#dashboard')
+            ->with('success', "Job #{$job->id} ({$job->job_type}) berhasil dimasukkan ulang ke antrean Studio Bridge.");
+    }
+
+    public function cancelProductionJob(ProductionJob $job)
+    {
+        $job->update([
+            'status' => 'failed',
+            'completed_at' => now(),
+            'result_message' => 'Dibatalkan manual oleh ' . Auth::user()->name,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#dashboard')
+            ->with('success', "Job #{$job->id} ({$job->job_type}) dibatalkan dari antrean.");
+    }
+
     public function updateOperational(Request $request, ManuscriptProject $project)
     {
         $data = $request->validate([
@@ -1022,6 +1144,11 @@ class AdminController extends Controller
                 'message' => 'Pembayaran biaya paket penerbitan diverifikasi LUNAS oleh Tim Keuangan.',
             ]);
         });
+        AuthorNotificationService::notifyMilestone(
+            $project,
+            'Pembayaran Paket Penerbitan Terverifikasi',
+            'Pembayaran biaya paket penerbitan Anda telah diverifikasi LUNAS oleh Tim Keuangan. Terima kasih!'
+        );
         return redirect()->to(route('admin.dashboard') . '#royalties')->with('success', "Pembayaran paket penerbitan \"{$project->title}\" terverifikasi LUNAS.");
     }
 
@@ -1133,11 +1260,47 @@ class AdminController extends Controller
         $data = $request->validate([
             'type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
             'code' => 'required|string|max:50',
+            'skip_rebuild' => 'nullable|boolean',
         ]);
 
+        $code = trim($data['code']);
+        $hasManuscript = (bool) ($project->manuscript_docx_path && file_exists($project->manuscript_docx_path));
+        $hasReadyPdf = (bool) ($project->clean_pdf_path && file_exists($project->clean_pdf_path));
+
+        // Untuk buku sudah jadi (PDF final) atau saat opsi simpan kode langsung dicentang: simpan tanpa rebuild layout Word
+        if ($request->boolean('skip_rebuild') || ($hasReadyPdf && !$hasManuscript)) {
+            $project->update([
+                'publishing_type' => $data['type'],
+                'isbn_code' => $code,
+                'status' => 'SIAP_CETAK',
+            ]);
+
+            Book::where('project_id', $project->id)
+                ->orWhere('slug', $project->slug)
+                ->update([
+                    'publishing_type' => $data['type'],
+                    'isbn' => $code,
+                ]);
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'ISBN_TERBIT',
+                'message' => "{$data['type']} {$code} berhasil dicatat langsung pada proyek (tanpa rebuild layout). Status diperbarui menjadi Siap Cetak.",
+            ]);
+
+            AuthorNotificationService::notifyMilestone(
+                $project,
+                "{$data['type']} Resmi Terbit",
+                "Selamat! Nomor {$data['type']} buku Anda telah terbit: {$code}. Status proyek kini Siap Cetak."
+            );
+
+            return back()->with('success', "{$data['type']} {$code} berhasil disimpan! Status proyek diperbarui ke Siap Cetak & disinkronkan ke katalog.");
+        }
+
         try {
-            $agent->injectIsbn($project, $data['type'], trim($data['code']));
-            return back()->with('success', "{$data['type']} {$data['code']} berhasil dipasang pada Halaman Hak Cipta (DOCX+PDF) & Barcode Sampul Belakang!");
+            $agent->injectIsbn($project, $data['type'], $code);
+            return back()->with('success', "{$data['type']} {$code} berhasil dipasang pada Halaman Hak Cipta (DOCX+PDF) & Barcode Sampul Belakang!");
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memasang kode ISBN: ' . $e->getMessage());
         }
@@ -1193,6 +1356,12 @@ class AdminController extends Controller
             'action' => 'RILIS_KATALOG',
             'message' => "Buku \"{$project->title}\" resmi dirilis ke Katalog Online Faqih Publishing!",
         ]);
+
+        AuthorNotificationService::notifyMilestone(
+            $project,
+            'Buku Resmi Terbit di Katalog Online',
+            "Selamat! Buku \"{$project->title}\" kini resmi tayang di Katalog Online Faqih Publishing: " . route('book.detail', $project->slug)
+        );
 
         return back()->with('success', 'Buku resmi diterbitkan ke Katalog Publik dengan Mockup 3D Katalog!');
     }
@@ -1446,6 +1615,15 @@ class AdminController extends Controller
 
     public function deleteBook(Book $book)
     {
+        $cover = (string) $book->cover_image;
+        if (str_starts_with($cover, '/covers/') && $cover !== '/covers/sujud-yang-menuntun.jpg') {
+            $stillUsed = Book::where('id', '!=', $book->id)->where('cover_image', $cover)->exists();
+            $cand = public_path(ltrim($cover, '/'));
+            $coversRoot = realpath(public_path('covers')) ?: '';
+            if (!$stillUsed && file_exists($cand) && $coversRoot !== '' && str_starts_with((string) realpath($cand), $coversRoot)) {
+                @unlink($cand);
+            }
+        }
         $book->delete();
         return redirect()->to(route('admin.dashboard') . '#books')->with('success', 'Buku dihapus dari Katalog.');
     }

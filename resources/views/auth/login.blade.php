@@ -25,7 +25,7 @@
                     <input type="checkbox" name="remember" value="1" class="rounded border-ivory-200">
                     Ingat sesi saya
                 </label>
-                <a href="https://wa.me/{{ $cms['whatsappNumber'] ?? config('faqih.whatsapp') }}?text={{ urlencode('Halo Tim Redaksi Faqih Publishing, saya lupa kata sandi akun Portal Penulis saya.') }}" target="_blank" class="font-semibold text-gold-600 hover:underline">Lupa kata sandi?</a>
+                <a href="{{ route('password.request') }}" class="font-semibold text-gold-600 hover:underline">Lupa kata sandi?</a>
             </div>
             <button type="submit" class="w-full py-3.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold text-sm shadow-md transition duration-200">
                 Masuk ke Portal →

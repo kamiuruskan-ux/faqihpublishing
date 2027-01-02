@@ -68,6 +68,10 @@
                     {{ $isSuperAdmin ? 'Super Admin CMS' : 'Admin Redaksi' }}
                 </span>
                 <span class="text-xs text-slate-400">{{ auth()->user()->email }}</span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold {{ ($studioBridgeOnline ?? false) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200' }}" title="{{ ($studioBridgeLastSeen ?? null) ? 'Ping terakhir: ' . $studioBridgeLastSeen->diffForHumans() : 'Belum ada koneksi Studio Bridge' }}">
+                    <span class="w-2 h-2 rounded-full {{ ($studioBridgeOnline ?? false) ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400' }}"></span>
+                    Studio Bridge: {{ ($studioBridgeOnline ?? false) ? 'Online' : 'Offline' }}
+                </span>
             </div>
             <h1 class="font-display text-3xl sm:text-4xl font-bold text-navy-900 mt-1.5">Panel Manajemen Redaksi</h1>
         </div>

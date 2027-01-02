@@ -858,4 +858,115 @@ class FaqihPublishingTest extends TestCase
             ->assertSessionHas('success');
         $this->assertEquals(2, \App\Models\ProductionJob::where('project_id', $project->id)->where('job_type', 'render_mockup')->count());
     }
+
+    public function test_full_audit_upgrades_seo_security_metadata_jobs_notifications_and_reset_password(): void
+    {
+        config(['faqih.studio_sync_token' => 'audit-studio-token']);
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $author = User::where('email', 'abdi@faqihpublishing.com')->firstOrFail();
+        $proj = ManuscriptProject::where('slug', 'dua-jarak-3bahasa')->firstOrFail();
+
+        // 1. Direct ISBN/QRCBN save tanpa rebuild layout + notifikasi ke penulis
+        $this->actingAs($admin)->post(route('admin.project.inject-isbn', $proj), [
+            'type' => 'QRCBN',
+            'code' => 'QRCBN-62-9988-7766',
+            'skip_rebuild' => 1,
+        ])->assertSessionHas('success');
+        $this->assertEquals('SIAP_CETAK', $proj->fresh()->status);
+        $this->assertEquals('QRCBN-62-9988-7766', $proj->fresh()->isbn_code);
+        $this->assertDatabaseHas('project_messages', [
+            'project_id' => $proj->id,
+            'sender_name' => 'Notifikasi Redaksi',
+        ]);
+
+        // 2. Edit Metadata Lengkap (Judul, Penulis, Ukuran Custom, Legalitas)
+        $this->actingAs($admin)->post(route('admin.project.update-metadata', $proj), [
+            'title' => 'Dua Jarak Edisi Revisi',
+            'author_name' => 'Moh. Abdi Anugrah, M.Pd.',
+            'author_email' => 'abdi@faqihpublishing.com',
+            'author_phone' => '085155317788',
+            'book_size' => 'custom',
+            'custom_book_size' => '14 x 20 cm',
+            'publishing_type' => 'ISBN & QRCBN',
+        ])->assertSessionHas('success');
+        $this->assertEquals('Dua Jarak Edisi Revisi', $proj->fresh()->title);
+        $this->assertEquals('14 x 20 cm', $proj->fresh()->book_size);
+        $this->assertEquals('ISBN & QRCBN', $proj->fresh()->publishing_type);
+
+        // 3. Studio Bridge heartbeat + Retry/Cancel ProductionJob
+        $this->withHeader('X-Studio-Token', 'audit-studio-token')
+            ->getJson(route('studio.sync.pending'))
+            ->assertOk();
+        $this->actingAs($admin)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Studio Bridge: Online');
+
+        $job = \App\Models\ProductionJob::create([
+            'project_id' => $proj->id,
+            'job_type' => 'render_mockup',
+            'status' => 'queued',
+        ]);
+        $this->actingAs($admin)->post(route('admin.studio-jobs.cancel', $job))->assertRedirect();
+        $this->assertEquals('failed', $job->fresh()->status);
+        $this->actingAs($admin)->post(route('admin.studio-jobs.retry', $job))->assertRedirect();
+        $this->assertEquals('queued', $job->fresh()->status);
+
+        // 4. OpenGraph SEO meta tags & Sitemap XML
+        $book = Book::where('slug', 'sujud-yang-menuntun')->firstOrFail();
+        $this->get(route('book.detail', $book->slug))
+            ->assertOk()
+            ->assertSee('property="og:image"', false)
+            ->assertSee('property="og:type" content="book"', false);
+        $this->get('/sitemap.xml')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
+            ->assertSee(route('book.detail', $book->slug), false);
+
+        // 5. BookOrder access_token privacy
+        $order = BookOrder::create([
+            'invoice_number' => 'INV-WEB/FKP/2027/999-11',
+            'access_token' => 'secret-order-token-123456',
+            'book_id' => $book->id,
+            'book_title' => $book->title,
+            'quantity' => 1,
+            'unit_price' => 75000,
+            'subtotal' => 75000,
+            'shipping_cost' => 0,
+            'total_amount' => 75000,
+            'courier' => 'Ambil di Kantor Redaksi Palu',
+            'customer_name' => 'Pembeli Privat',
+            'customer_phone' => '081200001111',
+            'shipping_address' => 'Jl. Rahasia 1',
+            'city' => 'Palu',
+            'payment_method' => 'Transfer Bank BCA',
+            'payment_status' => 'Pending',
+        ]);
+        \Illuminate\Support\Facades\Auth::logout();
+        $this->get('/pesanan/' . urlencode($order->invoice_number))->assertStatus(403);
+        $this->get('/pesanan/' . urlencode($order->invoice_number) . '?token=secret-order-token-123456')
+            ->assertOk()
+            ->assertSee('Pembeli Privat');
+
+        // 6. Lupa & Reset Kata Sandi Penulis
+        $this->get(route('password.request'))->assertOk();
+        $this->post(route('password.email'), ['email' => $author->email])->assertSessionHas('success');
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => $author->email]);
+
+        $plainToken = 'unit-test-reset-token-abc';
+        \Illuminate\Support\Facades\DB::table('password_reset_tokens')->where('email', $author->email)->update([
+            'token' => \Illuminate\Support\Facades\Hash::make($plainToken),
+            'created_at' => now(),
+        ]);
+        $this->post(route('password.update'), [
+            'token' => $plainToken,
+            'email' => $author->email,
+            'password' => 'SandiBaru2027!',
+            'password_confirmation' => 'SandiBaru2027!',
+        ])->assertRedirect(route('login'));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('SandiBaru2027!', $author->fresh()->password));
+
+        // 7. Scheduled maintenance commands
+        $this->artisan('faqih:cleanup-stale-jobs')->assertExitCode(0);
+        $this->artisan('faqih:backup-database')->assertExitCode(0);
+    }
 }

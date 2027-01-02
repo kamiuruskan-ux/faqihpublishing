@@ -1,5 +1,7 @@
 @extends('layouts.app')
 @section('title', $article->title . ' — Faqih Publishing')
+@section('meta_description', $article->excerpt ?: \Illuminate\Support\Str::limit(strip_tags((string) $article->content), 155))
+@section('og_type', 'article')
 
 @section('content')
 <article class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14">

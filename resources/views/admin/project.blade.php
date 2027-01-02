@@ -11,7 +11,7 @@
             <p class="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>Penulis: <strong class="text-white">{{ $project->author_name }}</strong> ({{ $project->author_email }} • {{ $project->author_phone }})</span>
                 <button type="button" onclick="openEditAuthorModal()" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gold-500/20 hover:bg-gold-500 hover:text-navy-950 text-gold-400 text-[11px] font-bold transition">
-                    ✏️ Edit Penulis
+                    ✏️ Edit Penulis &amp; Metadata
                 </button>
                 <span>• Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Reguler' }}</strong></span>
                 <span>• Ukuran: {{ $project->displayBookSize() }}</span>
@@ -416,8 +416,12 @@
                         </select>
                         <input type="text" name="code" required value="{{ $project->isbn_code }}" placeholder="978-623-8912-45-2" class="col-span-2 px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-mono">
                     </div>
+                    <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                        <input type="checkbox" name="skip_rebuild" value="1" @checked(($hasReadyPdf ?? false) && !$hasManuscript) class="rounded border-ivory-300 text-emerald-600">
+                        <span>Simpan kode saja tanpa rebuild layout Word (cocok untuk buku PDF siap terbit)</span>
+                    </label>
                     <button class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
-                        Pasang Kode ke Naskah & Barcode Sampul
+                        {{ (($hasReadyPdf ?? false) && !$hasManuscript) ? 'Simpan Kode ISBN / QRCBN' : 'Pasang Kode ke Naskah & Barcode Sampul' }}
                     </button>
                 </form>
             </div>
@@ -740,20 +744,28 @@
     </div>
 </section>
 
-<!-- Modal Edit Identitas Penulis -->
+<!-- Modal Edit Metadata & Identitas Penulis -->
+@php
+    $curSizeRaw = strtolower(trim((string) $project->book_size));
+    $isCustomProjSize = !in_array($curSizeRaw, ['a5', 'unesco', ''], true);
+@endphp
 <div id="modal-edit-author" class="fixed inset-0 z-50 bg-navy-950/70 backdrop-blur-xs hidden items-center justify-center p-4" onclick="closeEditAuthorModal()">
-    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 space-y-5" onclick="event.stopPropagation()">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 space-y-5 max-h-[92vh] overflow-y-auto" onclick="event.stopPropagation()">
         <div class="flex items-start justify-between gap-3">
             <div>
-                <span class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Identitas Penulis Proyek</span>
-                <h3 class="font-display text-2xl font-bold text-navy-900 mt-0.5">Edit Nama &amp; Kontak Penulis</h3>
-                <p class="text-xs text-slate-500 mt-1">Perubahan ini akan otomatis diperbarui pada proyek, katalog buku (jika sudah terbit), serta catatan royalti.</p>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Metadata &amp; Identitas Proyek</span>
+                <h3 class="font-display text-2xl font-bold text-navy-900 mt-0.5">Edit Penulis, Judul &amp; Spesifikasi</h3>
+                <p class="text-xs text-slate-500 mt-1">Perubahan ini akan otomatis disinkronkan ke proyek, katalog buku (jika sudah terbit), serta catatan royalti.</p>
             </div>
             <button type="button" onclick="closeEditAuthorModal()" class="px-2.5 py-1 rounded-lg bg-ivory-100 hover:bg-ivory-200 text-slate-600 text-xs font-bold">✕</button>
         </div>
 
-        <form method="POST" action="{{ route('admin.project.update-author', $project) }}" class="space-y-4 text-xs">
+        <form method="POST" action="{{ route('admin.project.update-metadata', $project) }}" class="space-y-4 text-xs">
             @csrf
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Judul Buku *</label>
+                <input type="text" name="title" required maxlength="200" value="{{ old('title', $project->title) }}" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none text-sm font-semibold text-navy-900">
+            </div>
             <div>
                 <label class="block font-bold text-navy-900 mb-1">Nama Penulis (sesuai Sampul) *</label>
                 <input type="text" name="author_name" required maxlength="200" value="{{ old('author_name', $project->author_name) }}" placeholder="Contoh: Dr. Siti Rahmawati, M.Pd." class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none text-sm font-semibold text-navy-900">
@@ -768,12 +780,43 @@
                     <input type="text" name="author_phone" maxlength="40" value="{{ old('author_phone', $project->author_phone) }}" placeholder="08xxxxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 focus:ring-2 focus:ring-gold-500 focus:outline-none">
                 </div>
             </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Ukuran Buku</label>
+                    <select name="book_size" id="edit-meta-size" onchange="const w=document.getElementById('edit-meta-custom-size'); if(w){const c=this.value==='custom'; w.classList.toggle('hidden',!c); w.querySelector('input').required=c;}" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option value="a5" @selected(!$isCustomProjSize && $curSizeRaw !== 'unesco')>A5 (14,8 × 21 cm)</option>
+                        <option value="unesco" @selected($curSizeRaw === 'unesco')>UNESCO (15,5 × 23 cm)</option>
+                        <option value="custom" @selected($isCustomProjSize)>Ukuran Custom</option>
+                    </select>
+                    <div id="edit-meta-custom-size" class="{{ $isCustomProjSize ? '' : 'hidden' }} mt-2">
+                        <input type="text" name="custom_book_size" maxlength="60" value="{{ $isCustomProjSize ? $project->book_size : '' }}" placeholder="Contoh: 14 × 20 cm" class="w-full px-3 py-2 rounded-xl border border-gold-400 bg-ivory-50 text-xs">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Legalitas</label>
+                    <select name="publishing_type" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option value="ISBN" @selected($project->publishing_type === 'ISBN')>ISBN</option>
+                        <option value="QRCBN" @selected($project->publishing_type === 'QRCBN')>QRCBN</option>
+                        <option value="ISBN & QRCBN" @selected($project->publishing_type === 'ISBN & QRCBN')>ISBN &amp; QRCBN</option>
+                    </select>
+                </div>
+            </div>
+            @if(isset($packages) && $packages->count() > 0)
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Paket Penerbitan</label>
+                    <select name="package_id" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        @foreach($packages as $pkgOpt)
+                            <option value="{{ $pkgOpt->id }}" @selected($project->package_id === $pkgOpt->id)>{{ $pkgOpt->name }} (Rp {{ number_format($pkgOpt->price, 0, ',', '.') }})</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
             <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                <strong>Catatan Produksi:</strong> Jika desain sampul atau berkas tata letak sudah sempat dibuat dengan nama lama, silakan klik <strong>Buat 2 Opsi Desain Sampul</strong> atau <strong>Proses Tata Letak &amp; Pracetak</strong> ulang agar nama penulis terbaru tercetak di sampul dan halaman hak cipta.
+                <strong>Catatan Produksi:</strong> Jika desain sampul atau berkas tata letak sudah sempat dibuat dengan data lama, silakan proses ulang sampul / tata letak agar nama penulis dan judul terbaru tercetak di sampul serta halaman hak cipta.
             </div>
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onclick="closeEditAuthorModal()" class="px-4 py-2.5 rounded-xl bg-ivory-100 hover:bg-ivory-200 text-slate-700 font-bold">Batal</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition shadow-xs">Simpan Nama Penulis</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition shadow-xs">Simpan Perubahan</button>
             </div>
         </form>
     </div>

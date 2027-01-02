@@ -74,7 +74,7 @@ class PublicController extends Controller
         if ($request->filled('category') && $request->category !== 'Semua') {
             $query->where('category', $request->category);
         }
-        $books = $query->latest()->get();
+        $books = $query->latest()->paginate(12)->withQueryString();
         $categories = Book::distinct()->pluck('category');
 
         return view('public.catalog', compact('books', 'categories'));
@@ -128,10 +128,12 @@ class PublicController extends Controller
         }
 
         $invNum = 'INV-WEB/FKP/' . date('Y') . '/' . str_pad((string) ((int) BookOrder::max('id') + 1), 3, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
+        $accessToken = Str::random(32);
 
-        $order = DB::transaction(function () use ($invNum, $book, $data, $unitPrice, $subtotal, $shippingCost, $totalAmount, $receiptPath) {
+        $order = DB::transaction(function () use ($invNum, $accessToken, $book, $data, $unitPrice, $subtotal, $shippingCost, $totalAmount, $receiptPath) {
             $order = BookOrder::create([
                 'invoice_number' => $invNum,
+                'access_token' => $accessToken,
                 'book_id' => $book->id,
                 'book_title' => $book->title,
                 'quantity' => $data['quantity'],
@@ -193,14 +195,25 @@ class PublicController extends Controller
             return $order;
         });
 
-        return redirect()->route('book.order.show', ['invoiceNumber' => urlencode($invNum)])
+        $verified = (array) $request->session()->get('verified_order_invoices', []);
+        $verified[] = $invNum;
+        $request->session()->put('verified_order_invoices', array_values(array_unique($verified)));
+
+        return redirect()->route('book.order.show', ['invoiceNumber' => urlencode($invNum), 'token' => $accessToken])
             ->with('success', "Pesanan buku Anda ({$invNum}) berhasil tercatat! Silakan selesaikan pembayaran dan konfirmasi ke Redaksi.");
     }
 
-    public function showBookOrder(string $invoiceNumber)
+    public function showBookOrder(Request $request, string $invoiceNumber)
     {
         $decoded = urldecode($invoiceNumber);
         $order = BookOrder::where('invoice_number', $decoded)->firstOrFail();
+
+        if ($order->access_token && !(Auth::check() && Auth::user()->isAdmin())) {
+            $providedToken = (string) $request->query('token', '');
+            $inSession = in_array($order->invoice_number, (array) $request->session()->get('verified_order_invoices', []), true);
+            abort_unless($inSession || ($providedToken !== '' && hash_equals($order->access_token, $providedToken)), 403, 'Tautan pesanan memerlukan token verifikasi yang valid.');
+        }
+
         return view('public.order-confirmation', compact('order'));
     }
 
@@ -212,7 +225,7 @@ class PublicController extends Controller
 
     public function articles()
     {
-        $articles = Article::latest('published_at')->get();
+        $articles = Article::latest('published_at')->paginate(10);
         return view('public.articles', compact('articles'));
     }
 
@@ -227,6 +240,52 @@ class PublicController extends Controller
         $booksCount = Book::count();
         $packages = PublishingPackage::orderBy('sort_order')->get();
         return view('public.about', compact('booksCount', 'packages'));
+    }
+
+    public function sitemap()
+    {
+        $urls = [
+            ['loc' => route('home'), 'changefreq' => 'daily', 'priority' => '1.0'],
+            ['loc' => route('catalog'), 'changefreq' => 'daily', 'priority' => '0.9'],
+            ['loc' => route('packages'), 'changefreq' => 'weekly', 'priority' => '0.8'],
+            ['loc' => route('articles'), 'changefreq' => 'daily', 'priority' => '0.8'],
+            ['loc' => route('about'), 'changefreq' => 'monthly', 'priority' => '0.7'],
+            ['loc' => route('kirim-naskah'), 'changefreq' => 'monthly', 'priority' => '0.8'],
+        ];
+
+        foreach (Book::select('slug', 'updated_at')->latest()->get() as $book) {
+            $urls[] = [
+                'loc' => route('book.detail', $book->slug),
+                'lastmod' => $book->updated_at?->toAtomString(),
+                'changefreq' => 'weekly',
+                'priority' => '0.8',
+            ];
+        }
+
+        foreach (Article::select('slug', 'updated_at', 'published_at')->latest('published_at')->get() as $article) {
+            $urls[] = [
+                'loc' => route('article.detail', $article->slug),
+                'lastmod' => ($article->updated_at ?: $article->published_at)?->toAtomString(),
+                'changefreq' => 'monthly',
+                'priority' => '0.7',
+            ];
+        }
+
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+        $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        foreach ($urls as $u) {
+            $xml .= "  <url>\n";
+            $xml .= '    <loc>' . e($u['loc']) . "</loc>\n";
+            if (!empty($u['lastmod'])) {
+                $xml .= '    <lastmod>' . e($u['lastmod']) . "</lastmod>\n";
+            }
+            $xml .= '    <changefreq>' . e($u['changefreq']) . "</changefreq>\n";
+            $xml .= '    <priority>' . e($u['priority']) . "</priority>\n";
+            $xml .= "  </url>\n";
+        }
+        $xml .= '</urlset>';
+
+        return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }
 
     public function downloadStatementTemplate()

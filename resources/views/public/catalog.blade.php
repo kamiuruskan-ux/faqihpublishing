@@ -42,5 +42,10 @@
             <div class="col-span-4 text-center py-16 text-slate-500">Belum ada buku yang cocok dengan pencarian Anda.</div>
         @endforelse
     </div>
+    @if($books->hasPages())
+        <div class="mt-10">
+            {{ $books->links() }}
+        </div>
+    @endif
 </section>
 @endsection

@@ -66,4 +66,78 @@
             </div>
         </div>
     </div>
+
+    <!-- Monitor Antrean Studio Bridge & Production Jobs -->
+    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h3 class="font-display text-2xl font-bold text-navy-900">Monitor Antrean Agent Studio</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Status Studio Bridge:
+                    <strong class="{{ ($studioBridgeOnline ?? false) ? 'text-emerald-700' : 'text-slate-600' }}">{{ ($studioBridgeOnline ?? false) ? 'Online (Aktif)' : 'Offline' }}</strong>
+                    @if($studioBridgeLastSeen ?? null)
+                        • Ping terakhir {{ $studioBridgeLastSeen->diffForHumans() }}
+                    @endif
+                </p>
+            </div>
+        </div>
+        @if(isset($productionJobs) && $productionJobs->count() > 0)
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                        <tr>
+                            <th class="px-4 py-2.5">Job &amp; Proyek</th>
+                            <th class="px-4 py-2.5">Jenis Tugas</th>
+                            <th class="px-4 py-2.5">Status</th>
+                            <th class="px-4 py-2.5">Catatan</th>
+                            <th class="px-4 py-2.5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-ivory-100">
+                        @foreach($productionJobs->take(10) as $job)
+                            @php
+                                $jBadge = match ($job->status) {
+                                    'completed' => 'bg-emerald-100 text-emerald-800',
+                                    'processing' => 'bg-sky-100 text-sky-800',
+                                    'queued' => 'bg-amber-100 text-amber-800',
+                                    default => 'bg-rose-100 text-rose-800',
+                                };
+                            @endphp
+                            <tr class="hover:bg-ivory-50/50">
+                                <td class="px-4 py-2.5">
+                                    <span class="font-mono font-bold text-slate-500">#{{ $job->id }}</span>
+                                    @if($job->project)
+                                        <a href="{{ route('admin.project.show', $job->project) }}" class="ml-1.5 font-bold text-navy-900 hover:text-gold-600">{{ $job->project->title }}</a>
+                                    @else
+                                        <span class="ml-1.5 text-slate-400">Proyek dihapus</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-2.5 font-mono text-[11px] text-slate-700">{{ $job->job_type }}</td>
+                                <td class="px-4 py-2.5">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase {{ $jBadge }}">{{ $job->status }}</span>
+                                </td>
+                                <td class="px-4 py-2.5 text-slate-500 max-w-xs truncate">{{ $job->result_message ?: ($job->created_at?->diffForHumans() ?? '-') }}</td>
+                                <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                                    @if(in_array($job->status, ['failed', 'processing'], true))
+                                        <form method="POST" action="{{ route('admin.studio-jobs.retry', $job) }}" class="inline">
+                                            @csrf
+                                            <button class="px-2.5 py-1 rounded-lg bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-bold">Retry</button>
+                                        </form>
+                                    @endif
+                                    @if(in_array($job->status, ['queued', 'processing'], true))
+                                        <form method="POST" action="{{ route('admin.studio-jobs.cancel', $job) }}" onsubmit="return confirm('Batalkan job #{{ $job->id }}?')" class="inline">
+                                            @csrf
+                                            <button class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold">Batalkan</button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <p class="text-xs text-slate-400 text-center py-4">Belum ada riwayat antrean Agent Studio.</p>
+        @endif
+    </div>
 </div>

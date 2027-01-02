@@ -26,6 +26,7 @@ class StudioSyncController extends Controller
     public function pendingJobs(Request $request)
     {
         $this->authorizeBridge($request);
+        \App\Models\SiteSetting::setValue('studioBridgeLastSeen', now()->toIso8601String());
 
         $jobs = ProductionJob::with('project')
             ->where('status', 'queued')

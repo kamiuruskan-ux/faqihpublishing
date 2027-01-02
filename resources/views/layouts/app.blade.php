@@ -3,31 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', ($cms['brandName'] ?? 'Faqih Publishing') . ' — Penerbit Buku Ber-ISBN Resmi')</title>
+    @php
+        $metaTitle = trim($__env->yieldContent('title')) ?: (($cms['brandName'] ?? 'Faqih Publishing') . ' — Penerbit Buku Ber-ISBN Resmi');
+        $metaDesc = trim($__env->yieldContent('meta_description')) ?: ($cms['tagline'] ?? 'Penerbit buku indie & mitra self-publishing profesional ber-ISBN resmi Perpustakaan Nasional RI.');
+        $ogImage = trim($__env->yieldContent('og_image')) ?: url('/logo.png');
+        $ogType = trim($__env->yieldContent('og_type')) ?: 'website';
+    @endphp
+    <title>{{ $metaTitle }}</title>
+    <meta name="description" content="{{ \Illuminate\Support\Str::limit(strip_tags($metaDesc), 160) }}">
+    <link rel="canonical" href="{{ url()->current() }}">
+    <meta property="og:site_name" content="{{ $cms['brandName'] ?? 'Faqih Publishing' }}">
+    <meta property="og:type" content="{{ $ogType }}">
+    <meta property="og:title" content="{{ $metaTitle }}">
+    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit(strip_tags($metaDesc), 200) }}">
+    <meta property="og:image" content="{{ $ogImage }}">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $metaTitle }}">
+    <meta name="twitter:description" content="{{ \Illuminate\Support\Str::limit(strip_tags($metaDesc), 200) }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
     <link rel="icon" type="image/png" href="/logo.png">
-    <script src="https://cdn.tailwindcss.com"></script>
+    @if(file_exists(public_path('build/manifest.json')) && !app()->runningUnitTests())
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @else
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+                            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+                        },
+                        colors: {
+                            navy: { 950: '#091224', 900: '#0F1C36', 800: '#192C52', 700: '#243E73' },
+                            gold: { 400: '#DFB662', 500: '#C99A45', 600: '#A97D2E' },
+                            ivory: { 50: '#FDFBF7', 100: '#F7F3EA', 200: '#ECE4D3' },
+                            faqih: { 400: '#67CBEB', 500: '#3EB8E0', 600: '#2198C1', 700: '#177597' }
+                        }
+                    }
+                }
+            }
+        </script>
+    @endif
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        serif: ['"Playfair Display"', 'Georgia', 'serif'],
-                        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-                    },
-                    colors: {
-                        navy: { 950: '#091224', 900: '#0F1C36', 800: '#192C52', 700: '#243E73' },
-                        gold: { 400: '#DFB662', 500: '#C99A45', 600: '#A97D2E' },
-                        ivory: { 50: '#FDFBF7', 100: '#F7F3EA', 200: '#ECE4D3' },
-                        faqih: { 400: '#67CBEB', 500: '#3EB8E0', 600: '#2198C1', 700: '#177597' }
-                    }
-                }
-            }
-        }
-    </script>
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #FDFBF7; color: #0F1C36; }
         .font-display { font-family: 'Playfair Display', Georgia, serif; }
