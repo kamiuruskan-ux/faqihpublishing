@@ -18,6 +18,7 @@ use App\Models\RoyaltyRecord;
 use App\Models\SiteSetting;
 use App\Models\SocialPost;
 use App\Models\User;
+use App\Services\BookCarouselGeneratorService;
 use App\Services\CmsConfigService;
 use App\Services\EditorialCalendarService;
 use App\Services\FaqihAgentService;
@@ -2111,12 +2112,31 @@ class AdminController extends Controller
             }
         }
 
+        // Analisis naskah PDF/DOCX secara otomatis: ekstrak jumlah halaman, ISBN, kategori, sinopsis & 3 kutipan asli
+        $analysis = BookCarouselGeneratorService::analyzeManuscript(
+            $manuscriptPath,
+            $bookTitle,
+            $bookAuthor,
+            $data['carousel_style'],
+            trim((string) (($data['book_synopsis'] ?? '') ?: ($book?->synopsis ?? '')))
+        );
+
+        $resolvedCategory = trim((string) ($data['book_category'] ?? '')) ?: ($analysis['category'] ?: 'Keislaman & Refleksi');
+        $resolvedPages = !empty($data['book_pages']) ? (int) $data['book_pages'] : ($analysis['page_count'] ?: 150);
+        $resolvedIsbn = trim((string) ($data['book_isbn'] ?? '')) ?: ($analysis['isbn'] ?: 'Sementara Proses');
+        $resolvedSynopsis = trim((string) ($data['book_synopsis'] ?? '')) ?: $analysis['synopsis'];
+
         // Daftarkan buku baru secara otomatis ke Katalog Buku website bila belum terdaftar
         $autoRegistered = false;
         if (!$book && $request->boolean('auto_register_catalog', true)) {
             $existingBySlug = Book::where('slug', Str::slug($bookTitle))->first();
             if ($existingBySlug) {
                 $book = $existingBySlug;
+                // Lengkapi metadata katalog jika sebelumnya masih default
+                $bookPatch = [];
+                if ($analysis['page_count'] && $book->page_count === 150) $bookPatch['page_count'] = $analysis['page_count'];
+                if ($analysis['isbn'] && $book->isbn === 'Sementara Proses') $bookPatch['isbn'] = $analysis['isbn'];
+                if (!empty($bookPatch)) $book->update($bookPatch);
             } else {
                 $slug = Str::slug($bookTitle) ?: ('buku-' . time());
                 if (Book::where('slug', $slug)->exists()) {
@@ -2131,17 +2151,16 @@ class AdminController extends Controller
                     'title' => $bookTitle,
                     'author_name' => $bookAuthor ?: 'Penulis Faqih Publishing',
                     'cover_image' => $catalogCoverRel ?: '/covers/sujud-yang-menuntun.jpg',
-                    'isbn' => trim((string) ($data['book_isbn'] ?? '')) ?: 'Sementara Proses',
+                    'isbn' => $resolvedIsbn,
                     'publishing_type' => 'ISBN',
                     'book_size' => '14,8 x 21 cm',
                     'paper_type' => 'Bookpaper Premium 55gr',
                     'cover_type' => 'Softcover Doff',
-                    'page_count' => (int) ($data['book_pages'] ?? 150),
+                    'page_count' => $resolvedPages,
                     'publish_year' => (int) date('Y'),
-                    'price' => (int) ($data['book_price'] ?? 75000),
-                    'category' => trim((string) ($data['book_category'] ?? '')) ?: 'Keislaman & Refleksi',
-                    'synopsis' => trim((string) ($data['book_synopsis'] ?? ''))
-                        ?: "Buku \"{$bookTitle}\"" . ($bookAuthor ? " karya {$bookAuthor}" : '') . ' terbitan resmi CV. Faqih Karya Publishing. Tersedia untuk pemesanan langsung melalui katalog resmi website.',
+                    'price' => (int) ($data['book_price'] ?? 85000),
+                    'category' => $resolvedCategory,
+                    'synopsis' => $resolvedSynopsis,
                     'whatsapp_buy_url' => $defaultWa,
                     'is_new_release' => true,
                     'stock_count' => 50,
@@ -2150,7 +2169,9 @@ class AdminController extends Controller
             }
         }
 
-        // Jika Admin langsung mengunggah slide carousel sendiri
+        $catalogLink = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');
+
+        // Jika Admin langsung mengunggah slide carousel sendiri, pakai itu; jika tidak, LANGSUNG generate 5 slide otomatis!
         $slideUrls = [];
         if ($request->hasFile('slides')) {
             $dir = public_path('promo-media');
@@ -2162,17 +2183,29 @@ class AdminController extends Controller
                 $file->move($dir, $fname);
                 $slideUrls[] = rtrim((string) config('app.url'), '/') . '/promo-media/' . $fname;
             }
+        } else {
+            $slideUrls = BookCarouselGeneratorService::renderSlides([
+                'book_title' => $bookTitle,
+                'book_author' => $bookAuthor ?: 'Penulis Faqih Publishing',
+                'carousel_style' => $data['carousel_style'],
+                'book_url' => $catalogLink,
+                'highlights' => $analysis['highlights'],
+                'cover_path' => $coverPath,
+            ]);
         }
 
         $styleLabel = $data['carousel_style'] === 'takeaways' ? 'Intisari Buku' : 'Kutipan Pilihan';
         $title = "Sorotan Buku ({$styleLabel}): {$bookTitle}" . ($bookAuthor ? " — {$bookAuthor}" : '');
 
-        $catalogLink = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');
-        $defaultCaption = "📚 {$styleLabel} dari Buku \"{$bookTitle}\"" . ($bookAuthor ? "\n✍️ Karya: {$bookAuthor}" : '') . "\n\n"
-            . "Geser slide untuk menyimak petikan inspiratif dari dalam buku ini. Simpan postingan ini agar bisa dibaca ulang kapan saja!\n\n"
-            . "📖 Tertarik membaca selengkapnya? Miliki buku cetaknya langsung di sini:\n"
-            . "🌐 {$catalogLink}\n\n"
-            . "#FaqihPublishing #SorotanLiterasi #KutipanBuku #RekomendasiBuku #PenerbitBukuIndonesia";
+        $defaultCaption = BookCarouselGeneratorService::buildCaption(
+            $bookTitle,
+            $bookAuthor,
+            $catalogLink,
+            $data['carousel_style'],
+            $resolvedCategory,
+            $resolvedSynopsis,
+            $analysis['highlights']
+        );
 
         $scheduledAt = !empty($data['scheduled_at'])
             ? Carbon::parse($data['scheduled_at'], EditorialCalendarService::TIMEZONE)->setTimezone(config('app.timezone', 'UTC'))
@@ -2199,12 +2232,81 @@ class AdminController extends Controller
             'created_by' => Auth::user()->name ?? 'Admin Redaksi',
         ]);
 
-        $catNotice = $autoRegistered ? " Buku otomatis didaftarkan ke Katalog ({$catalogLink})." : '';
+        $metaParts = [];
+        if ($autoRegistered) $metaParts[] = "terdaftar di Katalog ({$resolvedCategory}, {$resolvedPages} hal., ISBN: {$resolvedIsbn})";
+        $metaInfo = !empty($metaParts) ? ' Buku otomatis ' . implode(', ', $metaParts) . '.' : '';
         $msg = !empty($slideUrls)
-            ? "Carousel \"{$bookTitle}\" (" . count($slideUrls) . " slide) siap ditinjau di tab Menunggu Persetujuan.{$catNotice}"
-            : "Permintaan Carousel 5 Slide untuk \"{$bookTitle}\" masuk antrean Tim Kreatif Redaksi" . ($manuscriptPath ? ' (naskah terlampir).' : '.') . $catNotice;
+            ? "Carousel 5 Slide \"{$bookTitle}\" & caption sesuai isi buku berhasil dibuat otomatis!{$metaInfo}"
+            : "Permintaan Carousel 5 Slide untuk \"{$bookTitle}\" disimpan.{$metaInfo}";
 
         return redirect()->to(route('admin.dashboard') . '#editorial-calendar')->with('success', $msg);
+    }
+
+    public function regenerateBookCarousel(SocialPost $socialPost)
+    {
+        $book = $socialPost->book;
+        $rawTitle = $book?->title ?: preg_replace('/^Sorotan Buku \([^)]+\):\s*/i', '', (string) $socialPost->title);
+        $parts = explode(' — ', (string) $rawTitle, 2);
+        $bookTitle = trim($parts[0] ?: 'Buku Pilihan');
+        $bookAuthor = $book?->author_name ?: trim($parts[1] ?? 'Penulis Faqih Publishing');
+        $style = $socialPost->carousel_style ?: 'quotes';
+
+        $analysis = BookCarouselGeneratorService::analyzeManuscript(
+            $socialPost->source_manuscript_path,
+            $bookTitle,
+            $bookAuthor,
+            $style,
+            (string) ($book?->synopsis ?? '')
+        );
+
+        if ($book) {
+            $patch = [];
+            if ($analysis['page_count'] && $book->page_count === 150) $patch['page_count'] = $analysis['page_count'];
+            if ($analysis['isbn'] && $book->isbn === 'Sementara Proses') $patch['isbn'] = $analysis['isbn'];
+            if (!empty($patch)) $book->update($patch);
+        }
+
+        $bookUrl = $book ? (rtrim((string) config('app.url'), '/') . '/buku/' . $book->slug) : (rtrim((string) config('app.url'), '/') . '/katalog');
+        $coverPath = $socialPost->source_cover_path;
+        if ((!$coverPath || !file_exists($coverPath)) && $book && !empty($book->cover_image)) {
+            $cand = public_path(ltrim((string) $book->cover_image, '/'));
+            if (file_exists($cand)) $coverPath = $cand;
+        }
+
+        $slides = BookCarouselGeneratorService::renderSlides([
+            'book_title' => $bookTitle,
+            'book_author' => $bookAuthor,
+            'carousel_style' => $style,
+            'book_url' => $bookUrl,
+            'highlights' => $analysis['highlights'],
+            'cover_path' => $coverPath,
+        ]);
+
+        if (empty($slides)) {
+            return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+                ->with('error', 'Ekstensi grafis server belum tersedia untuk merender slide otomatis.');
+        }
+
+        $caption = BookCarouselGeneratorService::buildCaption(
+            $bookTitle,
+            $bookAuthor,
+            $bookUrl,
+            $style,
+            $book?->category ?: $analysis['category'],
+            $book?->synopsis ?: $analysis['synopsis'],
+            $analysis['highlights']
+        );
+
+        $socialPost->update([
+            'image_kind' => 'carousel',
+            'image_url' => $slides[0],
+            'media_urls' => $slides,
+            'carousel_status' => 'ready',
+            'caption' => $caption,
+        ]);
+
+        return redirect()->to(route('admin.dashboard') . '#editorial-calendar')
+            ->with('success', "5 Slide Carousel & caption untuk \"{$bookTitle}\" berhasil dibuat ulang otomatis!");
     }
 
     public function approveEditorialPost(Request $request, SocialPost $socialPost)

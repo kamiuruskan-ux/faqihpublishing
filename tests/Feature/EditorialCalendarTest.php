@@ -113,63 +113,40 @@ class EditorialCalendarTest extends TestCase
         SiteSetting::setValue('metaAccessToken', 'fake-page-token');
 
         $admin = User::factory()->create(['role' => 'admin']);
-        $manuscript = UploadedFile::fake()->createWithContent('naskah_contoh.txt', 'Kutipan 1: Ilmu adalah cahaya.');
+        $manuscript = UploadedFile::fake()->createWithContent(
+            'naskah_contoh.txt',
+            "ISBN: 978-623-888-123-4\n\n"
+            . "Buku ini hadir sebagai perjalanan batin mengajak pembaca menyelami makna doa dan zikir dalam sujud kepada Allah.\n\n"
+            . "Semakin dalam seseorang memahami doa, semakin rendah ia di hadapan Allah, dan semakin tinggi Allah di dalam hatinya.\n\n"
+            . "Berdoa bukan tanda pasrah yang lemah, melainkan ikhtiar batin tertinggi yang membuka pintu rahmat-Nya.\n\n"
+            . "Doa dengan hati yang hadir, meski singkat dan sederhana, lebih utama daripada doa panjang tanpa kesadaran.\n"
+        );
 
-        // 1. Admin unggah naskah buku baru untuk antrean Carousel 5 Slide (otomatis terdaftar di katalog)
+        // 1. Admin unggah naskah buku baru -> otomatis terdaftar di katalog (ISBN & kategori otomatis) + LANGSUNG generate 5 slide & caption!
         $this->actingAs($admin)
             ->post(route('admin.editorial.carousel.store'), [
                 'book_title' => 'Jejak Aksara di Langit Palu',
                 'book_author' => 'Habil Zakiyyurajul',
                 'auto_register_catalog' => 1,
                 'book_price' => 89000,
-                'book_category' => 'Keislaman & Refleksi',
-                'book_pages' => 210,
                 'carousel_style' => 'quotes',
                 'platform' => 'both',
                 'manuscript' => $manuscript,
             ])
             ->assertRedirect(route('admin.dashboard') . '#editorial-calendar');
 
-        $post = SocialPost::where('carousel_status', 'queued_for_design')->firstOrFail();
+        $post = SocialPost::with('book')->where('pillar', 'Sorotan Literasi & Katalog')->latest('id')->firstOrFail();
         $this->assertNotNull($post->book_id);
+        $this->assertSame('Keislaman & Refleksi', $post->book->category);
+        $this->assertSame('978-623-888-123-4', $post->book->isbn);
+        $this->assertSame('ready', $post->carousel_status);
+        $this->assertTrue($post->isCarousel());
+        $this->assertCount(5, $post->allMediaUrls());
         $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', $post->caption);
         $this->assertNotNull($post->source_manuscript_path);
         $this->assertFileExists($post->source_manuscript_path);
 
-        // 2. Studio Sync API melihat antrean carousel_requests beserta direct book_url
-        $slotsResp = $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
-            ->getJson('/api/studio-sync/editorial-slots?days=7')
-            ->assertOk();
-        $this->assertCount(1, $slotsResp->json('carousel_requests'));
-        $this->assertTrue($slotsResp->json('carousel_requests.0.has_manuscript'));
-        $this->assertStringContainsString('/buku/jejak-aksara-di-langit-palu', (string) $slotsResp->json('carousel_requests.0.book_url'));
-
-        // 3. Studio Sync API mengunggah 5 slide carousel ke post_id tersebut
-        $slides = [
-            'https://faqihpublishing.web.id/promo-media/slide1.jpg',
-            'https://faqihpublishing.web.id/promo-media/slide2.jpg',
-            'https://faqihpublishing.web.id/promo-media/slide3.jpg',
-            'https://faqihpublishing.web.id/promo-media/slide4.jpg',
-            'https://faqihpublishing.web.id/promo-media/slide5.jpg',
-        ];
-        $this->withHeaders(['X-Studio-Token' => 'test-studio-secret'])
-            ->postJson('/api/studio-sync/editorial-draft', [
-                'post_id' => $post->id,
-                'scheduled_date' => '2027-01-06',
-                'content_type' => 'daily',
-                'pillar' => 'Sorotan Literasi & Katalog',
-                'title' => $post->title,
-                'caption' => $post->caption,
-                'media_urls' => $slides,
-            ])
-            ->assertOk()
-            ->assertJson(['ok' => true, 'is_carousel' => true, 'slides_count' => 5]);
-
-        $post->refresh();
-        $this->assertSame('ready', $post->carousel_status);
-        $this->assertTrue($post->isCarousel());
-
-        // 4. Publikasikan Carousel ke Instagram & Facebook (Multi-Foto)
+        // 2. Publikasikan Carousel 5 Slide ke Instagram & Facebook (Multi-Foto)
         Http::fake([
             'graph.facebook.com/v21.0/17841442910944865/media' => Http::response(['id' => 'ig_item_or_parent'], 200),
             'graph.facebook.com/v21.0/17841442910944865/media_publish' => Http::response(['id' => 'ig_carousel_777'], 200),
@@ -189,6 +166,10 @@ class EditorialCalendarTest extends TestCase
         // Bersihkan file dummy tes
         if ($post->source_manuscript_path && file_exists($post->source_manuscript_path)) {
             @unlink($post->source_manuscript_path);
+        }
+        foreach ($post->allMediaUrls() as $u) {
+            $local = public_path(parse_url($u, PHP_URL_PATH) ?: '');
+            if ($local && file_exists($local)) @unlink($local);
         }
     }
 }

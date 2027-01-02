@@ -204,6 +204,14 @@
                                 </button>
                             </form>
                             <div class="flex flex-wrap items-center gap-2">
+                                @if($post->pillar === 'Sorotan Literasi & Katalog' || $post->book_id || $post->source_manuscript_path)
+                                    <form method="POST" action="{{ route('admin.editorial.carousel.regenerate', $post) }}">
+                                        @csrf
+                                        <button type="submit" class="px-3.5 py-2 rounded-xl border border-gold-500/40 bg-gold-500/10 hover:bg-gold-500/20 text-navy-900 text-xs font-bold transition">
+                                            {{ $slideCount > 1 ? 'Buat Ulang 5 Slide' : 'Buat 5 Slide Otomatis' }}
+                                        </button>
+                                    </form>
+                                @endif
                                 <form method="POST" action="{{ route('admin.editorial.publish-now', $post) }}" onsubmit="return confirm('Publikasikan konten ini sekarang ke media sosial?')">
                                     @csrf
                                     <button type="submit" class="px-3.5 py-2 rounded-xl border border-navy-900/20 bg-white hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
@@ -508,27 +516,29 @@
                         <input type="number" name="book_price" value="85000" min="10000" step="1000" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-700">Kategori</label>
-                        <select name="book_category" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
-                            <option value="Keislaman & Refleksi">Keislaman &amp; Refleksi</option>
-                            <option value="Fiksi & Sastra">Fiksi &amp; Sastra</option>
-                            <option value="Akademik & Referensi">Akademik &amp; Referensi</option>
-                            <option value="Pengembangan Diri">Pengembangan Diri</option>
-                            <option value="Pendidikan & Ajar">Pendidikan &amp; Ajar</option>
-                        </select>
+                        <label class="text-[11px] font-semibold text-slate-700">Kategori (Otomatis / Ketik)</label>
+                        <input type="text" name="book_category" list="carousel-category-list" placeholder="Otomatis dari isi buku" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                        <datalist id="carousel-category-list">
+                            <option value="Keislaman & Refleksi"></option>
+                            <option value="Fiksi & Sastra"></option>
+                            <option value="Akademik & Referensi"></option>
+                            <option value="Hukum & Ekonomi"></option>
+                            <option value="Pendidikan & Ajar"></option>
+                            <option value="Pengembangan Diri"></option>
+                        </datalist>
                     </div>
                     <div>
                         <label class="text-[11px] font-semibold text-slate-700">Jml. Halaman</label>
-                        <input type="number" name="book_pages" value="150" min="20" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                        <input type="number" name="book_pages" min="20" placeholder="Otomatis dari PDF" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-700">ISBN (Opsional)</label>
-                        <input type="text" name="book_isbn" placeholder="Sementara Proses" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                        <label class="text-[11px] font-semibold text-slate-700">ISBN</label>
+                        <input type="text" name="book_isbn" placeholder="Otomatis dari PDF" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
                     </div>
                 </div>
                 <div>
-                    <label class="text-[11px] font-semibold text-slate-700">Sinopsis Singkat untuk Halaman Katalog (Opsional)</label>
-                    <textarea name="book_synopsis" rows="2" placeholder="Ringkasan singkat isi buku untuk ditampilkan di halaman katalog..." class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-3 py-2 text-xs"></textarea>
+                    <label class="text-[11px] font-semibold text-slate-700">Sinopsis Singkat untuk Halaman Katalog (Opsional — Otomatis dari Naskah)</label>
+                    <textarea name="book_synopsis" rows="2" placeholder="Biarkan kosong agar diringkas otomatis dari naskah PDF/DOCX..." class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-3 py-2 text-xs"></textarea>
                 </div>
             </div>
 
@@ -562,7 +572,7 @@
 
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="document.getElementById('modal-editorial-carousel').classList.add('hidden')" class="px-4 py-2.5 rounded-xl bg-ivory-100 text-slate-700 text-xs font-bold">Batal</button>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan &amp; Masukkan Antrean Carousel</button>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">Simpan &amp; Buat 5 Slide Carousel</button>
             </div>
         </form>
     </div>
