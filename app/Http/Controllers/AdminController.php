@@ -126,6 +126,7 @@ class AdminController extends Controller
         $label = match ($job?->job_type) {
             'propose_covers' => 'Perancangan 2 Konsep Desain Sampul & Mockup',
             'revise_cover' => 'Revisi Desain Sampul Versi Baru',
+            'render_mockup' => 'Pembuatan Mockup 3D Katalog & Foto Studio',
             'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
             'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
             default => 'Produksi Studio Redaksi',
@@ -329,17 +330,27 @@ class AdminController extends Controller
     public function createProject(Request $request)
     {
         $data = $request->validate([
+            'production_mode' => 'nullable|in:full,ready_to_publish',
             'title' => 'required|string|max:200',
             'author_name' => 'required|string|max:200',
             'author_email' => 'required|email|max:160',
             'author_phone' => 'required|string|max:40',
             'genre' => 'required|in:auto,novel,academic',
-            'book_size' => 'required|in:a5,unesco',
-            'publishing_type' => 'required|in:ISBN,QRCBN',
+            'book_size' => 'required|in:a5,unesco,custom',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
+            'publishing_type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
             'package_id' => 'required|exists:publishing_packages,id',
             'manuscript' => 'nullable|file|mimes:docx|max:25600',
+            'ready_cover_file' => 'required_if:production_mode,ready_to_publish|nullable|file|mimes:png,jpg,jpeg,webp|max:15360',
+            'ready_layout_pdf' => 'nullable|file|mimes:pdf|max:51200',
+            'ready_layout_docx' => 'nullable|file|mimes:docx|max:30720',
+            'ready_fullwrap_file' => 'nullable|file|mimes:png,jpg,jpeg,webp,pdf|max:25600',
+            'isbn_code' => 'nullable|string|max:60',
+            'queue_agent_mockup' => 'nullable|boolean',
             'notes' => 'nullable|string|max:2000',
         ]);
+
+        $isReadyBook = ($data['production_mode'] ?? 'full') === 'ready_to_publish';
 
         $normalizedEmail = strtolower(trim($data['author_email']));
         $generatedPassword = null;
@@ -373,6 +384,18 @@ class AdminController extends Controller
         $projNum = ManuscriptProject::generateProjectNumber();
         $cms = CmsConfigService::all();
 
+        $bookSize = $data['book_size'] === 'custom'
+            ? trim((string) ($data['custom_book_size'] ?? ''))
+            : $data['book_size'];
+
+        $isbnCode = trim((string) ($data['isbn_code'] ?? '')) ?: null;
+        $initialStatus = $isReadyBook
+            ? ($isbnCode ? 'SIAP_CETAK' : 'SIAP_PENGAJUAN_ISBN')
+            : 'NASKAH_MASUK';
+        $slaDays = $isReadyBook
+            ? (int) ($cms['slaIsbnDays'] ?? 10)
+            : (int) ($cms['slaCoverDays'] ?? 3);
+
         $project = ManuscriptProject::create([
             'project_number' => $projNum,
             'slug' => $slug,
@@ -380,33 +403,167 @@ class AdminController extends Controller
             'package_id' => $pkg->id,
             'title' => $data['title'],
             'genre' => $data['genre'],
-            'book_size' => $data['book_size'],
+            'book_size' => $bookSize,
             'author_name' => $data['author_name'],
             'author_email' => $normalizedEmail,
             'author_phone' => $data['author_phone'],
             'publishing_type' => $data['publishing_type'],
+            'isbn_code' => $isbnCode,
             'publish_year' => date('Y'),
             'edition' => 'Cetakan Pertama, ' . date('Y'),
-            'status' => 'NASKAH_MASUK',
+            'status' => $initialStatus,
             'publishing_fee_amount' => $pkg->price,
             'publishing_fee_status' => 'Unpaid',
             'editor_assigned' => Auth::user()->name,
-            'current_stage_deadline' => now()->addDays((int) ($cms['slaCoverDays'] ?? 3))->toDateString(),
+            'current_stage_deadline' => now()->addDays($slaDays)->toDateString(),
             'manuscript_docx_path' => $docxPath,
             'notes' => $data['notes'] ?? null,
+            'author_approved_manuscript_at' => $isReadyBook ? now() : null,
+        ]);
+
+        $queuedMockup = false;
+        if ($isReadyBook) {
+            $safeSlug = Str::limit($project->slug, 50, '') . '-' . $project->id;
+            $baseDir = storage_path("app/studio_outputs/{$safeSlug}");
+            $outDir = $baseDir . DIRECTORY_SEPARATOR . 'output';
+            $coverDir = $baseDir . DIRECTORY_SEPARATOR . 'covers' . DIRECTORY_SEPARATOR . 'final' . DIRECTORY_SEPARATOR . 'ready-cover';
+            if (!is_dir($outDir)) mkdir($outDir, 0755, true);
+            if (!is_dir($coverDir)) mkdir($coverDir, 0755, true);
+
+            $projUpdates = [];
+            if ($request->hasFile('ready_layout_pdf')) {
+                $request->file('ready_layout_pdf')->move($outDir, 'siap_cetak.pdf');
+                $pdfPath = $outDir . DIRECTORY_SEPARATOR . 'siap_cetak.pdf';
+                $projUpdates['clean_pdf_path'] = $pdfPath;
+                $projUpdates['preview_pdf_path'] = $pdfPath;
+            }
+            if ($request->hasFile('ready_layout_docx')) {
+                $request->file('ready_layout_docx')->move($outDir, 'siap_cetak.docx');
+                $finalDocxPath = $outDir . DIRECTORY_SEPARATOR . 'siap_cetak.docx';
+                $projUpdates['clean_docx_path'] = $finalDocxPath;
+                if (!$project->manuscript_docx_path) {
+                    $projUpdates['manuscript_docx_path'] = $finalDocxPath;
+                }
+            }
+            if ($request->hasFile('ready_fullwrap_file')) {
+                $fwExt = strtolower($request->file('ready_fullwrap_file')->getClientOriginalExtension() ?: 'png');
+                $request->file('ready_fullwrap_file')->move($outDir, "cover_fullwrap.{$fwExt}");
+                $projUpdates['fullwrap_cover_path'] = $outDir . DIRECTORY_SEPARATOR . "cover_fullwrap.{$fwExt}";
+            }
+
+            $proposal = null;
+            if ($request->hasFile('ready_cover_file')) {
+                $cExt = strtolower($request->file('ready_cover_file')->getClientOriginalExtension() ?: 'png');
+                $request->file('ready_cover_file')->move($coverDir, "front_cover.{$cExt}");
+                $frontPath = $coverDir . DIRECTORY_SEPARATOR . "front_cover.{$cExt}";
+
+                $proposal = CoverProposal::create([
+                    'project_id' => $project->id,
+                    'version' => 'final',
+                    'option_id' => 'ready-cover',
+                    'design_language' => 'COVER FINAL PENULIS',
+                    'name' => 'Cover Final (Siap Terbit)',
+                    'mood' => 'Buku sudah jadi (cover & layout final) — tinggal kode terbit ISBN/QRCBN. Mockup 3D & Foto Studio dikerjakan oleh Agent Studio.',
+                    'front_path' => $frontPath,
+                    'mockup_path' => $frontPath,
+                    'mockup_photo_path' => $frontPath,
+                    'is_approved' => true,
+                ]);
+
+                $projUpdates['approved_cover_version'] = 'final';
+                $projUpdates['approved_cover_option'] = 'ready-cover';
+                $projUpdates['approved_cover_front_path'] = $frontPath;
+            }
+
+            if (!empty($projUpdates)) {
+                $project->update($projUpdates);
+            }
+
+            if ($proposal && $request->boolean('queue_agent_mockup', true)) {
+                ProductionJob::create([
+                    'project_id' => $project->id,
+                    'job_type' => 'render_mockup',
+                    'payload' => [
+                        'source_cover_proposal_id' => $proposal->id,
+                        'version' => 'final',
+                        'option_id' => 'ready-cover',
+                        'title' => $project->title,
+                        'author' => $project->author_name,
+                        'book_size' => $project->book_size,
+                        'publishing_type' => $project->publishing_type,
+                    ],
+                    'status' => 'queued',
+                ]);
+                $queuedMockup = true;
+            }
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'INPUT_BUKU_SIAP_TERBIT',
+                'message' => "Buku siap terbit {$projNum} (cover & layout final) didaftarkan pada {$pkg->name} ({$project->publishing_type})."
+                    . ($queuedMockup ? ' Permintaan Mockup 3D & Foto Studio telah masuk antrean Agent Studio.' : ''),
+            ]);
+        } else {
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'INPUT_NASKAH_REDAKSI',
+                'message' => "Proyek naskah {$projNum} didaftarkan langsung oleh Tim Redaksi pada {$pkg->name}.",
+            ]);
+        }
+
+        $nextHint = $isReadyBook
+            ? ($queuedMockup
+                ? ' Buku masuk tahap Siap Pengajuan ISBN/QRCBN & pembuatan Mockup 3D + Foto Studio telah masuk antrean Agent Studio.'
+                : ' Buku masuk tahap Siap Pengajuan ISBN/QRCBN.')
+            : ' Silakan mulai tahap perancangan desain sampul.';
+
+        $redirect = redirect()->route('admin.project.show', $project)
+            ->with('success', "Naskah {$projNum} berhasil didaftarkan!" . ($generatedPassword ? " Akun penulis baru dibuat — Email: {$user->email} | Sandi sementara: {$generatedPassword}." : '') . $nextHint);
+
+        return $redirect;
+    }
+
+    public function queueMockupRender(ManuscriptProject $project)
+    {
+        $proposal = $project->proposals()->where('is_approved', true)->first() ?? $project->proposals()->first();
+        $frontPath = $project->approved_cover_front_path ?: $proposal?->front_path;
+        if (!$frontPath || !file_exists($frontPath)) {
+            return back()->with('error', 'Unggah cover depan final terlebih dahulu sebelum meminta pembuatan Mockup 3D & Foto Studio.');
+        }
+
+        if (!$project->approved_cover_front_path) {
+            $project->update([
+                'approved_cover_front_path' => $frontPath,
+                'approved_cover_version' => $proposal?->version ?? 'final',
+                'approved_cover_option' => $proposal?->option_id ?? 'ready-cover',
+            ]);
+        }
+
+        ProductionJob::create([
+            'project_id' => $project->id,
+            'job_type' => 'render_mockup',
+            'payload' => [
+                'source_cover_proposal_id' => $proposal?->id,
+                'version' => $proposal?->version ?? 'final',
+                'option_id' => $proposal?->option_id ?? 'ready-cover',
+                'title' => $project->title,
+                'author' => $project->author_name,
+                'book_size' => $project->book_size,
+                'publishing_type' => $project->publishing_type,
+            ],
+            'status' => 'queued',
         ]);
 
         ProjectLog::create([
             'project_id' => $project->id,
             'actor' => Auth::user()->name,
-            'action' => 'INPUT_NASKAH_REDAKSI',
-            'message' => "Proyek naskah {$projNum} didaftarkan langsung oleh Tim Redaksi pada {$pkg->name}.",
+            'action' => 'ANTREAN_MOCKUP_AGENT',
+            'message' => 'Permintaan pembuatan Mockup 3D Katalog & Foto Studio dari cover final telah diteruskan ke Agent Studio.',
         ]);
 
-        $redirect = redirect()->route('admin.project.show', $project)
-            ->with('success', "Naskah {$projNum} berhasil didaftarkan!" . ($generatedPassword ? " Akun penulis baru dibuat — Email: {$user->email} | Sandi sementara: {$generatedPassword}" : ' Silakan mulai tahap perancangan desain sampul.'));
-
-        return $redirect;
+        return back()->with('success', 'Permintaan pembuatan Mockup 3D & Foto Studio telah masuk antrean Agent Studio!');
     }
 
     public function runProposeCovers(ManuscriptProject $project, FaqihAgentService $agent)
@@ -927,7 +1084,7 @@ class AdminController extends Controller
     public function injectIsbn(Request $request, ManuscriptProject $project, FaqihAgentService $agent)
     {
         $data = $request->validate([
-            'type' => 'required|in:ISBN,QRCBN',
+            'type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
             'code' => 'required|string|max:50',
         ]);
 
@@ -968,7 +1125,7 @@ class AdminController extends Controller
             'cover_image' => $coverUrl,
             'isbn' => $project->isbn_code ?: 'Sementara Proses',
             'publishing_type' => $project->publishing_type,
-            'book_size' => $project->book_size === 'unesco' ? '15,5 x 23 cm (UNESCO)' : '14,8 x 21 cm (A5)',
+            'book_size' => $project->displayBookSize(),
             'page_count' => $project->actual_pages ?: $project->estimated_pages,
             'publish_year' => (int) $project->publish_year,
             'price' => $data['price'],
@@ -1101,8 +1258,10 @@ class AdminController extends Controller
             'title' => 'required|string|max:200',
             'author_name' => 'required|string|max:200',
             'category' => 'required|string|max:80',
+            'publishing_type' => 'nullable|in:ISBN,QRCBN,ISBN & QRCBN',
             'isbn' => 'nullable|string|max:60',
             'book_size' => 'required|string|max:60',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
             'page_count' => 'required|integer|min:20',
             'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
@@ -1138,13 +1297,18 @@ class AdminController extends Controller
         $cms = CmsConfigService::all();
         $defaultWa = 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp')) . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$data['title']}\"");
 
+        $resolvedBookSize = strtolower(trim($data['book_size'])) === 'custom'
+            ? trim((string) ($data['custom_book_size'] ?? '14,8 x 21 cm (A5)'))
+            : trim($data['book_size']);
+
         Book::create([
             'slug' => $slug,
             'title' => $data['title'],
             'author_name' => $data['author_name'],
             'category' => $data['category'],
+            'publishing_type' => $data['publishing_type'] ?? 'ISBN',
             'isbn' => ($data['isbn'] ?? null) ?: 'Sementara Proses',
-            'book_size' => $data['book_size'],
+            'book_size' => $resolvedBookSize,
             'page_count' => $data['page_count'],
             'publish_year' => $data['publish_year'] ?? (int) date('Y'),
             'price' => $data['price'],
@@ -1170,8 +1334,10 @@ class AdminController extends Controller
             'title' => 'required|string|max:200',
             'author_name' => 'required|string|max:200',
             'category' => 'required|string|max:80',
+            'publishing_type' => 'nullable|in:ISBN,QRCBN,ISBN & QRCBN',
             'isbn' => 'nullable|string|max:60',
             'book_size' => 'nullable|string|max:60',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
             'page_count' => 'nullable|integer|min:1',
             'publish_year' => 'nullable|integer|min:2000|max:2100',
             'price' => 'required|integer|min:10000',
@@ -1185,12 +1351,20 @@ class AdminController extends Controller
             'cover_file' => 'nullable|image|max:8192',
         ]);
 
+        $resolvedUpdateSize = $book->book_size;
+        if (!empty($data['book_size'])) {
+            $resolvedUpdateSize = strtolower(trim($data['book_size'])) === 'custom'
+                ? (trim((string) ($data['custom_book_size'] ?? '')) ?: $book->book_size)
+                : trim($data['book_size']);
+        }
+
         $update = [
             'title' => $data['title'],
             'author_name' => $data['author_name'],
             'category' => $data['category'],
+            'publishing_type' => $data['publishing_type'] ?? $book->publishing_type,
             'isbn' => ($data['isbn'] ?? null) ?: $book->isbn,
-            'book_size' => ($data['book_size'] ?? null) ?: $book->book_size,
+            'book_size' => $resolvedUpdateSize,
             'page_count' => $data['page_count'] ?? $book->page_count,
             'publish_year' => $data['publish_year'] ?? $book->publish_year,
             'price' => $data['price'],
@@ -2055,7 +2229,10 @@ class AdminController extends Controller
             'book_category' => 'nullable|string|max:80',
             'book_price' => 'nullable|integer|min:10000',
             'book_pages' => 'nullable|integer|min:20',
+            'book_publishing_type' => 'nullable|in:ISBN,QRCBN,ISBN & QRCBN',
             'book_isbn' => 'nullable|string|max:60',
+            'book_size' => 'nullable|string|max:60',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
             'book_synopsis' => 'nullable|string|max:3000',
             'carousel_style' => 'required|in:quotes,takeaways',
             'platform' => 'required|in:instagram,facebook,both',
@@ -2184,6 +2361,15 @@ class AdminController extends Controller
                 $defaultWa = 'https://wa.me/' . ($cms['whatsappNumber'] ?? config('faqih.whatsapp', '6285340212420'))
                     . '?text=' . urlencode("Halo Faqih Publishing, saya ingin memesan buku \"{$bookTitle}\"");
 
+                $resolvedPublishingType = $data['book_publishing_type'] ?? 'ISBN';
+                $rawBookSize = trim((string) ($data['book_size'] ?? ''));
+                $resolvedBookSize = match (strtolower($rawBookSize)) {
+                    'custom' => trim((string) ($data['custom_book_size'] ?? '')) ?: '14,8 x 21 cm (A5)',
+                    'unesco' => '15,5 x 23 cm (UNESCO)',
+                    'a5', '' => '14,8 x 21 cm (A5)',
+                    default => $rawBookSize,
+                };
+
                 $book = Book::create([
                     'slug' => $slug,
                     'title' => $bookTitle,
@@ -2191,8 +2377,8 @@ class AdminController extends Controller
                     'cover_image' => $catalogCoverRel ?: '/covers/sujud-yang-menuntun.jpg',
                     'manuscript_path' => $manuscriptPath,
                     'isbn' => $resolvedIsbn,
-                    'publishing_type' => 'ISBN',
-                    'book_size' => '14,8 x 21 cm',
+                    'publishing_type' => $resolvedPublishingType,
+                    'book_size' => $resolvedBookSize,
                     'paper_type' => 'Bookpaper Premium 55gr',
                     'cover_type' => 'Softcover Doff',
                     'page_count' => $resolvedPages,

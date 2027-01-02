@@ -72,14 +72,19 @@
             <div>
                 <label class="block text-sm font-bold text-navy-900 mb-1.5">Ukuran Cetak & Legalitas *</label>
                 <div class="grid grid-cols-2 gap-3">
-                    <select name="book_size" class="px-3 py-3 rounded-xl border border-ivory-200 bg-white text-sm">
-                        <option value="a5">A5 (14,8 × 21 cm)</option>
-                        <option value="unesco">UNESCO (15,5 × 23 cm)</option>
+                    <select name="book_size" id="public-book-size" onchange="togglePublicCustomSize()" class="px-3 py-3 rounded-xl border border-ivory-200 bg-white text-sm">
+                        <option value="a5" @selected(old('book_size', 'a5') === 'a5')>A5 (14,8 × 21 cm)</option>
+                        <option value="unesco" @selected(old('book_size') === 'unesco')>UNESCO (15,5 × 23 cm)</option>
+                        <option value="custom" @selected(old('book_size') === 'custom')>Ukuran Custom</option>
                     </select>
                     <select name="publishing_type" class="px-3 py-3 rounded-xl border border-ivory-200 bg-white text-sm">
-                        <option value="ISBN">ISBN Perpusnas</option>
-                        <option value="QRCBN">QRCBN</option>
+                        <option value="ISBN" @selected(old('publishing_type', 'ISBN') === 'ISBN')>ISBN Perpusnas</option>
+                        <option value="QRCBN" @selected(old('publishing_type') === 'QRCBN')>QRCBN</option>
+                        <option value="ISBN & QRCBN" @selected(old('publishing_type') === 'ISBN & QRCBN')>ISBN &amp; QRCBN</option>
                     </select>
+                </div>
+                <div id="public-custom-size-wrap" class="{{ old('book_size') === 'custom' ? '' : 'hidden' }} mt-2.5">
+                    <input type="text" name="custom_book_size" id="public-custom-size-input" value="{{ old('custom_book_size') }}" maxlength="60" placeholder="Tuliskan ukuran buku custom, misal: 14 × 20 cm (B6) atau 17,6 × 25 cm (B5)" class="w-full px-4 py-2.5 rounded-xl border border-gold-400 bg-ivory-50 text-sm focus:ring-2 focus:ring-gold-500 focus:outline-none">
                 </div>
             </div>
 
@@ -99,4 +104,16 @@
         </button>
     </form>
 </section>
+<script>
+function togglePublicCustomSize() {
+    const sel = document.getElementById('public-book-size');
+    const wrap = document.getElementById('public-custom-size-wrap');
+    const input = document.getElementById('public-custom-size-input');
+    if (!sel || !wrap || !input) return;
+    const isCustom = sel.value === 'custom';
+    wrap.classList.toggle('hidden', !isCustom);
+    input.required = isCustom;
+    if (isCustom) input.focus();
+}
+</script>
 @endsection

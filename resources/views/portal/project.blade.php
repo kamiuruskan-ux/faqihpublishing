@@ -56,7 +56,7 @@
                 <p class="text-sm text-slate-300 mt-1">
                     Penulis: <strong class="text-white">{{ $project->author_name }}</strong>
                     • Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Penerbitan Resmi' }}</strong>
-                    • Ukuran: {{ $project->book_size === 'unesco' ? 'UNESCO 15,5 × 23 cm' : 'A5 14,8 × 21 cm' }}
+                    • Ukuran: {{ $project->displayBookSize() }}
                     • {{ $project->publishing_type }}: <strong class="text-gold-400">{{ $project->isbn_code ?: 'Dalam Proses' }}</strong>
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2 text-xs">

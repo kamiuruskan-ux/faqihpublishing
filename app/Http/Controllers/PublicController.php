@@ -280,8 +280,9 @@ class PublicController extends Controller
             'author_phone' => 'required|string|max:40',
             'author_password' => 'nullable|string|min:6|max:64',
             'genre' => 'required|in:auto,novel,academic',
-            'book_size' => 'required|in:a5,unesco',
-            'publishing_type' => 'required|in:ISBN,QRCBN',
+            'book_size' => 'required|in:a5,unesco,custom',
+            'custom_book_size' => 'required_if:book_size,custom|nullable|string|max:60',
+            'publishing_type' => 'required|in:ISBN,QRCBN,ISBN & QRCBN',
             'package_id' => 'required|exists:publishing_packages,id',
             'manuscript' => 'required|file|mimes:docx|max:25600',
             'notes' => 'nullable|string|max:2000',
@@ -355,6 +356,10 @@ class PublicController extends Controller
         $months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
         $edition = 'Cetakan Pertama, ' . $months[(int) date('n') - 1] . ' ' . date('Y');
 
+        $bookSize = $data['book_size'] === 'custom'
+            ? trim((string) ($data['custom_book_size'] ?? ''))
+            : $data['book_size'];
+
         $project = ManuscriptProject::create([
             'project_number' => $projNum,
             'slug' => $slug,
@@ -362,7 +367,7 @@ class PublicController extends Controller
             'package_id' => $package->id,
             'title' => $data['title'],
             'genre' => $data['genre'],
-            'book_size' => $data['book_size'],
+            'book_size' => $bookSize,
             'author_name' => $data['author_name'],
             'author_email' => $data['author_email'],
             'author_phone' => $data['author_phone'],

@@ -683,4 +683,143 @@ class FaqihPublishingTest extends TestCase
             ->assertDontSee('value="' . $admin->name . '"', false)
             ->assertDontSee('value="' . $admin->email . '"', false);
     }
+
+    public function test_custom_book_size_and_qrcbn_or_isbn_options_across_project_catalog_and_carousel(): void
+    {
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $pkg = PublishingPackage::firstOrFail();
+
+        // 1. Input Naskah Baru Redaksi dengan ukuran custom + ISBN & QRCBN
+        $this->actingAs($admin)->post(route('admin.project.create'), [
+            'title' => '730 Hari Yasyfi Di Bumi Allah',
+            'author_name' => 'Khairunnisa',
+            'author_email' => 'khairunnisa@example.com',
+            'author_phone' => '085183760102',
+            'genre' => 'auto',
+            'book_size' => 'custom',
+            'custom_book_size' => '14 x 20 cm (B6)',
+            'publishing_type' => 'ISBN & QRCBN',
+            'package_id' => $pkg->id,
+        ])->assertRedirect();
+
+        $project = ManuscriptProject::where('title', '730 Hari Yasyfi Di Bumi Allah')->firstOrFail();
+        $this->assertEquals('14 x 20 cm (B6)', $project->book_size);
+        $this->assertEquals('ISBN & QRCBN', $project->publishing_type);
+        $this->actingAs($admin)->get(route('admin.project.show', $project))
+            ->assertOk()
+            ->assertSee('14 x 20 cm (B6)')
+            ->assertSee('ISBN &amp; QRCBN', false);
+
+        // 2. Tambah Buku di Katalog dengan QRCBN & ukuran custom
+        $this->actingAs($admin)->post(route('admin.books.store'), [
+            'title' => 'Buku Uji QRCBN Custom',
+            'author_name' => 'Khairunnisa',
+            'category' => 'Keislaman & Refleksi',
+            'publishing_type' => 'QRCBN',
+            'isbn' => 'QRCBN-62-1234-5678',
+            'book_size' => 'custom',
+            'custom_book_size' => '17,6 x 25 cm (B5)',
+            'page_count' => 180,
+            'price' => 65000,
+            'synopsis' => 'Sinopsis buku uji QRCBN dengan ukuran B5 custom.',
+        ])->assertRedirect();
+
+        $book = Book::where('title', 'Buku Uji QRCBN Custom')->firstOrFail();
+        $this->assertEquals('QRCBN', $book->publishing_type);
+        $this->assertEquals('17,6 x 25 cm (B5)', $book->book_size);
+        $this->get(route('book.detail', $book->slug))
+            ->assertOk()
+            ->assertSee('QRCBN')
+            ->assertSee('17,6 x 25 cm (B5)');
+
+        // 3. Pendaftaran buku otomatis lewat modal Carousel Kutipan Buku dengan ISBN & QRCBN + ukuran custom
+        $this->actingAs($admin)->post(route('admin.editorial.carousel.store'), [
+            'book_title' => 'Buku Carousel Custom',
+            'book_author' => 'Khairunnisa',
+            'auto_register_catalog' => 1,
+            'book_price' => 65000,
+            'book_pages' => 144,
+            'book_publishing_type' => 'ISBN & QRCBN',
+            'book_isbn' => '978-623-0001-23-4',
+            'book_size' => 'custom',
+            'custom_book_size' => '13 x 19 cm',
+            'carousel_style' => 'quotes',
+            'platform' => 'both',
+        ])->assertRedirect();
+
+        $carouselBook = Book::where('title', 'Buku Carousel Custom')->firstOrFail();
+        $this->assertEquals('ISBN & QRCBN', $carouselBook->publishing_type);
+        $this->assertEquals('13 x 19 cm', $carouselBook->book_size);
+    }
+
+    public function test_admin_can_register_ready_to_publish_book_and_queue_agent_mockup(): void
+    {
+        config(['faqih.studio_sync_token' => 'test-studio-secret']);
+
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $pkg = PublishingPackage::firstOrFail();
+
+        $coverUpload = \Illuminate\Http\UploadedFile::fake()->image('cover_final.png', 600, 900);
+        $pdfUpload = \Illuminate\Http\UploadedFile::fake()->create('isi_final.pdf', 120, 'application/pdf');
+
+        $this->actingAs($admin)->post(route('admin.project.create'), [
+            'production_mode' => 'ready_to_publish',
+            'title' => 'Buku Sudah Jadi Tinggal QRCBN',
+            'author_name' => 'Khairunnisa',
+            'author_email' => 'khairunnisa.ready@example.com',
+            'author_phone' => '085183760102',
+            'genre' => 'novel',
+            'book_size' => 'custom',
+            'custom_book_size' => '14 x 20 cm',
+            'publishing_type' => 'QRCBN',
+            'package_id' => $pkg->id,
+            'ready_cover_file' => $coverUpload,
+            'ready_layout_pdf' => $pdfUpload,
+            'queue_agent_mockup' => 1,
+        ])->assertRedirect();
+
+        $project = ManuscriptProject::where('title', 'Buku Sudah Jadi Tinggal QRCBN')->firstOrFail();
+        $this->assertEquals('SIAP_PENGAJUAN_ISBN', $project->status);
+        $this->assertEquals('QRCBN', $project->publishing_type);
+        $this->assertNotNull($project->clean_pdf_path);
+        $this->assertNotNull($project->approved_cover_front_path);
+        $this->assertFileExists($project->approved_cover_front_path);
+
+        $job = \App\Models\ProductionJob::where('project_id', $project->id)
+            ->where('job_type', 'render_mockup')
+            ->firstOrFail();
+        $this->assertEquals('queued', $job->status);
+
+        // Studio Sync API mengambil antrean render_mockup dan mengunduh cover final
+        $pending = $this->withHeader('X-Studio-Token', 'test-studio-secret')
+            ->getJson(route('studio.sync.pending'))
+            ->assertOk();
+        $this->assertTrue(collect($pending->json('jobs'))->contains(fn ($j) => $j['id'] === $job->id && ($j['project']['has_cover'] ?? false) === true));
+
+        $this->withHeader('X-Studio-Token', 'test-studio-secret')
+            ->get(route('studio.sync.cover', $project))
+            ->assertOk();
+
+        // Agent mengunggah hasil Mockup 3D & Foto Studio — status proyek tetap SIAP_PENGAJUAN_ISBN
+        $mockupFile = \Illuminate\Http\UploadedFile::fake()->image('mockup_3d.png', 800, 800);
+        $photoFile = \Illuminate\Http\UploadedFile::fake()->image('mockup_photo.png', 800, 1000);
+        $this->withHeader('X-Studio-Token', 'test-studio-secret')
+            ->post(route('studio.sync.upload', $job), [
+                'mockup' => $mockupFile,
+                'photo' => $photoFile,
+                'summary_message' => 'Mockup 3D & Foto Studio selesai dibuat.',
+            ])
+            ->assertOk();
+
+        $this->assertEquals('SIAP_PENGAJUAN_ISBN', $project->fresh()->status);
+        $this->assertEquals('completed', $job->fresh()->status);
+        $proposal = $project->proposals()->firstOrFail();
+        $this->assertStringContainsString('mockup_3d.png', (string) $proposal->mockup_path);
+        $this->assertStringContainsString('mockup_photo.png', (string) $proposal->mockup_photo_path);
+
+        // Admin juga bisa memicu ulang Render Mockup dari halaman proyek
+        $this->actingAs($admin)->post(route('admin.project.render-mockup', $project))
+            ->assertSessionHas('success');
+        $this->assertEquals(2, \App\Models\ProductionJob::where('project_id', $project->id)->where('job_type', 'render_mockup')->count());
+    }
 }

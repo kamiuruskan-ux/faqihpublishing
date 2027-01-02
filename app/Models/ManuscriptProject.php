@@ -102,6 +102,15 @@ class ManuscriptProject extends Model
         return $this->project_number ?: ('FKP-' . ($this->publish_year ?: date('Y')) . '-' . str_pad((string) $this->id, 3, '0', STR_PAD_LEFT));
     }
 
+    public function displayBookSize(): string
+    {
+        return match (strtolower(trim((string) $this->book_size))) {
+            'a5', '' => 'A5 (14,8 × 21 cm)',
+            'unesco' => 'UNESCO (15,5 × 23 cm)',
+            default => (string) $this->book_size,
+        };
+    }
+
     public function canRequestCoverRevision(): bool
     {
         $pkg = $this->package;

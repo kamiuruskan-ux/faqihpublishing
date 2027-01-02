@@ -51,6 +51,8 @@ class StudioSyncController extends Controller
                         'isbn_code' => $p->isbn_code,
                         'has_manuscript' => (bool) ($p->manuscript_docx_path && file_exists($p->manuscript_docx_path)),
                         'manuscript_url' => route('studio.sync.manuscript', $p),
+                        'has_cover' => (bool) ($p->approved_cover_front_path && file_exists($p->approved_cover_front_path)),
+                        'cover_url' => route('studio.sync.cover', $p),
                     ] : null,
                 ];
             });
@@ -66,6 +68,7 @@ class StudioSyncController extends Controller
             $label = match ($job->job_type) {
                 'propose_covers' => 'perancangan 2 konsep desain sampul & mockup',
                 'revise_cover' => 'revisi desain sampul versi terbaru',
+                'render_mockup' => 'pembuatan Mockup 3D Katalog & Foto Studio dari cover final',
                 'process_layout' => 'tata letak isi buku, penyuntingan EYD V & berkas Perpusnas',
                 'inject_isbn' => 'pemasangan ISBN & barcode sampul belakang',
                 default => 'tahap produksi pracetak',
@@ -85,6 +88,18 @@ class StudioSyncController extends Controller
         $this->authorizeBridge($request);
         abort_unless($project->manuscript_docx_path && file_exists($project->manuscript_docx_path), 404);
         return response()->download($project->manuscript_docx_path);
+    }
+
+    public function downloadCover(Request $request, ManuscriptProject $project)
+    {
+        $this->authorizeBridge($request);
+        $path = $project->approved_cover_front_path;
+        if (!$path || !file_exists($path)) {
+            $fallback = $project->proposals()->where('is_approved', true)->first() ?? $project->proposals()->first();
+            $path = $fallback?->front_path;
+        }
+        abort_unless($path && file_exists($path), 404);
+        return response()->download($path);
     }
 
     public function uploadJobResult(Request $request, ProductionJob $job)
@@ -108,8 +123,47 @@ class StudioSyncController extends Controller
             return $dest;
         };
 
-        // 1. Terima Opsi Desain Sampul (propose_covers / revise_cover)
-        if ($request->filled('proposals_json')) {
+        // 1. Terima Opsi Desain Sampul (propose_covers / revise_cover) atau Mockup 3D & Foto Studio (render_mockup)
+        if ($job->job_type === 'render_mockup' && ($request->hasFile('mockup') || $request->hasFile('photo') || $request->hasFile('mockup_0') || $request->hasFile('photo_0'))) {
+            $payload = is_array($job->payload) ? $job->payload : [];
+            $proposal = !empty($payload['source_cover_proposal_id'])
+                ? CoverProposal::where('project_id', $project->id)->find($payload['source_cover_proposal_id'])
+                : ($project->proposals()->where('is_approved', true)->first() ?? $project->proposals()->first());
+
+            $ver = $proposal?->version ?? ($payload['version'] ?? 'final');
+            $opt = $proposal?->option_id ?? ($payload['option_id'] ?? 'ready-cover');
+            $mockupPath = $saveUploaded('mockup', "covers/{$ver}/{$opt}/mockup_3d.png")
+                ?: $saveUploaded('mockup_0', "covers/{$ver}/{$opt}/mockup_3d.png");
+            $photoPath = $saveUploaded('photo', "covers/{$ver}/{$opt}/mockup_photo.png")
+                ?: $saveUploaded('photo_0', "covers/{$ver}/{$opt}/mockup_photo.png");
+
+            if ($proposal) {
+                $patch = [];
+                if ($mockupPath) $patch['mockup_path'] = $mockupPath;
+                if ($photoPath) $patch['mockup_photo_path'] = $photoPath;
+                if (!empty($patch)) $proposal->update($patch);
+            } else {
+                CoverProposal::create([
+                    'project_id' => $project->id,
+                    'version' => $ver,
+                    'option_id' => $opt,
+                    'design_language' => 'COVER FINAL PENULIS',
+                    'name' => 'Cover Final (Siap Terbit)',
+                    'mood' => 'Mockup 3D Katalog & Foto Studio dikerjakan oleh Tim Desain Redaksi.',
+                    'front_path' => $project->approved_cover_front_path ?: ($mockupPath ?: ''),
+                    'mockup_path' => $mockupPath ?: $project->approved_cover_front_path,
+                    'mockup_photo_path' => $photoPath ?: ($mockupPath ?: $project->approved_cover_front_path),
+                    'is_approved' => true,
+                ]);
+            }
+
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => 'Tim Desain Redaksi',
+                'action' => 'MOCKUP_SELESAI',
+                'message' => 'Mockup 3D Katalog & Foto Studio dari cover final telah selesai dikerjakan dan siap digunakan untuk rilis katalog.',
+            ]);
+        } elseif ($request->filled('proposals_json')) {
             $proposals = json_decode((string) $request->input('proposals_json'), true) ?: [];
             $keptByVersion = [];
             foreach ($proposals as $idx => $prop) {
@@ -120,16 +174,21 @@ class StudioSyncController extends Controller
                 $mockupPath = $saveUploaded("mockup_{$idx}", "covers/{$ver}/{$opt}/mockup_3d.png");
                 $photoPath = $saveUploaded("photo_{$idx}", "covers/{$ver}/{$opt}/mockup_photo.png");
 
+                $existingProp = CoverProposal::where('project_id', $project->id)
+                    ->where('version', $ver)
+                    ->where('option_id', $opt)
+                    ->first();
+
                 CoverProposal::updateOrCreate(
                     ['project_id' => $project->id, 'version' => $ver, 'option_id' => $opt],
                     [
-                        'design_language' => $prop['design_language'] ?? strtoupper($opt),
-                        'name' => $prop['name'] ?? "Opsi {$opt}",
-                        'mood' => $prop['mood'] ?? '',
-                        'revision_notes' => $prop['revision_notes'] ?? null,
-                        'front_path' => $frontPath ?: null,
-                        'mockup_path' => $mockupPath ?: null,
-                        'mockup_photo_path' => $photoPath ?: null,
+                        'design_language' => $prop['design_language'] ?? ($existingProp?->design_language ?? strtoupper($opt)),
+                        'name' => $prop['name'] ?? ($existingProp?->name ?? "Opsi {$opt}"),
+                        'mood' => $prop['mood'] ?? ($existingProp?->mood ?? ''),
+                        'revision_notes' => $prop['revision_notes'] ?? $existingProp?->revision_notes,
+                        'front_path' => $frontPath ?: $existingProp?->front_path,
+                        'mockup_path' => $mockupPath ?: $existingProp?->mockup_path,
+                        'mockup_photo_path' => $photoPath ?: $existingProp?->mockup_photo_path,
                     ]
                 );
             }
@@ -141,16 +200,20 @@ class StudioSyncController extends Controller
                         ->delete();
                 }
             }
-            $project->update([
-                'status' => 'MENUNGGU_PILIHAN_PENULIS',
-                'pending_revision_base' => null,
-                'pending_revision_notes' => null,
-            ]);
+            if ($job->job_type !== 'render_mockup') {
+                $project->update([
+                    'status' => 'MENUNGGU_PILIHAN_PENULIS',
+                    'pending_revision_base' => null,
+                    'pending_revision_notes' => null,
+                ]);
+            }
             ProjectLog::create([
                 'project_id' => $project->id,
                 'actor' => 'Tim Desain Redaksi',
-                'action' => 'DESAIN_COVER_SELESAI',
-                'message' => 'Konsep desain sampul beserta Mockup 3D Katalog & Foto Studio telah siap ditinjau di Portal Penulis.',
+                'action' => $job->job_type === 'render_mockup' ? 'MOCKUP_SELESAI' : 'DESAIN_COVER_SELESAI',
+                'message' => $job->job_type === 'render_mockup'
+                    ? 'Mockup 3D Katalog & Foto Studio dari cover final telah siap digunakan.'
+                    : 'Konsep desain sampul beserta Mockup 3D Katalog & Foto Studio telah siap ditinjau di Portal Penulis.',
             ]);
         }
 

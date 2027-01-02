@@ -169,6 +169,25 @@
         </div>
         <form method="POST" action="{{ route('admin.project.create') }}" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             @csrf
+            <div class="sm:col-span-2">
+                <label class="block font-bold text-navy-900 mb-1.5">Jenis Proses Penerbitan *</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-ivory-200 bg-ivory-50/70 cursor-pointer hover:border-navy-900/40 transition">
+                        <input type="radio" name="production_mode" value="full" checked onchange="toggleAdminProjectMode(this.value)" class="mt-0.5 text-navy-900">
+                        <div>
+                            <div class="font-bold text-navy-900">Naskah Mentah (Alur Penuh)</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Perlu desain cover, layout isi, pracetak, hingga ISBN/QRCBN.</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 cursor-pointer hover:border-emerald-500 transition">
+                        <input type="radio" name="production_mode" value="ready_to_publish" onchange="toggleAdminProjectMode(this.value)" class="mt-0.5 text-emerald-700">
+                        <div>
+                            <div class="font-bold text-emerald-900">Buku Sudah Jadi (Tinggal ISBN/QRCBN)</div>
+                            <div class="text-[11px] text-emerald-800/80 mt-0.5">Cover &amp; layout sudah final. Langsung masuk tahap kode terbit + Mockup 3D/Studio dikerjakan Agent.</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
             <div class="sm:col-span-2"><label class="block font-bold text-navy-900 mb-1">Judul Buku *</label><input type="text" name="title" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div><label class="block font-bold text-navy-900 mb-1">Nama Penulis *</label><input type="text" name="author_name" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
             <div><label class="block font-bold text-navy-900 mb-1">Email Akun Penulis *</label><input type="email" name="author_email" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
@@ -188,18 +207,59 @@
                 </select>
             </div>
             <div><label class="block font-bold text-navy-900 mb-1">Ukuran Kertas</label>
-                <select name="book_size" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                <select name="book_size" id="admin-project-book-size" onchange="toggleCustomBookSize('admin-project-book-size', 'admin-project-custom-size-wrap')" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
                     <option value="a5">A5 (14,8 × 21 cm)</option>
                     <option value="unesco">UNESCO (15,5 × 23 cm)</option>
+                    <option value="custom">Ukuran Custom (Tentukan Sendiri)</option>
                 </select>
+                <div id="admin-project-custom-size-wrap" class="hidden mt-2">
+                    <input type="text" name="custom_book_size" id="admin-project-custom-size-input" maxlength="60" placeholder="Contoh: 14 × 20 cm (B6) atau 17,6 × 25 cm (B5)" class="w-full px-3.5 py-2 rounded-xl border border-gold-400 bg-ivory-50 text-xs">
+                </div>
             </div>
             <div><label class="block font-bold text-navy-900 mb-1">Legalitas</label>
                 <select name="publishing_type" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
                     <option value="ISBN">ISBN Resmi Perpusnas RI</option>
                     <option value="QRCBN">QRCBN</option>
+                    <option value="ISBN & QRCBN">ISBN &amp; QRCBN</option>
                 </select>
             </div>
-            <div><label class="block font-bold text-navy-900 mb-1">Berkas Naskah (.docx Opsional)</label><input type="file" name="manuscript" accept=".docx" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50"></div>
+            <div id="admin-raw-manuscript-wrap"><label class="block font-bold text-navy-900 mb-1">Berkas Naskah (.docx Opsional)</label><input type="file" name="manuscript" accept=".docx" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50"></div>
+
+            <!-- Panel Khusus Buku Sudah Jadi (Cover & Layout Final — Tinggal Kode Terbit + Mockup Agent) -->
+            <div id="admin-ready-book-panel" class="hidden sm:col-span-2 p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                <div>
+                    <div class="text-xs font-extrabold text-emerald-900">Berkas Buku Sudah Jadi (Cover &amp; Layout Final)</div>
+                    <p class="text-[11px] text-emerald-800/80 mt-0.5">Langsung melewati tahap desain cover &amp; tata letak. Status otomatis masuk <strong>Siap Pengajuan ISBN/QRCBN</strong> (atau <strong>Siap Cetak</strong> jika kode sudah diisi), sementara Mockup 3D &amp; Foto Studio tetap dikerjakan oleh Agent Studio.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Cover Depan Final (.png / .jpg) *</label>
+                        <input type="file" name="ready_cover_file" id="admin-ready-cover-input" accept=".png,.jpg,.jpeg,.webp" class="w-full px-2.5 py-2 rounded-xl border border-emerald-300 bg-white text-xs">
+                        <span class="text-[10px] text-slate-500">Dipakai Agent Studio untuk membuat Mockup 3D Katalog &amp; Foto Studio.</span>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">PDF Isi Buku Final (.pdf)</label>
+                        <input type="file" name="ready_layout_pdf" accept=".pdf" class="w-full px-2.5 py-2 rounded-xl border border-emerald-200 bg-white text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">DOCX Isi Final (.docx Opsional)</label>
+                        <input type="file" name="ready_layout_docx" accept=".docx" class="w-full px-2.5 py-2 rounded-xl border border-emerald-200 bg-white text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-navy-900 mb-1">Cover Full Wrap Cetak (Opsional)</label>
+                        <input type="file" name="ready_fullwrap_file" accept=".png,.jpg,.jpeg,.webp,.pdf" class="w-full px-2.5 py-2 rounded-xl border border-emerald-200 bg-white text-xs">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold text-navy-900 mb-1">Kode ISBN / QRCBN (Opsional — kosongkan jika belum terbit)</label>
+                        <input type="text" name="isbn_code" maxlength="60" placeholder="Contoh: 978-623-8912-45-2 atau QRCBN-62-..." class="w-full px-3.5 py-2 rounded-xl border border-emerald-200 bg-white font-mono text-xs">
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 cursor-pointer pt-1">
+                    <input type="checkbox" name="queue_agent_mockup" value="1" checked class="rounded border-emerald-400 text-navy-900">
+                    <span class="text-[11px] font-bold text-emerald-950">Otomatis antrekan pembuatan Mockup 3D Katalog &amp; Foto Studio ke Agent Studio</span>
+                </label>
+            </div>
+
             <div class="sm:col-span-2"><label class="block font-bold text-navy-900 mb-1">Catatan Redaksi</label><textarea name="notes" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></textarea></div>
             <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
                 <button type="button" onclick="document.getElementById('modal-input-naskah').classList.add('hidden')" class="px-5 py-2.5 rounded-xl border border-ivory-200 font-bold text-slate-600">Batal</button>
@@ -210,6 +270,29 @@
 </div>
 
 <script>
+function toggleCustomBookSize(selectId, wrapId) {
+    const sel = document.getElementById(selectId);
+    const wrap = document.getElementById(wrapId);
+    if (!sel || !wrap) return;
+    const isCustom = sel.value === 'custom';
+    wrap.classList.toggle('hidden', !isCustom);
+    const input = wrap.querySelector('input[name="custom_book_size"]');
+    if (input) {
+        input.required = isCustom;
+        if (isCustom) input.focus();
+    }
+}
+
+function toggleAdminProjectMode(mode) {
+    const isReady = mode === 'ready_to_publish';
+    const rawWrap = document.getElementById('admin-raw-manuscript-wrap');
+    const readyPanel = document.getElementById('admin-ready-book-panel');
+    const readyCover = document.getElementById('admin-ready-cover-input');
+    if (rawWrap) rawWrap.classList.toggle('hidden', isReady);
+    if (readyPanel) readyPanel.classList.toggle('hidden', !isReady);
+    if (readyCover) readyCover.required = isReady;
+}
+
 function switchAdminTab(tabName, btn) {
     const target = document.getElementById('tab-' + tabName);
     if (!target) return;

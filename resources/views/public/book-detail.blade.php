@@ -33,7 +33,7 @@
                     </div>
 
                     <div class="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                        <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">ISBN</span><strong class="text-navy-900">{{ $book->isbn }}</strong></div>
+                        <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">{{ $book->publishing_type ?: 'ISBN' }}</span><strong class="text-navy-900">{{ $book->isbn }}</strong></div>
                         <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Ukuran</span><strong class="text-navy-900">{{ $book->book_size }}</strong></div>
                         <div class="bg-ivory-50 p-3 rounded-xl border border-ivory-200"><span class="text-slate-400 block">Tebal</span><strong class="text-navy-900">{{ $book->page_count }} halaman</strong></div>
                     </div>

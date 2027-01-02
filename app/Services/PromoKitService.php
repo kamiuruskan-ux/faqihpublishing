@@ -14,7 +14,7 @@ class PromoKitService
         $author = $project->author_name;
         $slug = $project->slug ?: Str::slug($title);
         $pages = $project->actual_pages ? "{$project->actual_pages} halaman" : '± 150 halaman';
-        $size = $project->book_size === 'unesco' ? 'UNESCO (15,5 × 23 cm)' : 'A5 (14,8 × 21 cm)';
+        $size = $project->displayBookSize();
         $isbn = $project->isbn_code ?: 'Dalam Proses ISBN Resmi Perpusnas RI';
         $priceRp = 'Rp ' . number_format($sellingPrice, 0, ',', '.');
         $webUrl = url('/buku/' . $slug);

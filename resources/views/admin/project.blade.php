@@ -14,7 +14,7 @@
                     ✏️ Edit Penulis
                 </button>
                 <span>• Paket: <strong class="text-gold-400">{{ $project->package?->name ?? 'Reguler' }}</strong></span>
-                <span>• Ukuran: {{ $project->book_size === 'unesco' ? 'UNESCO 15,5×23 cm' : 'A5 14,8×21 cm' }}</span>
+                <span>• Ukuran: {{ $project->displayBookSize() }}</span>
             </p>
             <div class="mt-3 flex flex-wrap gap-2 text-xs">
                 <span class="px-3 py-1 rounded-full bg-gold-500 text-navy-950 font-extrabold">{{ $project->statusLabel() }}</span>
@@ -64,6 +64,7 @@
             $jobLabel = match ($latestJob->job_type) {
                 'propose_covers' => 'Perancangan 2 Konsep Desain Sampul & Mockup',
                 'revise_cover' => 'Revisi Desain Sampul Versi Baru',
+                'render_mockup' => 'Pembuatan Mockup 3D Katalog & Foto Studio',
                 'process_layout' => 'Tata Letak Isi, EYD V & Berkas Perpusnas',
                 'inject_isbn' => 'Pemasangan ISBN & Barcode Sampul',
                 default => 'Produksi Studio Redaksi',
@@ -118,9 +119,19 @@
                 <span class="text-xs font-bold uppercase tracking-widest text-gold-600">Studio Desain Sampul</span>
                 <h2 class="font-display text-2xl font-bold text-navy-900">Opsi Sampul, Mockup 3D Katalog & Foto Studio</h2>
             </div>
-            @if($project->approved_cover_option)
-                <span class="px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ Pilihan Penulis: {{ strtoupper($project->approved_cover_version) }} / {{ $project->approved_cover_option }}</span>
-            @endif
+            <div class="flex flex-wrap items-center gap-2">
+                @if($project->approved_cover_front_path || $project->proposals->count() > 0)
+                    <form method="POST" action="{{ route('admin.project.render-mockup', $project) }}" onsubmit="return confirm('Kirim cover final proyek ini ke Agent Studio untuk dibuatkan Mockup 3D Katalog & Foto Studio?')">
+                        @csrf
+                        <button class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition shadow-xs">
+                            ✨ Render Mockup 3D &amp; Foto Studio (Agent)
+                        </button>
+                    </form>
+                @endif
+                @if($project->approved_cover_option)
+                    <span class="px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ Pilihan Penulis: {{ strtoupper($project->approved_cover_version) }} / {{ $project->approved_cover_option }}</span>
+                @endif
+            </div>
         </div>
 
         @forelse($proposalsByVersion as $version => $items)
@@ -385,6 +396,7 @@
                         <select name="type" class="px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-bold">
                             <option value="ISBN" @selected($project->publishing_type === 'ISBN')>ISBN</option>
                             <option value="QRCBN" @selected($project->publishing_type === 'QRCBN')>QRCBN</option>
+                            <option value="ISBN & QRCBN" @selected($project->publishing_type === 'ISBN & QRCBN')>ISBN &amp; QRCBN</option>
                         </select>
                         <input type="text" name="code" required value="{{ $project->isbn_code }}" placeholder="978-623-8912-45-2" class="col-span-2 px-3 py-2.5 rounded-xl border border-ivory-200 text-xs font-mono">
                     </div>

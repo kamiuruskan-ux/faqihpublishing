@@ -5,6 +5,7 @@
         'title' => $b->title,
         'author_name' => $b->author_name,
         'category' => $b->category,
+        'publishing_type' => $b->publishing_type ?: 'ISBN',
         'isbn' => $b->isbn,
         'book_size' => $b->book_size,
         'page_count' => $b->page_count,
@@ -45,7 +46,7 @@
                 <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
                     <tr>
                         <th class="px-6 py-3.5">Buku &amp; Penulis</th>
-                        <th class="px-4 py-3.5">Kategori &amp; ISBN</th>
+                        <th class="px-4 py-3.5">Kategori &amp; Legalitas</th>
                         <th class="px-4 py-3.5">Harga &amp; Stok</th>
                         <th class="px-4 py-3.5">Saluran Jual Aktif</th>
                         <th class="px-6 py-3.5 text-right">Aksi</th>
@@ -70,7 +71,10 @@
                             </td>
                             <td class="px-4 py-4">
                                 <span class="px-2.5 py-0.5 rounded-full bg-ivory-100 text-navy-900 font-bold">{{ $b->category }}</span>
-                                <div class="font-mono text-slate-500 mt-1">{{ $b->isbn }}</div>
+                                <div class="mt-1 flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded bg-navy-900/10 text-navy-900 text-[10px] font-extrabold">{{ $b->publishing_type ?: 'ISBN' }}</span>
+                                    <span class="font-mono text-slate-500">{{ $b->isbn }}</span>
+                                </div>
                             </td>
                             <td class="px-4 py-4">
                                 <div class="font-bold text-navy-900">Rp {{ number_format($b->discount_price ?? $b->price, 0, ',', '.') }}</div>
@@ -132,8 +136,26 @@
                 <div class="sm:col-span-2"><label class="block font-bold text-navy-900 mb-1">Judul Buku *</label><input type="text" name="title" id="bf-title" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
                 <div><label class="block font-bold text-navy-900 mb-1">Nama Penulis *</label><input type="text" name="author_name" id="bf-author" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
                 <div><label class="block font-bold text-navy-900 mb-1">Kategori *</label><input type="text" name="category" id="bf-category" required placeholder="Hukum / Fiksi / Pendidikan" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
-                <div><label class="block font-bold text-navy-900 mb-1">Nomor ISBN</label><input type="text" name="isbn" id="bf-isbn" placeholder="978-623-..." class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 font-mono"></div>
-                <div><label class="block font-bold text-navy-900 mb-1">Ukuran Buku *</label><input type="text" name="book_size" id="bf-size" value="14,8 x 21 cm (A5)" required class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200"></div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Legalitas (ISBN / QRCBN) *</label>
+                    <select name="publishing_type" id="bf-pub-type" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option value="ISBN">ISBN</option>
+                        <option value="QRCBN">QRCBN</option>
+                        <option value="ISBN & QRCBN">ISBN &amp; QRCBN</option>
+                    </select>
+                </div>
+                <div><label class="block font-bold text-navy-900 mb-1">Nomor ISBN / QRCBN</label><input type="text" name="isbn" id="bf-isbn" placeholder="978-623-... / QRCBN-..." class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 font-mono"></div>
+                <div>
+                    <label class="block font-bold text-navy-900 mb-1">Ukuran Buku *</label>
+                    <select name="book_size" id="bf-size-select" onchange="toggleCustomBookSize('bf-size-select', 'bf-custom-size-wrap')" class="w-full px-3.5 py-2.5 rounded-xl border border-ivory-200 bg-white">
+                        <option value="14,8 x 21 cm (A5)">A5 (14,8 × 21 cm)</option>
+                        <option value="15,5 x 23 cm (UNESCO)">UNESCO (15,5 × 23 cm)</option>
+                        <option value="custom">Ukuran Custom (Tentukan Sendiri)</option>
+                    </select>
+                    <div id="bf-custom-size-wrap" class="hidden mt-2">
+                        <input type="text" name="custom_book_size" id="bf-custom-size" maxlength="60" placeholder="Contoh: 14 × 20 cm (B6) atau 17,6 × 25 cm (B5)" class="w-full px-3.5 py-2 rounded-xl border border-gold-400 bg-ivory-50 text-xs">
+                    </div>
+                </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div><label class="block font-bold text-navy-900 mb-1">Halaman *</label><input type="number" name="page_count" id="bf-pages" value="160" required class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
                     <div><label class="block font-bold text-navy-900 mb-1">Tahun Terbit</label><input type="number" name="publish_year" id="bf-year" value="{{ date('Y') }}" class="w-full px-3 py-2.5 rounded-xl border border-ivory-200"></div>
@@ -194,7 +216,10 @@ function openAddBookModal() {
     form.reset();
     document.getElementById('book-modal-title').textContent = 'Tambah Buku Baru ke Katalog';
     document.getElementById('book-modal-submit').textContent = 'Simpan ke Katalog Publik';
-    document.getElementById('bf-size').value = '14,8 x 21 cm (A5)';
+    document.getElementById('bf-pub-type').value = 'ISBN';
+    document.getElementById('bf-size-select').value = '14,8 x 21 cm (A5)';
+    document.getElementById('bf-custom-size').value = '';
+    toggleCustomBookSize('bf-size-select', 'bf-custom-size-wrap');
     document.getElementById('bf-pages').value = 160;
     document.getElementById('bf-price').value = 85000;
     document.getElementById('bf-stock').value = 25;
@@ -213,8 +238,22 @@ function openEditBookModal(bookId) {
     document.getElementById('bf-title').value = b.title || '';
     document.getElementById('bf-author').value = b.author_name || '';
     document.getElementById('bf-category').value = b.category || '';
+    document.getElementById('bf-pub-type').value = b.publishing_type || 'ISBN';
     document.getElementById('bf-isbn').value = b.isbn || '';
-    document.getElementById('bf-size').value = b.book_size || '14,8 x 21 cm (A5)';
+    const sizeSel = document.getElementById('bf-size-select');
+    const customInput = document.getElementById('bf-custom-size');
+    const rawSize = (b.book_size || '14,8 x 21 cm (A5)').trim();
+    if (rawSize === '14,8 x 21 cm (A5)' || rawSize === '14,8 x 21 cm' || rawSize.toLowerCase() === 'a5') {
+        sizeSel.value = '14,8 x 21 cm (A5)';
+        customInput.value = '';
+    } else if (rawSize === '15,5 x 23 cm (UNESCO)' || rawSize === '15,5 x 23 cm' || rawSize.toLowerCase() === 'unesco') {
+        sizeSel.value = '15,5 x 23 cm (UNESCO)';
+        customInput.value = '';
+    } else {
+        sizeSel.value = 'custom';
+        customInput.value = rawSize;
+    }
+    toggleCustomBookSize('bf-size-select', 'bf-custom-size-wrap');
     document.getElementById('bf-pages').value = b.page_count || 160;
     document.getElementById('bf-year').value = b.publish_year || new Date().getFullYear();
     document.getElementById('bf-price').value = b.price || 85000;

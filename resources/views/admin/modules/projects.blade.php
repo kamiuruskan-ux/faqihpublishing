@@ -48,7 +48,7 @@
                             </td>
                             <td class="px-4 py-4 text-xs">
                                 <div class="font-semibold text-navy-900">{{ $proj->package?->name ?? 'Reguler' }}</div>
-                                <div class="text-slate-500">{{ $proj->book_size === 'unesco' ? 'UNESCO 15,5×23' : 'A5 14,8×21' }} • {{ $proj->proposals->count() }} opsi cover</div>
+                                <div class="text-slate-500">{{ $proj->displayBookSize() }} • {{ $proj->proposals->count() }} opsi cover</div>
                             </td>
                             <td class="px-4 py-4">
                                 <span class="px-3 py-1 rounded-full text-xs font-bold bg-faqih-500/15 text-faqih-700">{{ $proj->statusLabel() }}</span>

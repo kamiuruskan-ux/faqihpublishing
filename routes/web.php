@@ -55,6 +55,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/proyek/{project}/status-produksi', [AdminController::class, 'productionStatus'])->name('project.production-status');
         Route::post('/proyek/{project}/unggah-naskah', [AdminController::class, 'uploadManuscript'])->name('project.upload-manuscript');
         Route::post('/proyek/{project}/upload-manual-cover', [AdminController::class, 'uploadManualCover'])->name('project.upload-manual-cover');
+        Route::post('/proyek/{project}/render-mockup', [AdminController::class, 'queueMockupRender'])->name('project.render-mockup');
         Route::post('/proyek/{project}/propose-covers', [AdminController::class, 'runProposeCovers'])->name('project.propose');
         Route::post('/proyek/{project}/revise-cover', [AdminController::class, 'processCoverRevision'])->name('project.revise-cover');
         Route::post('/proyek/{project}/process-layout', [AdminController::class, 'processLayout'])->name('project.layout');

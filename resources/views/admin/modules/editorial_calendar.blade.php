@@ -511,7 +511,7 @@
                     <input type="checkbox" name="auto_register_catalog" value="1" checked class="rounded border-emerald-400 text-navy-900">
                     <span class="text-xs font-bold text-navy-900">Daftarkan buku ini secara otomatis ke Katalog Buku website (agar link langsung mengarah ke halaman buku)</span>
                 </label>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <div>
                         <label class="text-[11px] font-semibold text-slate-700">Harga (Rp)</label>
                         <input type="number" name="book_price" value="85000" min="10000" step="1000" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
@@ -533,8 +533,28 @@
                         <input type="number" name="book_pages" min="20" placeholder="Otomatis dari PDF" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
                     </div>
                     <div>
-                        <label class="text-[11px] font-semibold text-slate-700">ISBN</label>
+                        <label class="text-[11px] font-semibold text-slate-700">Legalitas (ISBN / QRCBN)</label>
+                        <select name="book_publishing_type" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                            <option value="ISBN">ISBN</option>
+                            <option value="QRCBN">QRCBN</option>
+                            <option value="ISBN & QRCBN">ISBN &amp; QRCBN</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Nomor ISBN / QRCBN</label>
                         <input type="text" name="book_isbn" placeholder="Otomatis dari PDF" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                    </div>
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-700">Ukuran Buku</label>
+                        <select name="book_size" id="carousel-book-size" onchange="toggleCustomBookSize('carousel-book-size', 'carousel-custom-size-wrap')" class="mt-1 w-full rounded-xl border border-ivory-200 bg-white px-2.5 py-2 text-xs">
+                            <option value="14,8 x 21 cm (A5)">A5 (14,8 × 21 cm)</option>
+                            <option value="15,5 x 23 cm (UNESCO)">UNESCO (15,5 × 23 cm)</option>
+                            <option value="custom">Ukuran Custom</option>
+                        </select>
+                    </div>
+                    <div id="carousel-custom-size-wrap" class="hidden col-span-2 sm:col-span-3">
+                        <label class="text-[11px] font-semibold text-slate-700">Ukuran Buku Custom</label>
+                        <input type="text" name="custom_book_size" id="carousel-custom-size-input" maxlength="60" placeholder="Contoh: 14 × 20 cm (B6) atau 17,6 × 25 cm (B5)" class="mt-1 w-full rounded-xl border border-gold-400 bg-white px-3 py-2 text-xs">
                     </div>
                 </div>
                 <div>
