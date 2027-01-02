@@ -252,6 +252,42 @@
             <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Unggah Template Resmi</button>
         </form>
     </div>
+
+    <!-- 9. Koneksi Media Sosial Resmi (Instagram Business & Facebook Page via Meta Graph API) -->
+    @php
+        $metaCreds = \App\Services\SocialPublisherService::credentials();
+        $metaConnected = \App\Services\SocialPublisherService::isConfigured();
+    @endphp
+    <div class="bg-white rounded-3xl p-6 border border-ivory-200 shadow-xs space-y-4 text-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ivory-100 pb-3">
+            <div>
+                <h3 class="font-bold text-sm text-navy-900">9. Koneksi Media Sosial Resmi (Instagram Business &amp; Facebook Page)</h3>
+                <p class="text-slate-500 mt-0.5">Hubungkan Meta Graph API agar Tim Redaksi dapat mempublikasikan &amp; menjadwalkan posting sampul buku langsung ke Instagram &amp; Facebook Page.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full font-bold {{ $metaConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                {{ $metaConnected ? '✓ Terhubung' : 'Belum Dikonfigurasi' }}
+            </span>
+        </div>
+        <form method="POST" action="{{ route('admin.meta.update') }}" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            @csrf
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Facebook Page ID</label>
+                <input type="text" name="metaPageId" value="{{ $metaCreds['page_id'] }}" placeholder="Contoh: 102938475612345" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50 font-mono">
+            </div>
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Instagram Business Account ID</label>
+                <input type="text" name="metaIgBusinessId" value="{{ $metaCreds['ig_business_id'] }}" placeholder="Contoh: 17841405793187218" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50 font-mono">
+            </div>
+            <div>
+                <label class="block font-bold text-navy-900 mb-1">Meta Page Access Token {{ $metaCreds['access_token'] !== '' ? '(Tersimpan — kosongkan jika tidak diubah)' : '' }}</label>
+                <input type="password" name="metaAccessToken" placeholder="EAA..." class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50 font-mono">
+            </div>
+            <div class="md:col-span-3 flex items-center justify-between pt-1">
+                <p class="text-[11px] text-slate-400">Token diambil dari Meta for Developers (Graph API Explorer) dengan izin <code>pages_manage_posts</code> &amp; <code>instagram_content_publish</code>.</p>
+                <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white font-extrabold transition">Simpan Koneksi Meta</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <script>

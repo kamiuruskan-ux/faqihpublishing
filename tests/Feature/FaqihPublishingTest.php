@@ -440,6 +440,44 @@ class FaqihPublishingTest extends TestCase
             ->post("/admin/proyek/{$project->id}/promo-artikel")
             ->assertSessionHas('success');
         $this->assertEquals($beforeArticles + 1, \App\Models\Article::count());
+
+        // Meta Graph API Auto-Post (Super Admin set config, Admin blocked 403, Publish via Http::fake)
+        $this->actingAs($admin)->post('/admin/meta-settings', ['metaPageId' => '123'])->assertStatus(403);
+        $this->actingAs($superAdmin)->post('/admin/meta-settings', [
+            'metaPageId' => '1122334455',
+            'metaIgBusinessId' => '17841400001',
+            'metaAccessToken' => 'EAA_TEST_TOKEN',
+        ])->assertSessionHas('success');
+
+        $tmpCover = storage_path('app/test_promo_cover.png');
+        file_put_contents($tmpCover, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+        \App\Models\CoverProposal::create([
+            'project_id' => $project->id,
+            'version' => 'v1',
+            'option_id' => 'option-1',
+            'name' => 'Konsep Uji',
+            'front_path' => $tmpCover,
+            'mockup_photo_path' => $tmpCover,
+            'is_approved' => true,
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://graph.facebook.com/v21.0/17841400001/media' => \Illuminate\Support\Facades\Http::response(['id' => 'ig_container_99'], 200),
+            'https://graph.facebook.com/v21.0/17841400001/media_publish' => \Illuminate\Support\Facades\Http::response(['id' => 'ig_post_99'], 200),
+            'https://graph.facebook.com/v21.0/1122334455/photos' => \Illuminate\Support\Facades\Http::response(['id' => 'fb_photo_88', 'post_id' => 'fb_post_88'], 200),
+        ]);
+
+        $this->actingAs($admin)->post("/admin/proyek/{$project->id}/social-post", [
+            'platform' => 'both',
+            'image_kind' => 'photo',
+            'caption' => 'Peluncuran buku terbaru Faqih Publishing!',
+        ])->assertSessionHas('success');
+
+        $sp = \App\Models\SocialPost::latest('id')->firstOrFail();
+        $this->assertEquals('published', $sp->status);
+        $this->assertEquals('ig_post_99', $sp->ig_post_id);
+        $this->assertEquals('fb_post_88', $sp->fb_post_id);
+        @unlink($tmpCover);
     }
 
     public function test_security_audit_fixes_prevent_account_takeover_and_cover_idor(): void

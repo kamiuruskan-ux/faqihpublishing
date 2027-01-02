@@ -544,6 +544,90 @@
                 </div>
                 <textarea id="promo-text-blog" rows="9" readonly class="w-full p-4 rounded-2xl bg-ivory-50 border border-ivory-200 text-xs text-slate-700 leading-relaxed font-sans">{{ $pk['blog_article']['content'] ?? '' }}</textarea>
             </div>
+
+            <!-- PUBLIKASI OTOMATIS KE INSTAGRAM & FACEBOOK PAGE -->
+            <div class="pt-5 border-t border-ivory-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gold-600">Publikasi Langsung Media Sosial</span>
+                        <h3 class="font-display text-xl font-bold text-navy-900">Posting &amp; Jadwalkan ke Instagram &amp; Facebook Page</h3>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold {{ ($metaConfigured ?? false) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                        {{ ($metaConfigured ?? false) ? '✓ Koneksi Meta Aktif' : 'Atur Koneksi Meta di Super Admin → Edit CMS' }}
+                    </span>
+                </div>
+
+                <form method="POST" action="{{ route('admin.project.social-post', $project) }}" class="p-4 sm:p-5 rounded-2xl bg-ivory-50 border border-ivory-200 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+                    @csrf
+                    <div class="md:col-span-4">
+                        <label class="block font-bold text-navy-900 mb-1">Target Platform</label>
+                        <select name="platform" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-semibold">
+                            <option value="both">Instagram &amp; Facebook Page</option>
+                            <option value="instagram">Instagram Business Saja</option>
+                            <option value="facebook">Facebook Page Saja</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="block font-bold text-navy-900 mb-1">Visual yang Diposting</label>
+                        <select name="image_kind" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white font-semibold">
+                            <option value="photo">Foto Studio Sampul (Direkomendasikan)</option>
+                            <option value="mockup">Mockup 3D Katalog</option>
+                            <option value="front">Desain Datar Sampul</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="block font-bold text-navy-900 mb-1">Jadwalkan (Kosongkan = Posting Sekarang)</label>
+                        <input type="datetime-local" name="scheduled_at" class="w-full px-3 py-2 rounded-xl border border-ivory-200 bg-white">
+                    </div>
+                    <div class="md:col-span-12">
+                        <label class="block font-bold text-navy-900 mb-1">Caption Publikasi (Bisa Diedit Sebelum Tayang)</label>
+                        <textarea name="caption" rows="4" required class="w-full p-3 rounded-xl border border-ivory-200 bg-white leading-relaxed">{{ $pk['ig_caption'] ?? '' }}</textarea>
+                    </div>
+                    <div class="md:col-span-12 flex justify-end">
+                        <button class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-emerald-600 text-white font-extrabold transition shadow-xs">
+                            Publikasikan / Jadwalkan ke Media Sosial
+                        </button>
+                    </div>
+                </form>
+
+                @if($project->socialPosts->count() > 0)
+                    <div class="overflow-x-auto rounded-2xl border border-ivory-200">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-ivory-50 uppercase text-slate-500 border-b border-ivory-200">
+                                <tr>
+                                    <th class="px-4 py-2.5">Platform</th>
+                                    <th class="px-4 py-2.5">Status &amp; Waktu</th>
+                                    <th class="px-4 py-2.5">Cuplikan Caption / Catatan</th>
+                                    <th class="px-4 py-2.5 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-ivory-100">
+                                @foreach($project->socialPosts as $sp)
+                                    <tr>
+                                        <td class="px-4 py-2.5 font-bold uppercase text-navy-900">{{ $sp->platform }}</td>
+                                        <td class="px-4 py-2.5 whitespace-nowrap">
+                                            <span class="px-2.5 py-0.5 rounded-full font-bold {{ $sp->status === 'published' ? 'bg-emerald-100 text-emerald-800' : ($sp->status === 'scheduled' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">{{ strtoupper($sp->status) }}</span>
+                                            <div class="text-[11px] text-slate-400 mt-0.5">{{ ($sp->published_at ?: $sp->scheduled_at ?: $sp->created_at)?->format('d M Y H:i') }}</div>
+                                        </td>
+                                        <td class="px-4 py-2.5">
+                                            <div class="text-slate-700 line-clamp-2">{{ \Illuminate\Support\Str::limit($sp->caption, 110) }}</div>
+                                            @if($sp->error_message)
+                                                <div class="text-[11px] text-rose-600 mt-0.5">{{ $sp->error_message }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="px-4 py-2.5 text-right">
+                                            <form method="POST" action="{{ route('admin.social-post.delete', $sp) }}" onsubmit="return confirm('Hapus catatan publikasi ini?')" class="inline">
+                                                @csrf @method('DELETE')
+                                                <button class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Hapus</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
         @else
             <div class="p-6 rounded-2xl bg-ivory-50 border border-dashed border-ivory-200 text-center text-xs text-slate-500">
                 Belum ada Kit Promosi. Klik <strong>"Siapkan Kit Promosi"</strong> di kanan atas untuk langsung menyusun seluruh materi promosi buku ini.

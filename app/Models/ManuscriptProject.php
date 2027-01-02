@@ -49,6 +49,11 @@ class ManuscriptProject extends Model
         return $this->hasMany(RoyaltyRecord::class, 'project_id')->latest();
     }
 
+    public function socialPosts()
+    {
+        return $this->hasMany(SocialPost::class, 'project_id')->latest();
+    }
+
     public function printOrders()
     {
         return $this->hasMany(AuthorPrintOrder::class, 'project_id')->latest();

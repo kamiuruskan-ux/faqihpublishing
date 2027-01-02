@@ -65,6 +65,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/proyek/{project}/publish', [AdminController::class, 'publishToCatalog'])->name('project.publish');
         Route::post('/proyek/{project}/promo-kit', [AdminController::class, 'generatePromoKit'])->name('project.promo-kit');
         Route::post('/proyek/{project}/promo-artikel', [AdminController::class, 'publishPromoArticle'])->name('project.promo-article');
+        Route::post('/proyek/{project}/social-post', [AdminController::class, 'publishSocialPost'])->name('project.social-post');
+        Route::delete('/social-post/{socialPost}', [AdminController::class, 'deleteSocialPost'])->name('social-post.delete');
         Route::delete('/proyek/{project}', [AdminController::class, 'deleteProject'])->name('project.delete');
 
         Route::post('/order-cetak/{printOrder}/verifikasi', [AdminController::class, 'verifyPrintOrder'])->name('print-order.verify');
@@ -105,6 +107,7 @@ Route::middleware('auth')->group(function () {
             // MODUL 1: Edit CMS
             Route::post('/cms', [AdminController::class, 'updateCms'])->name('cms.update');
             Route::post('/cms/reset', [AdminController::class, 'resetCms'])->name('cms.reset');
+            Route::post('/meta-settings', [AdminController::class, 'updateMetaCredentials'])->name('meta.update');
 
             // MODUL 5: Paket & Tarif
             Route::post('/paket', [AdminController::class, 'storePackage'])->name('packages.store');

@@ -16,11 +16,13 @@ use App\Models\ProjectMessage;
 use App\Models\PublishingPackage;
 use App\Models\RoyaltyRecord;
 use App\Models\SiteSetting;
+use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\CmsConfigService;
 use App\Services\FaqihAgentService;
 use App\Services\FinanceLedgerService;
 use App\Services\PromoKitService;
+use App\Services\SocialPublisherService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -79,7 +81,7 @@ class AdminController extends Controller
 
     public function showProject(ManuscriptProject $project)
     {
-        $project->load(['proposals', 'logs', 'messages', 'package', 'printOrders', 'manualInvoices']);
+        $project->load(['proposals', 'logs', 'messages', 'package', 'printOrders', 'manualInvoices', 'socialPosts']);
 
         // Tandai pesan dari penulis sebagai sudah dibaca oleh Admin
         ProjectMessage::where('project_id', $project->id)
@@ -97,6 +99,7 @@ class AdminController extends Controller
             'proposalsByVersion' => $proposalsByVersion,
             'latestJob' => $latestJob,
             'hasManuscript' => $hasManuscript,
+            'metaConfigured' => SocialPublisherService::isConfigured(),
             'perpusnasAudit' => $readFile($project->perpusnas_audit_md),
             'perpusnasMetadata' => $readFile($project->perpusnas_metadata_md),
             'qcReport' => $readFile($project->qc_report_md),
@@ -499,6 +502,77 @@ class AdminController extends Controller
         ]);
 
         return back()->with('success', 'Artikel ulasan buku berhasil diterbitkan langsung ke halaman Artikel & Edukasi website!');
+    }
+
+    public function publishSocialPost(Request $request, ManuscriptProject $project)
+    {
+        $data = $request->validate([
+            'platform' => 'required|in:both,instagram,facebook',
+            'image_kind' => 'required|in:photo,mockup,front',
+            'caption' => 'required|string|max:2200',
+            'scheduled_at' => 'nullable|date',
+        ]);
+
+        try {
+            $imageUrl = SocialPublisherService::stagePublicPromoImage($project, $data['image_kind']);
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $scheduledAt = !empty($data['scheduled_at']) ? \Carbon\Carbon::parse($data['scheduled_at']) : null;
+        $isFuture = $scheduledAt && $scheduledAt->isFuture();
+
+        $post = SocialPost::create([
+            'project_id' => $project->id,
+            'platform' => $data['platform'],
+            'image_kind' => $data['image_kind'],
+            'image_url' => $imageUrl,
+            'caption' => $data['caption'],
+            'status' => $isFuture ? 'scheduled' : 'pending',
+            'scheduled_at' => $isFuture ? $scheduledAt : null,
+            'created_by' => Auth::user()->name,
+        ]);
+
+        if ($isFuture) {
+            ProjectLog::create([
+                'project_id' => $project->id,
+                'actor' => Auth::user()->name,
+                'action' => 'JADWAL_POST_SOSMED',
+                'message' => 'Publikasi media sosial (' . strtoupper($data['platform']) . ') dijadwalkan pada ' . $scheduledAt->format('d M Y H:i') . '.',
+            ]);
+            return back()->with('success', 'Konten promosi berhasil dijadwalkan tayang pada ' . $scheduledAt->format('d M Y H:i') . '!');
+        }
+
+        $result = SocialPublisherService::publish($post);
+        if ($result->status === 'published') {
+            $warn = $result->error_message ? " (Catatan: {$result->error_message})" : '';
+            return back()->with('success', 'Konten promosi berhasil dipublikasikan ke media sosial!' . $warn);
+        }
+
+        return back()->with('error', 'Publikasi media sosial belum berhasil: ' . ($result->error_message ?: 'Periksa koneksi Meta API di Super Admin → Edit CMS.'));
+    }
+
+    public function deleteSocialPost(SocialPost $socialPost)
+    {
+        $socialPost->delete();
+        return back()->with('success', 'Riwayat / jadwal publikasi media sosial dihapus.');
+    }
+
+    public function updateMetaCredentials(Request $request)
+    {
+        $data = $request->validate([
+            'metaPageId' => 'nullable|string|max:120',
+            'metaIgBusinessId' => 'nullable|string|max:120',
+            'metaAccessToken' => 'nullable|string|max:1000',
+        ]);
+
+        SiteSetting::setValue('metaPageId', trim((string) ($data['metaPageId'] ?? '')));
+        SiteSetting::setValue('metaIgBusinessId', trim((string) ($data['metaIgBusinessId'] ?? '')));
+        if (!empty(trim((string) ($data['metaAccessToken'] ?? '')))) {
+            SiteSetting::setValue('metaAccessToken', trim((string) $data['metaAccessToken']));
+        }
+
+        return redirect()->to(route('admin.dashboard') . '#cms')->with('success', 'Konfigurasi koneksi Meta (Instagram Business & Facebook Page) berhasil disimpan!');
     }
 
     public function deleteProject(ManuscriptProject $project)
