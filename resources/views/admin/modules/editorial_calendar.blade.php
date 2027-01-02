@@ -247,6 +247,7 @@
                         @foreach($list as $post)
                             @php
                                 $when = ($post->published_at ?? $post->scheduled_at)?->copy()->setTimezone($tz);
+                                $rowSlides = $post->allMediaUrls();
                                 $badgeClass = match ($post->status) {
                                     'published' => 'bg-emerald-100 text-emerald-800',
                                     'scheduled' => 'bg-sky-100 text-sky-800',
@@ -259,23 +260,40 @@
                                     'failed' => 'Gagal',
                                     default => $post->status,
                                 };
+                                $previewPayload = [
+                                    'title' => $post->title ?: 'Konten Media Sosial',
+                                    'pillar' => $post->pillar ?: 'Konten Harian',
+                                    'platform' => $post->platform === 'both' ? 'Instagram & Facebook' : strtoupper((string) $post->platform),
+                                    'when' => $when ? $when->format('d M Y, H:i') . ' WITA' : '-',
+                                    'status' => $statusLabel,
+                                    'approved_by' => $post->approved_by ?: '-',
+                                    'caption' => (string) $post->caption,
+                                    'slides' => $rowSlides,
+                                    'error' => $post->error_message ?: '',
+                                ];
                             @endphp
-                            <tr class="align-top">
+                            <tr class="align-top hover:bg-ivory-50/70 transition">
                                 <td class="py-3 pr-3">
-                                    <div class="flex items-start gap-3">
-                                        @if($post->image_url)
-                                            <a href="{{ $post->image_url }}" target="_blank" class="w-12 h-14 rounded-lg overflow-hidden border border-ivory-200 bg-ivory-50 shrink-0 block">
-                                                <img src="{{ $post->image_url }}" alt="" class="w-full h-full object-cover">
-                                            </a>
+                                    <button type="button" onclick="openEditorialPreview(this)" data-preview='@json($previewPayload)' class="flex items-start gap-3 text-left group w-full">
+                                        @if(!empty($rowSlides))
+                                            <div class="relative w-12 h-14 rounded-lg overflow-hidden border border-ivory-200 bg-ivory-50 shrink-0 group-hover:ring-2 group-hover:ring-gold-500 transition">
+                                                <img src="{{ $rowSlides[0] }}" alt="" class="w-full h-full object-cover">
+                                                @if(count($rowSlides) > 1)
+                                                    <span class="absolute bottom-0.5 right-0.5 px-1 rounded bg-navy-900/85 text-white text-[9px] font-bold">{{ count($rowSlides) }}</span>
+                                                @endif
+                                            </div>
                                         @endif
                                         <div>
-                                            <div class="font-bold text-navy-900">{{ $post->title ?: 'Konten Media Sosial' }}</div>
+                                            <div class="font-bold text-navy-900 group-hover:text-gold-600 transition flex items-center gap-1.5">
+                                                <span>{{ $post->title ?: 'Konten Media Sosial' }}</span>
+                                                <span class="text-[10px] font-semibold text-slate-400 group-hover:text-gold-600">(Lihat Pratinjau)</span>
+                                            </div>
                                             <div class="text-[11px] text-slate-500 line-clamp-2 max-w-md mt-0.5">{{ $post->caption }}</div>
                                             @if($post->error_message)
                                                 <div class="text-[11px] text-rose-600 mt-1 font-medium">{{ $post->error_message }}</div>
                                             @endif
                                         </div>
-                                    </div>
+                                    </button>
                                 </td>
                                 <td class="py-3 px-3 whitespace-nowrap">
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $post->content_type === 'holiday' ? 'bg-gold-500/20 text-gold-700' : 'bg-ivory-100 text-slate-700' }}">
@@ -373,6 +391,51 @@
                     @endforeach
                 </div>
             @endif
+        </div>
+    </div>
+</div>
+
+<!-- Modal Pratinjau Konten Terjadwal / Terbit (Poster + Carousel + Salin Caption) -->
+<div id="modal-editorial-preview" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target === this) closeEditorialPreview()">
+    <div class="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-7 shadow-2xl border border-ivory-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-4 mb-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="ep-pillar" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-gold-500/20 text-gold-700"></span>
+                    <span id="ep-platform" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-navy-900/10 text-navy-900"></span>
+                    <span id="ep-status" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800"></span>
+                </div>
+                <h3 id="ep-title" class="font-display text-xl sm:text-2xl font-bold text-navy-900 mt-1.5"></h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                    Jadwal/Terbit: <strong id="ep-when" class="text-navy-900"></strong> • ACC: <span id="ep-approved"></span>
+                </p>
+            </div>
+            <button type="button" onclick="closeEditorialPreview()" class="w-9 h-9 rounded-full bg-ivory-100 hover:bg-ivory-200 font-bold text-slate-600 shrink-0">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div class="md:col-span-5 space-y-2">
+                <div id="ep-media-box" class="relative rounded-2xl overflow-hidden border border-ivory-200 bg-ivory-50 aspect-[4/5] flex items-center justify-center">
+                    <img id="ep-img" src="" alt="Pratinjau Poster" class="w-full h-full object-contain">
+                    <button type="button" id="ep-prev" onclick="stepPreviewModal(-1)" class="hidden absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-navy-900/80 text-white text-sm font-bold hover:bg-navy-900">‹</button>
+                    <button type="button" id="ep-next" onclick="stepPreviewModal(1)" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-navy-900/80 text-white text-sm font-bold hover:bg-navy-900">›</button>
+                    <span id="ep-counter" class="hidden absolute bottom-2 right-2 px-2.5 py-0.5 rounded-full bg-navy-900/85 text-white text-[11px] font-bold"></span>
+                </div>
+                <a id="ep-open-full" href="#" target="_blank" class="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-xl border border-ivory-200 bg-ivory-50 hover:bg-ivory-100 text-navy-900 text-xs font-bold transition">
+                    Buka Gambar Ukuran Penuh ↗
+                </a>
+            </div>
+
+            <div class="md:col-span-7 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Teks Caption &amp; Hashtag</span>
+                    <button type="button" id="ep-copy-btn" onclick="copyEditorialPreviewCaption()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-navy-900 hover:bg-gold-500 hover:text-navy-950 text-white text-xs font-bold transition">
+                        Salin Caption
+                    </button>
+                </div>
+                <textarea id="ep-caption" readonly rows="12" class="w-full rounded-2xl border border-ivory-200 bg-ivory-50/70 p-4 text-xs text-slate-800 leading-relaxed focus:outline-none select-all"></textarea>
+                <div id="ep-error" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 font-medium"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -537,6 +600,93 @@
 </div>
 
 <script>
+let _epSlides = [];
+let _epIdx = 0;
+
+function openEditorialPreview(btn) {
+    const data = JSON.parse(btn.getAttribute('data-preview') || '{}');
+    _epSlides = Array.isArray(data.slides) ? data.slides : [];
+    _epIdx = 0;
+
+    document.getElementById('ep-pillar').textContent = data.pillar || 'Konten Harian';
+    document.getElementById('ep-platform').textContent = data.platform || 'IG & FB';
+    document.getElementById('ep-status').textContent = data.status || '';
+    document.getElementById('ep-title').textContent = data.title || '';
+    document.getElementById('ep-when').textContent = data.when || '-';
+    document.getElementById('ep-approved').textContent = data.approved_by || '-';
+    document.getElementById('ep-caption').value = data.caption || '';
+
+    const errBox = document.getElementById('ep-error');
+    if (data.error) {
+        errBox.textContent = data.error;
+        errBox.classList.remove('hidden');
+    } else {
+        errBox.classList.add('hidden');
+    }
+
+    const copyBtn = document.getElementById('ep-copy-btn');
+    copyBtn.textContent = 'Salin Caption';
+
+    renderPreviewModalSlide();
+    document.getElementById('modal-editorial-preview').classList.remove('hidden');
+}
+
+function closeEditorialPreview() {
+    document.getElementById('modal-editorial-preview').classList.add('hidden');
+}
+
+function renderPreviewModalSlide() {
+    const img = document.getElementById('ep-img');
+    const full = document.getElementById('ep-open-full');
+    const prev = document.getElementById('ep-prev');
+    const next = document.getElementById('ep-next');
+    const counter = document.getElementById('ep-counter');
+
+    if (_epSlides.length > 0) {
+        img.src = _epSlides[_epIdx];
+        img.classList.remove('hidden');
+        full.href = _epSlides[_epIdx];
+        full.classList.remove('hidden');
+    } else {
+        img.classList.add('hidden');
+        full.classList.add('hidden');
+    }
+
+    if (_epSlides.length > 1) {
+        prev.classList.remove('hidden');
+        next.classList.remove('hidden');
+        counter.textContent = (_epIdx + 1) + ' / ' + _epSlides.length;
+        counter.classList.remove('hidden');
+    } else {
+        prev.classList.add('hidden');
+        next.classList.add('hidden');
+        counter.classList.add('hidden');
+    }
+}
+
+function stepPreviewModal(delta) {
+    if (_epSlides.length <= 1) return;
+    _epIdx = (_epIdx + delta + _epSlides.length) % _epSlides.length;
+    renderPreviewModalSlide();
+}
+
+function copyEditorialPreviewCaption() {
+    const ta = document.getElementById('ep-caption');
+    const btn = document.getElementById('ep-copy-btn');
+    if (!ta) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value).then(() => {
+            btn.textContent = '✓ Tersalin!';
+            setTimeout(() => { btn.textContent = 'Salin Caption'; }, 2000);
+        });
+    } else {
+        ta.select();
+        document.execCommand('copy');
+        btn.textContent = '✓ Tersalin!';
+        setTimeout(() => { btn.textContent = 'Salin Caption'; }, 2000);
+    }
+}
+
 function fillCarouselBookMeta(sel) {
     const opt = sel.options[sel.selectedIndex];
     if (!opt) return;
