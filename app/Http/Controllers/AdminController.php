@@ -106,12 +106,14 @@ class AdminController extends Controller
         $readFile = fn (?string $p) => ($p && file_exists($p)) ? file_get_contents($p) : null;
         $latestJob = ProductionJob::where('project_id', $project->id)->latest('id')->first();
         $hasManuscript = (bool) ($project->manuscript_docx_path && file_exists($project->manuscript_docx_path));
+        $hasReadyPdf = (bool) ($project->clean_pdf_path && file_exists($project->clean_pdf_path));
 
         return view('admin.project', [
             'project' => $project,
             'proposalsByVersion' => $proposalsByVersion,
             'latestJob' => $latestJob,
             'hasManuscript' => $hasManuscript,
+            'hasReadyPdf' => $hasReadyPdf,
             'metaConfigured' => SocialPublisherService::isConfigured(),
             'perpusnasAudit' => $readFile($project->perpusnas_audit_md),
             'perpusnasMetadata' => $readFile($project->perpusnas_metadata_md),
@@ -457,6 +459,14 @@ class AdminController extends Controller
                 $request->file('ready_cover_file')->move($coverDir, "front_cover.{$cExt}");
                 $frontPath = $coverDir . DIRECTORY_SEPARATOR . "front_cover.{$cExt}";
 
+                // Buat pratinjau instan Mockup 3D & Foto Studio di server agar langsung tampil (lalu disempurnakan Agent Studio)
+                $instantStudioPath = $coverDir . DIRECTORY_SEPARATOR . 'mockup_photo.jpg';
+                $instantMockupPath = $coverDir . DIRECTORY_SEPARATOR . 'mockup_3d.jpg';
+                $renderedInstant = BookCarouselGeneratorService::renderStudioBookMockup($frontPath, $instantStudioPath);
+                if ($renderedInstant) {
+                    @copy($instantStudioPath, $instantMockupPath);
+                }
+
                 $proposal = CoverProposal::create([
                     'project_id' => $project->id,
                     'version' => 'final',
@@ -465,8 +475,8 @@ class AdminController extends Controller
                     'name' => 'Cover Final (Siap Terbit)',
                     'mood' => 'Buku sudah jadi (cover & layout final) — tinggal kode terbit ISBN/QRCBN. Mockup 3D & Foto Studio dikerjakan oleh Agent Studio.',
                     'front_path' => $frontPath,
-                    'mockup_path' => $frontPath,
-                    'mockup_photo_path' => $frontPath,
+                    'mockup_path' => $renderedInstant ? $instantMockupPath : $frontPath,
+                    'mockup_photo_path' => $renderedInstant ? $instantStudioPath : $frontPath,
                     'is_approved' => true,
                 ]);
 
@@ -539,6 +549,20 @@ class AdminController extends Controller
                 'approved_cover_version' => $proposal?->version ?? 'final',
                 'approved_cover_option' => $proposal?->option_id ?? 'ready-cover',
             ]);
+        }
+
+        // Render pratinjau instan Mockup 3D & Foto Studio di server agar langsung tampil sembari menunggu Agent Studio
+        if ($proposal) {
+            $outDir = dirname($frontPath);
+            $instantStudioPath = $outDir . DIRECTORY_SEPARATOR . 'mockup_photo.jpg';
+            $instantMockupPath = $outDir . DIRECTORY_SEPARATOR . 'mockup_3d.jpg';
+            if (BookCarouselGeneratorService::renderStudioBookMockup($frontPath, $instantStudioPath)) {
+                @copy($instantStudioPath, $instantMockupPath);
+                $proposal->update([
+                    'mockup_path' => $instantMockupPath,
+                    'mockup_photo_path' => $instantStudioPath,
+                ]);
+            }
         }
 
         ProductionJob::create([

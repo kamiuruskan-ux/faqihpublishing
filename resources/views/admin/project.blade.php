@@ -22,25 +22,39 @@
                 <span class="px-3 py-1 rounded-full bg-white/10 text-slate-200">Pembayaran: {{ $project->publishing_fee_status }}</span>
             </div>
         </div>
-        <div class="flex flex-wrap gap-2.5">
+        <div class="flex flex-wrap gap-2.5 items-center">
             <button type="button" onclick="openInvoicePreview('{{ route('portal.invoice', $project->slug) }}', 'Invoice {{ addslashes($project->displayProjectNumber()) }}')" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">👁 Preview Invoice</button>
             <a href="{{ route('portal.project', $project->slug) }}" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">Pratinjau Tampilan Penulis</a>
-            <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 2 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
-                @csrf
-                <button class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition shadow">
-                    🎨 Buat 2 Opsi Desain Sampul
-                </button>
-            </form>
-            <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Proses tata letak isi buku, penyuntingan EYD V, PDF ber-watermark, Cover Full Wrap, dan Berkas Perpusnas sekarang?')">
-                @csrf
-                <button class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-navy-950 text-xs font-extrabold transition shadow">
-                    📐 Proses Tata Letak & Pracetak
-                </button>
-            </form>
+            @if(!($hasReadyPdf ?? false) || $hasManuscript)
+                <form method="POST" action="{{ route('admin.project.propose', $project) }}" onsubmit="return confirm('Buat 2 opsi desain sampul beserta Mockup 3D Katalog & Foto Studio sekarang?')">
+                    @csrf
+                    <button class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition shadow">
+                        🎨 Buat 2 Opsi Desain Sampul
+                    </button>
+                </form>
+                <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Proses tata letak isi buku, penyuntingan EYD V, PDF ber-watermark, Cover Full Wrap, dan Berkas Perpusnas sekarang?')">
+                    @csrf
+                    <button class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-navy-950 text-xs font-extrabold transition shadow">
+                        📐 Proses Tata Letak & Pracetak
+                    </button>
+                </form>
+            @else
+                <span class="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+                    ✓ PDF Final Tersedia (Tidak Perlu Layout)
+                </span>
+                @if($project->approved_cover_front_path || $project->proposals->count() > 0)
+                    <form method="POST" action="{{ route('admin.project.render-mockup', $project) }}">
+                        @csrf
+                        <button class="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-navy-950 text-xs font-extrabold transition shadow">
+                            ✨ Buat Mockup 3D &amp; Foto Studio
+                        </button>
+                    </form>
+                @endif
+            @endif
         </div>
     </div>
 
-    @if(!$hasManuscript)
+    @if(!$hasManuscript && !($hasReadyPdf ?? false))
         <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="flex items-start gap-3">
                 <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
@@ -181,13 +195,15 @@
                                         ⬇ 3D
                                     </a>
                                 </div>
-                                <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Jalankan tata letak isi buku menggunakan sampul ini sebagai tema utama?')">
-                                    @csrf
-                                    <input type="hidden" name="proposal_id" value="{{ $prop->id }}">
-                                    <button class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-emerald-600 text-white text-xs font-bold transition">
-                                        Gunakan & Proses Tata Letak
-                                    </button>
-                                </form>
+                                @if(!($hasReadyPdf ?? false) || $hasManuscript)
+                                    <form method="POST" action="{{ route('admin.project.layout', $project) }}" onsubmit="return confirm('Jalankan tata letak isi buku menggunakan sampul ini sebagai tema utama?')">
+                                        @csrf
+                                        <input type="hidden" name="proposal_id" value="{{ $prop->id }}">
+                                        <button class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-emerald-600 text-white text-xs font-bold transition">
+                                            Gunakan & Proses Tata Letak
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </div>
                     @endforeach

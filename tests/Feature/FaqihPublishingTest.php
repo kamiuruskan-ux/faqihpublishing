@@ -785,6 +785,14 @@ class FaqihPublishingTest extends TestCase
         $this->assertNotNull($project->approved_cover_front_path);
         $this->assertFileExists($project->approved_cover_front_path);
 
+        // Halaman proyek buku yang sudah punya PDF final tidak meminta upload .docx & tidak menampilkan tombol layout
+        $this->actingAs($admin)->get(route('admin.project.show', $project))
+            ->assertOk()
+            ->assertSee('PDF Final Tersedia (Tidak Perlu Layout)')
+            ->assertDontSee('Berkas Naskah (.docx) Belum Terlampir pada Proyek Ini')
+            ->assertDontSee('📐 Proses Tata Letak & Pracetak', false)
+            ->assertDontSee('Gunakan & Proses Tata Letak', false);
+
         $job = \App\Models\ProductionJob::where('project_id', $project->id)
             ->where('job_type', 'render_mockup')
             ->firstOrFail();

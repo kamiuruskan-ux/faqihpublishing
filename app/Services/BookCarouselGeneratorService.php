@@ -754,14 +754,21 @@ class BookCarouselGeneratorService
             imagefilledellipse($im, 130, 120, $rad * 2, $rad * 2, $lightCol);
         }
 
-        // 2. Dimensi buku berdiri proporsional (terlihat penuh, tidak terpotong)
-        $bookH = 820;
-        $bookW = min(565, max(470, (int) round(($srcW / max(1, $sh)) * $bookH)));
+        // 2. Dimensi buku berdiri proporsional (termasuk buku kotak 1:1 seperti 14x14 cm agar tidak terdistorsi)
+        $aspect = $srcW / max(1, $sh);
+        if ($aspect >= 0.85) {
+            $bookW = 600;
+            $bookH = max(460, min(680, (int) round($bookW / $aspect)));
+            $bookY = (int) round(910 - $bookH + 68);
+        } else {
+            $bookH = 820;
+            $bookW = min(565, max(470, (int) round($aspect * $bookH)));
+            $bookY = 165;
+        }
         $spineW = 28;
         $edgeW = 10;
         $totalW = $spineW + $bookW + $edgeW;
         $bookX = (int) (($W - $totalW) / 2) + $spineW;
-        $bookY = 165;
         $bookBottom = $bookY + $bookH;
 
         // 3. Bayangan studio halus dengan Gaussian Blur langsung pada buffer backdrop (opaque RGB agar blur 100% mulus!)
